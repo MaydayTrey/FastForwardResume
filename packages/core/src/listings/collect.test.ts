@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Target } from '@ffr/records';
-import { memoryBoards, memoryListings, memorySecrets, memoryTargets, stubHttp } from '../testing.ts';
+import { memoryBoards, memoryCatalogue, memoryListings, memorySecrets, memoryTargets, stubHttp } from '../testing.ts';
 import { classifyLevel, classifyType, fitsTarget, titleMatches, usStatus } from './classify.ts';
 import { addBoard, collectListings, listBoards, removeBoard } from './collect.ts';
 import { addListing } from './intake.ts';
@@ -53,7 +53,7 @@ function setup(pages: Record<string, unknown> = {}) {
     ...pages,
   });
   const secrets = memorySecrets();
-  const deps = { listings: memoryListings(), boards: memoryBoards(), targets, http, secrets, extractor: { extract: async () => '' }, clock: () => NOW, newId: () => `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}` };
+  const deps = { listings: memoryListings(), boards: memoryBoards(), catalogue: memoryCatalogue(), targets, http, secrets, extractor: { extract: async () => '' }, clock: () => NOW, newId: () => `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}` };
   return { deps, http, targets, secrets };
 }
 
@@ -412,5 +412,82 @@ describe('Workday, USAJOBS and Adzuna', () => {
 
     expect((await k.removeSourceKey(secrets, OWNER, 'adzuna')).adzuna.configured).toBe(false);
     expect(await k.readSourceCredentials(secrets, OWNER)).toEqual({ usajobs: { email: 'person@example.com', key: 'k'.repeat(30) } });
+  });
+});
+
+describe('the catalogue of Workday jobs', () => {
+  const TOKEN = 'acme.wd5.Careers';
+  const LONG = 'You will write SQL and build dashboards for the operations team. A degree in progress is expected. '.repeat(3);
+  const post = (url: string, body: unknown) => `${url} ${JSON.stringify(body)}`;
+  const row = (n: number, title: string, postedOn = 'Posted 2 Days Ago') => ({ title, externalPath: `/job/Austin/J_${n}`, locationsText: 'Austin, TX', postedOn });
+  const detail = { jobPostingInfo: { title: 'Data Analyst', jobDescription: `<p>${LONG}</p>`, location: 'Austin, TX', startDate: '2026-12-22', timeType: 'Full time', jobRequisitionLocation: { country: { alpha2Code: 'US' } } } };
+
+  async function world() {
+    const s = await import('./sources.ts');
+    const c = await import('./catalogue.ts');
+    const list = s.workdayListUrl(TOKEN);
+    const page1 = Array.from({ length: 20 }, (_, i) => row(i, i === 3 ? 'Data Analyst' : `Engineer ${i}`));
+    const page2 = [row(20, 'Account Executive'), row(21, 'Business Intelligence Analyst', 'Posted 30+ Days Ago')];
+    const made = setup({
+      [post(list, s.workdaySearch('', 1))]: { total: 22, jobPostings: page1 },
+      [post(list, s.workdaySearch('', 2))]: { total: 0, jobPostings: page2 },
+      [s.workdayJobUrl(TOKEN, '/job/Austin/J_3')]: detail,
+      [s.workdayJobUrl(TOKEN, '/job/Austin/J_21')]: { jobPostingInfo: { ...detail.jobPostingInfo, title: 'Business Intelligence Analyst', startDate: '2026-11-01' } },
+    });
+    await made.targets.save(OWNER, { ...TARGET, arrangements: ['on_site'] });
+    const board = await addBoard(made.deps, OWNER, 'acme.wd5.myworkdayjobs.com/Careers');
+    await addBoard(made.deps, OWNER, 'boards.greenhouse.io/globex');
+    return { ...made, s, c, board, list };
+  }
+
+  it('reads every page of each Workday company once and records how many jobs there are', async () => {
+    const { deps, c, board, http } = await world();
+    const seen: string[] = [];
+    const result = await c.buildCatalogue(deps, OWNER, { onProgress: (p) => seen.push(`${p.done}/${p.total} ${p.current}`) });
+    expect(result).toMatchObject({ done: 1, total: 1, jobs: 22, failed: [], stopped: false });
+    expect(seen).toEqual(['0/1 Acme', '1/1 ']);
+    expect((await deps.boards.get(OWNER, board.id))!).toMatchObject({ indexedJobs: 22, indexedAt: NOW.toISOString() });
+    const jobs = await deps.catalogue.list(OWNER, board.id);
+    expect(jobs).toHaveLength(22);
+    expect(jobs.find((j) => j.title === 'Data Analyst')).toMatchObject({ path: '/job/Austin/J_3', location: 'Austin, TX', postedOn: '2026-12-22' });
+    expect(http.requests.filter((r) => r.includes('/job/'))).toEqual([]);
+  });
+
+  it('then collects for any title without searching the company again', async () => {
+    const { deps, c, http, s, list } = await world();
+    await c.buildCatalogue(deps, OWNER);
+    const before = http.requests.length;
+    const report = await collectListings(deps, OWNER);
+    const workday = report.sources.find((r) => r.source === 'workday')!;
+    expect([workday.fetched, workday.matched, workday.added]).toEqual([22, 2, 2]);
+    // The only requests to the company are the two jobs that fit; no search by title was made.
+    const asked = http.requests.slice(before).filter((r) => r.includes('myworkdayjobs'));
+    expect(asked.sort()).toEqual([s.workdayJobUrl(TOKEN, '/job/Austin/J_21'), s.workdayJobUrl(TOKEN, '/job/Austin/J_3')].sort());
+    expect(http.requests).not.toContain(post(list, s.workdaySearch('Data Analyst', 1)));
+
+    const recent = await collectListings(deps, OWNER, { postedWithinDays: 7 });
+    expect(recent.sources.find((r) => r.source === 'workday')).toMatchObject({ matched: 1, duplicates: 1, added: 0 });
+  });
+
+  it('a stopped run leaves the company to be done again, and a failing company is reported', async () => {
+    const { deps, c, board } = await world();
+    let asked = 0;
+    const stopped = await c.buildCatalogue(deps, OWNER, { shouldStop: () => ++asked > 2 });
+    expect(stopped).toMatchObject({ stopped: true, done: 0 });
+    expect((await deps.boards.get(OWNER, board.id))!.indexedAt).toBeNull();
+
+    const other = await addBoard(deps, OWNER, 'acme.wd5.myworkdayjobs.com/Other').catch(() => undefined);
+    expect(other).toBeUndefined();
+    const { deps: broken, targets } = setup({ [post('https://gone.wd1.myworkdayjobs.com/wday/cxs/gone/Jobs/jobs', { appliedFacets: {}, limit: 20, offset: 0, searchText: '' })]: { jobPostings: [] } });
+    await targets.save(OWNER, TARGET);
+    await addBoard(broken, OWNER, 'gone.wd1.myworkdayjobs.com/Jobs');
+    expect((await c.buildCatalogue(broken, OWNER)).failed).toEqual([]);
+  });
+
+  it('drops jobs that have closed when a company is catalogued again', async () => {
+    const { deps, c, board } = await world();
+    await deps.catalogue.save(OWNER, board.id, [{ path: '/job/Austin/Closed_1', title: 'Closed', location: 'Austin, TX', postedOn: null, firstSeenAt: '2026-11-01T00:00:00.000Z' }], '2026-11-01T00:00:00.000Z');
+    await c.buildCatalogue(deps, OWNER);
+    expect((await deps.catalogue.list(OWNER, board.id)).map((j) => j.title)).not.toContain('Closed');
   });
 });

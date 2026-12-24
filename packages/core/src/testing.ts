@@ -230,8 +230,8 @@ export function memorySnapshotFiles(): SnapshotFiles & { kept: Set<string> } {
 
 // ---- Sprint 3 stand-ins ------------------------------------------------------
 
-import type { Board, Listing, ListingRequirements } from '@ffr/records';
-import type { BoardRepository, ListingRepository, RequirementsRepository } from './listings/ports.ts';
+import type { Board, CatalogueJob, Listing, ListingRequirements } from '@ffr/records';
+import type { BoardRepository, CatalogueRepository, ListingRepository, RequirementsRepository } from './listings/ports.ts';
 import type { HttpJson } from './listings/sources.ts';
 
 export function memoryBoards(): BoardRepository {
@@ -243,7 +243,29 @@ export function memoryBoards(): BoardRepository {
     markFetched: async (ownerId, id, at) => {
       rows = rows.map((r) => (r.ownerId === ownerId && r.board.id === id ? { ...r, board: { ...r.board, lastFetchedAt: at } } : r));
     },
+    markIndexed: async (ownerId, id, at, jobs) => {
+      rows = rows.map((r) => (r.ownerId === ownerId && r.board.id === id ? { ...r, board: { ...r.board, indexedAt: at, indexedJobs: jobs } } : r));
+    },
     delete: async (ownerId, id) => void (rows = rows.filter((r) => !(r.ownerId === ownerId && r.board.id === id))),
+  };
+}
+
+export function memoryCatalogue(): CatalogueRepository {
+  const rows = new Map<string, CatalogueJob & { seenAt: string }>();
+  const prefix = (ownerId: string, boardId: string) => `${ownerId}|${boardId}|`;
+  return {
+    save: async (ownerId, boardId, jobs, seenAt) => {
+      for (const job of jobs) {
+        const key = prefix(ownerId, boardId) + job.path;
+        const known = rows.get(key);
+        rows.set(key, known ? { ...known, title: job.title, location: job.location, seenAt } : { ...job, seenAt });
+      }
+    },
+    list: async (ownerId, boardId) => [...rows].filter(([k]) => k.startsWith(prefix(ownerId, boardId))).map(([, { seenAt: _seen, ...job }]) => job),
+    removeUnseen: async (ownerId, boardId, before) => {
+      for (const [key, job] of rows) if (key.startsWith(prefix(ownerId, boardId)) && job.seenAt < before) rows.delete(key);
+      return [...rows.keys()].filter((k) => k.startsWith(prefix(ownerId, boardId))).length;
+    },
   };
 }
 

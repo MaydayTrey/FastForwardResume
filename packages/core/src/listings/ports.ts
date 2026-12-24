@@ -1,4 +1,4 @@
-import type { Board, Listing, ListingRequirements } from '@ffr/records';
+import type { Board, CatalogueJob, Listing, ListingRequirements } from '@ffr/records';
 import type { OwnerId } from '../ports.ts';
 
 export interface ListingRepository {
@@ -19,6 +19,7 @@ export interface BoardRepository {
   /** By company name. */
   list(ownerId: OwnerId): Promise<Board[]>;
   markFetched(ownerId: OwnerId, id: string, at: string): Promise<void>;
+  markIndexed(ownerId: OwnerId, id: string, at: string, jobs: number): Promise<void>;
   delete(ownerId: OwnerId, id: string): Promise<void>;
 }
 
@@ -27,4 +28,13 @@ export interface RequirementsRepository {
   save(ownerId: OwnerId, record: ListingRequirements): Promise<void>;
   get(ownerId: OwnerId, listingId: string): Promise<ListingRequirements | undefined>;
   list(ownerId: OwnerId): Promise<ListingRequirements[]>;
+}
+
+/** Every job seen at a company, kept so a new title is matched without asking the company again. */
+export interface CatalogueRepository {
+  /** Adds jobs or marks known ones as seen at `seenAt`. A known job keeps its first-seen and posted dates. */
+  save(ownerId: OwnerId, boardId: string, jobs: CatalogueJob[], seenAt: string): Promise<void>;
+  list(ownerId: OwnerId, boardId: string): Promise<CatalogueJob[]>;
+  /** Drops jobs not seen since `before`: they have closed. Returns how many remain. */
+  removeUnseen(ownerId: OwnerId, boardId: string, before: string): Promise<number>;
 }

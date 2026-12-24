@@ -326,6 +326,45 @@ API key has been available during development.
   - Checks: 223 tests pass, typecheck clean.
 
 
+24 Dec 2026 (late) - Catalogue of every Workday job
+  - The owner asked whether every new job title means another long wait on
+    Workday. It did: Workday was searched per title. The owner chose the
+    opt-in "catalogue" run.
+  - What it does: reads each Workday company's whole list of open jobs
+    once (name, place, rough posting date; not the job text), into a new
+    table, catalogue_jobs. A catalogued company is then matched on this
+    computer for any title; only the pages of jobs that fit are opened.
+  - Started on purpose from the Listings page, runs in the background,
+    can be stopped and resumed (pages read in the last day are reused,
+    never-catalogued companies go first). Running it again drops jobs
+    that have closed. A collection with "ask again now" ticked reads each
+    catalogued company's newest three pages.
+  - Limits: Workday shows at most 2,000 jobs for a site, so the largest
+    companies are catalogued up to that. Posting dates are worked out from
+    "Posted N days ago" and say only "30+" beyond a month.
+  - Live trial on an empty sample copy: three small companies (147 jobs)
+    catalogued in about 20 seconds; a collection for a new title then took
+    5 to 14 seconds and opened only the one job that fitted. The full
+    74-company list has not been catalogued; expect a few hours.
+  - Checks: 228 tests pass, typecheck clean. Migration 0005.
+
+24 Dec 2026 (late) - Looked into Bright Data and Simplify (no decision)
+  - Bright Data: sells scraped LinkedIn, Indeed and Glassdoor postings
+    with full descriptions. Scraper API has a free 5,000 records a month,
+    then about $1.50 per 1,000; ready-made datasets have a $250 minimum.
+    No Workday or Greenhouse coverage was found. The data is collected
+    without those sites' licence, so using it needs the owner to make a
+    second exception to the no-prohibited-sites rule. Not decided.
+  - Simplify: a browser extension that fills application forms; the user
+    submits. Free. No public API, so the app cannot drive it; the app can
+    open the employer's apply link and the user's own extension fills it.
+    Its terms forbid automated access to Simplify itself. Its public
+    GitHub lists of internships and new-grad jobs have a machine-readable
+    file with employer apply links (no job text) but no licence.
+  - Fits Sprint 5 (find and apply) as "open the apply link"; nothing
+    built.
+
+
 3. How the concepts have developed
 ----------------------------------
 

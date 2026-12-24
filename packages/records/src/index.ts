@@ -493,8 +493,40 @@ export const BoardSchema = z.object({
   company: text(160),
   addedAt: Timestamp,
   lastFetchedAt: Timestamp.nullable(),
+  /** When every job at this company was last catalogued (Workday only), and how many there were. */
+  indexedAt: Timestamp.nullable().default(null),
+  indexedJobs: z.number().int().nonnegative().default(0),
 });
 export type Board = z.infer<typeof BoardSchema>;
+
+/** One job in a company's catalogue: enough to match a title without asking the company again. */
+export const CatalogueJobSchema = z.object({
+  /** The job's address on the company's site, after the site name. */
+  path: text(400),
+  title: text(200),
+  location: text(200),
+  /** Worked out when first seen (the site says only how many days ago), so it is approximate. */
+  postedOn: DateOnlySchema.nullable(),
+  firstSeenAt: Timestamp,
+});
+export type CatalogueJob = z.infer<typeof CatalogueJobSchema>;
+
+/** Cataloguing runs in the background; this is how far it has got. */
+export const IndexProgressSchema = z.object({
+  state: z.enum(['idle', 'running', 'done', 'failed']),
+  startedAt: Timestamp.nullable(),
+  /** Companies finished and companies in all. */
+  done: z.number().int().nonnegative(),
+  total: z.number().int().nonnegative(),
+  current: text(160),
+  /** Jobs catalogued in this run. */
+  jobs: z.number().int().nonnegative(),
+  /** Companies that could not be read this time. */
+  failed: z.array(z.object({ company: text(160), error: text(240) })).max(400),
+  stopped: z.boolean(),
+  error: text(300),
+});
+export type IndexProgress = z.infer<typeof IndexProgressSchema>;
 
 /** Search sites that need a free key the user registers for. */
 export const KeyedSourceSchema = z.enum(['usajobs', 'adzuna']);

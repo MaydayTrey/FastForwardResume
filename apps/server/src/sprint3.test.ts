@@ -12,6 +12,7 @@ import { addDays, ensureLocalOwner, localDate } from '@ffr/core';
 import {
   createApplicationRepository,
   createBoardRepository,
+  createCatalogueRepository,
   createCompanyRepository,
   createRequirementsRepository,
   createListingRepository,
@@ -70,6 +71,7 @@ beforeAll(async () => {
       applications: createApplicationRepository(database.db),
       listings: createListingRepository(database.db),
       boards: createBoardRepository(database.db),
+      catalogue: createCatalogueRepository(database.db),
       requirements: createRequirementsRepository(database.db),
       http: { getJson: async () => { throw new Error('No network in tests.'); } },
       modelCalls: createModelCallRepository(database.db),

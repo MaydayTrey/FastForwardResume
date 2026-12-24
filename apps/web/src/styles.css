@@ -1152,3 +1152,7 @@ ul.columns li {
   max-height: 16rem;
   overflow-y: auto;
 }
+
+details.catalogue { margin: 0.75rem 0; }
+details.catalogue > summary { cursor: pointer; font-weight: 600; }
+details.catalogue .line { margin: 0.5rem 0; }

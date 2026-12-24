@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import type { Board, CollectionProgress, KeyedSource, ListingSource, SourceKeyStatus, SourceResult, StarterList } from '@ffr/contract';
+import type { Board, CollectionProgress, IndexProgress, KeyedSource, ListingSource, SourceKeyStatus, SourceResult, StarterList } from '@ffr/contract';
 import type { Go } from '../App.tsx';
 import { api } from '../api.ts';
 import { message, when } from '../util.ts';
@@ -163,7 +163,7 @@ export function CollectCard({ go, onCollected }: { go: Go; onCollected: () => vo
           {boards.map((b) => (
             <li key={b.id} className="row spaced">
               <span>
-                <strong>{b.company}</strong> <span className="fine">· {SOURCE_LABELS[b.source]} · {b.lastFetchedAt ? `last read ${when(b.lastFetchedAt)}` : 'not read yet'}</span>
+                <strong>{b.company}</strong> <span className="fine">· {SOURCE_LABELS[b.source]} · {b.lastFetchedAt ? `last read ${when(b.lastFetchedAt)}` : 'not read yet'}{b.indexedAt && ` · ${b.indexedJobs} jobs catalogued ${when(b.indexedAt)}`}</span>
               </span>
               <button type="button" className="link danger" disabled={busy !== undefined} aria-label={`Remove ${b.company}`} onClick={() => remove(b)}>Remove</button>
             </li>
@@ -225,6 +225,8 @@ export function CollectCard({ go, onCollected }: { go: Go; onCollected: () => vo
           </p>
         </>
       )}
+
+      {hasTarget && <Catalogue boards={boards} onChange={() => void load()} />}
 
       {running && progress && (
         <p className="callout" role="status">
@@ -357,5 +359,80 @@ function SourceKeys({ keys, disabled, onChange }: { keys: SourceKeyStatus; disab
       <p className="fine">Keys are kept on this computer with your model key and are sent only to the site they belong to.</p>
       {error && <p className="error" role="alert">{error}</p>}
     </>
+  );
+}
+
+/**
+ * The catalogue: every open job at each Workday company, read once on
+ * purpose. After that, collecting for any title asks those companies almost
+ * nothing.
+ */
+function Catalogue({ boards, onChange }: { boards: Board[]; onChange: () => void }) {
+  const [progress, setProgress] = useState<IndexProgress>();
+  const [error, setError] = useState<string>();
+  const timer = useRef<number | undefined>(undefined);
+  const watch = (p: IndexProgress) => {
+    setProgress(p);
+    window.clearTimeout(timer.current);
+    if (p.state !== 'running') return;
+    timer.current = window.setTimeout(() => {
+      api
+        .getCatalogueProgress({})
+        .then((next) => {
+          watch(next);
+          // Each finished company shows its count in the list above.
+          if (next.done !== p.done || next.state !== 'running') onChange();
+        })
+        .catch((err) => setError(message(err)));
+    }, 3000);
+  };
+  useEffect(() => {
+    api.getCatalogueProgress({}).then((p) => p.state !== 'idle' && watch(p)).catch(() => undefined);
+    return () => window.clearTimeout(timer.current);
+  }, []);
+
+  const workday = boards.filter((b) => b.source === 'workday');
+  if (workday.length === 0) return null;
+  const catalogued = workday.filter((b) => b.indexedAt);
+  const jobs = catalogued.reduce((sum, b) => sum + b.indexedJobs, 0);
+  const running = progress?.state === 'running';
+  const start = () => {
+    setError(undefined);
+    api.startCatalogue({}).then(watch).catch((err) => setError(message(err)));
+  };
+  const stop = () => void api.stopCatalogue({}).then(setProgress).catch((err) => setError(message(err)));
+
+  return (
+    <details className="catalogue" open={running || undefined}>
+      <summary>
+        Catalogue every Workday job, so a new job title needs no wait ({catalogued.length} of {workday.length} companies catalogued{jobs > 0 && `, ${jobs.toLocaleString()} jobs`})
+      </summary>
+      <p className="fine">
+        Without a catalogue, each Workday company is searched again for every new job title. A catalogue reads each company's whole list of open jobs once (names, places and dates only), so any
+        title is then matched on this computer. Workday is asked slowly: allow about two minutes for a company with 1,000 jobs, and a few hours for a long list. It is meant to be left running,
+        overnight if need be. You can stop it and carry on later; companies already done are kept, and the oldest are redone first. Run it again every week or two to drop closed jobs.
+        Ticking “Ask every source again now” when collecting adds each catalogued company's newest jobs.
+      </p>
+      <div className="line">
+        {running ? (
+          <button type="button" className="secondary" onClick={stop}>Stop cataloguing</button>
+        ) : (
+          <button type="button" className="secondary" onClick={start}>{catalogued.length > 0 ? 'Catalogue again' : 'Build the catalogue'}</button>
+        )}
+      </div>
+      {running && progress && (
+        <p className="callout" role="status">
+          <strong>Cataloguing…</strong> {progress.done} of {progress.total} companies done{progress.current && `, now ${progress.current}`}. {progress.jobs.toLocaleString()} jobs read in this run.
+        </p>
+      )}
+      {progress?.state === 'done' && (
+        <p className="callout" role="status">
+          {progress.stopped ? 'Stopped' : 'Finished'}: {progress.done} of {progress.total} companies, {progress.jobs.toLocaleString()} jobs read.
+          {progress.failed.length > 0 && ` ${progress.failed.length} could not be read this time (${progress.failed.slice(0, 8).map((f) => f.company).join(', ')}${progress.failed.length > 8 ? '…' : ''}); run it again later for those.`}
+        </p>
+      )}
+      {progress?.state === 'failed' && <p className="error" role="alert">Cataloguing stopped: {progress.error}</p>}
+      {error && <p className="error" role="alert">{error}</p>}
+    </details>
   );
 }

@@ -4,6 +4,7 @@ export type { Database, Db } from './database.ts';
 export {
   createApplicationRepository,
   createBoardRepository,
+  createCatalogueRepository,
   createCompanyRepository,
   createRequirementsRepository,
   createListingRepository,

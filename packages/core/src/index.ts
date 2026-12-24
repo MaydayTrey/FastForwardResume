@@ -35,5 +35,6 @@ export * from './listings/classify.ts';
 export * from './listings/sources.ts';
 export * from './listings/collect.ts';
 export * from './listings/sourceKeys.ts';
+export * from './listings/catalogue.ts';
 export * from './listings/requirements.ts';
 export { extractRequirementsTask } from './listings/extractRequirementsTask.ts';

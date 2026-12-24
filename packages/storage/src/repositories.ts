@@ -1,7 +1,8 @@
-import { and, asc, desc, eq, inArray } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, lt } from 'drizzle-orm';
 import type {
   ApplicationRepository,
   BoardRepository,
+  CatalogueRepository,
   CompanyRepository,
   ListingRepository,
   RequirementsRepository,
@@ -25,6 +26,7 @@ import {
   applicationSnapshots,
   applicationStages,
   boards,
+  catalogueJobs,
   companies,
   listingRequirements,
   listings,
@@ -459,16 +461,23 @@ export function createListingRepository(db: Db): ListingRepository {
 // ---- Boards and requirements ---------------------------------------------------
 
 type BoardRow = typeof boards.$inferSelect;
-const toBoard = ({ ownerId: _owner, addedAt, lastFetchedAt, ...rest }: BoardRow): Board => ({
+const toBoard = ({ ownerId: _owner, addedAt, lastFetchedAt, indexedAt, ...rest }: BoardRow): Board => ({
   ...rest,
   addedAt: addedAt.toISOString(),
   lastFetchedAt: lastFetchedAt ? lastFetchedAt.toISOString() : null,
+  indexedAt: indexedAt ? indexedAt.toISOString() : null,
 });
 
 export function createBoardRepository(db: Db): BoardRepository {
   return {
     async create(ownerId, board) {
-      await db.insert(boards).values({ ...board, ownerId, addedAt: new Date(board.addedAt), lastFetchedAt: board.lastFetchedAt ? new Date(board.lastFetchedAt) : null });
+      await db.insert(boards).values({
+        ...board,
+        ownerId,
+        addedAt: new Date(board.addedAt),
+        lastFetchedAt: board.lastFetchedAt ? new Date(board.lastFetchedAt) : null,
+        indexedAt: board.indexedAt ? new Date(board.indexedAt) : null,
+      });
     },
     async get(ownerId, id) {
       const rows = await db.select().from(boards).where(and(eq(boards.ownerId, ownerId), eq(boards.id, id))).limit(1);
@@ -481,8 +490,37 @@ export function createBoardRepository(db: Db): BoardRepository {
     async markFetched(ownerId, id, at) {
       await db.update(boards).set({ lastFetchedAt: new Date(at) }).where(and(eq(boards.ownerId, ownerId), eq(boards.id, id)));
     },
+    async markIndexed(ownerId, id, at, jobs) {
+      await db.update(boards).set({ indexedAt: new Date(at), indexedJobs: jobs }).where(and(eq(boards.ownerId, ownerId), eq(boards.id, id)));
+    },
     async delete(ownerId, id) {
       await db.delete(boards).where(and(eq(boards.ownerId, ownerId), eq(boards.id, id)));
+    },
+  };
+}
+
+export function createCatalogueRepository(db: Db): CatalogueRepository {
+  const mine = (ownerId: string, boardId: string) => and(eq(catalogueJobs.ownerId, ownerId), eq(catalogueJobs.boardId, boardId));
+  return {
+    async save(ownerId, boardId, jobs, seenAt) {
+      const at = new Date(seenAt);
+      // The same job can appear twice in one page of results; one row is kept.
+      const unique = [...new Map(jobs.map((job) => [job.path, job])).values()];
+      for (let i = 0; i < unique.length; i += 200) {
+        await db
+          .insert(catalogueJobs)
+          .values(unique.slice(i, i + 200).map((job) => ({ boardId, ownerId, path: job.path, title: job.title, location: job.location, postedOn: job.postedOn, firstSeenAt: new Date(job.firstSeenAt), lastSeenAt: at })))
+          .onConflictDoUpdate({ target: [catalogueJobs.boardId, catalogueJobs.path], set: { lastSeenAt: at } });
+      }
+    },
+    async list(ownerId, boardId) {
+      const rows = await db.select().from(catalogueJobs).where(mine(ownerId, boardId)).orderBy(asc(catalogueJobs.path));
+      return rows.map((row) => ({ path: row.path, title: row.title, location: row.location, postedOn: row.postedOn, firstSeenAt: row.firstSeenAt.toISOString() }));
+    },
+    async removeUnseen(ownerId, boardId, before) {
+      await db.delete(catalogueJobs).where(and(mine(ownerId, boardId), lt(catalogueJobs.lastSeenAt, new Date(before))));
+      const rows = await db.select({ n: count() }).from(catalogueJobs).where(mine(ownerId, boardId));
+      return rows[0]?.n ?? 0;
     },
   };
 }

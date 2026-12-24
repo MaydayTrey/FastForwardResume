@@ -10,7 +10,8 @@ import { fitsTarget, titleMatches, usStatus } from './classify.ts';
 import { getSourceKeyStatus } from './sourceKeys.ts';
 import { STARTER_LISTS } from './starterCompanies.ts';
 import { listingKey } from './intake.ts';
-import type { BoardRepository, ListingRepository } from './ports.ts';
+import { refreshCatalogue } from './catalogue.ts';
+import type { BoardRepository, CatalogueRepository, ListingRepository } from './ports.ts';
 import {
   ADZUNA_PAGE,
   adzunaUrl,
@@ -32,11 +33,12 @@ import {
   workdayListUrl,
   workdaySearch,
 } from './sources.ts';
-import type { HttpJson, SourceListing } from './sources.ts';
+import type { HttpJson, SourceListing, WorkdayRow } from './sources.ts';
 
 export interface CollectDeps {
   listings: ListingRepository;
   boards: BoardRepository;
+  catalogue: CatalogueRepository;
   targets: TargetRepository;
   http: HttpJson;
   /** Only to learn which search sites have a key saved; the keys themselves are added by the shell. */
@@ -100,6 +102,8 @@ export async function addBoard(deps: CollectDeps, ownerId: OwnerId, address: str
     company: (company ?? parsed.token).slice(0, 160),
     addedAt: deps.clock().toISOString(),
     lastFetchedAt: null,
+    indexedAt: null,
+    indexedJobs: 0,
   };
   await deps.boards.create(ownerId, board);
   return board;
@@ -141,7 +145,7 @@ export async function addStarterCompanies(deps: Pick<CollectDeps, 'boards' | 'cl
   }
   const addedAt = deps.clock().toISOString();
   for (const entry of missing) {
-    await deps.boards.create(ownerId, { id: deps.newId(), source: entry.source, token: entry.token, company: entry.company, addedAt, lastFetchedAt: null });
+    await deps.boards.create(ownerId, { id: deps.newId(), source: entry.source, token: entry.token, company: entry.company, addedAt, lastFetchedAt: null, indexedAt: null, indexedJobs: 0 });
   }
   return { added: missing.length, boards: await deps.boards.list(ownerId) };
 }
@@ -233,26 +237,37 @@ export async function collectListings(deps: CollectDeps, ownerId: OwnerId, run: 
   };
 
   const readWorkday = async (board: Board, result: SourceResult) => {
-    // Workday is searched by title; only jobs whose name fits, and that are not held yet, are opened for their full text.
+    // Only jobs whose name fits, and that are not held yet, are opened for their full text.
     const seen = new Set<string>();
     const wanted: { path: string }[] = [];
-    for (const title of titles.slice(0, MAX_SEARCH_TITLES)) {
-      for (let page = 1; page <= WORKDAY_PAGES; page += 1) {
-        const { rows } = readWorkdayList(await deps.http.getJson(workdayListUrl(board.token), workdaySearch(title, page), keep));
-        for (const row of rows) {
-          if (seen.has(row.path)) continue;
-          seen.add(row.path);
-          result.fetched += 1;
-          if (!titleMatches(row.title, titles) || usStatus(row.location) === 'no') continue;
-          if (run.postedWithinDays && row.postedDaysAgo !== null && row.postedDaysAgo > run.postedWithinDays) continue;
-          if (links.has(workdayJobPage(board.token, row.path)) || jobs.has(sameJob(board.company, row.title))) {
-            result.matched += 1;
-            result.duplicates += 1;
-            continue;
-          }
-          wanted.push(row);
+    const consider = (row: WorkdayRow) => {
+      if (seen.has(row.path)) return;
+      seen.add(row.path);
+      result.fetched += 1;
+      if (!titleMatches(row.title, titles) || usStatus(row.location) === 'no') return;
+      if (run.postedWithinDays && row.postedDaysAgo !== null && row.postedDaysAgo > run.postedWithinDays) return;
+      if (links.has(workdayJobPage(board.token, row.path)) || jobs.has(sameJob(board.company, row.title))) {
+        result.matched += 1;
+        result.duplicates += 1;
+        return;
+      }
+      wanted.push(row);
+    };
+    if (board.indexedAt) {
+      // Every job here is already catalogued, so the titles are matched without asking the company.
+      // A refresh looks at the newest few pages first.
+      if (run.refresh) await refreshCatalogue(deps, ownerId, board);
+      for (const job of await deps.catalogue.list(ownerId, board.id)) {
+        consider({ title: job.title, path: job.path, location: job.location, postedDaysAgo: job.postedOn ? Math.max(0, Math.round((started.getTime() - new Date(job.postedOn).getTime()) / 86_400_000)) : null });
+      }
+    } else {
+      // Not catalogued: the company's site is searched for each title.
+      for (const title of titles.slice(0, MAX_SEARCH_TITLES)) {
+        for (let page = 1; page <= WORKDAY_PAGES; page += 1) {
+          const { rows } = readWorkdayList(await deps.http.getJson(workdayListUrl(board.token), workdaySearch(title, page), keep));
+          rows.forEach(consider);
+          if (rows.length < WORKDAY_PAGE) break;
         }
-        if (rows.length < WORKDAY_PAGE) break;
       }
     }
     const opened: SourceListing[] = [];

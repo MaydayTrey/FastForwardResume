@@ -14,6 +14,7 @@ import type { ModelRequest } from '@ffr/core';
 import {
   createApplicationRepository,
   createBoardRepository,
+  createCatalogueRepository,
   createCompanyRepository,
   createListingRepository,
   createModelCallRepository,
@@ -83,6 +84,7 @@ beforeAll(async () => {
       applications: createApplicationRepository(database.db),
       listings: createListingRepository(database.db),
       boards: createBoardRepository(database.db),
+      catalogue: createCatalogueRepository(database.db),
       requirements: createRequirementsRepository(database.db),
       http: createHttpJson(join(dir, 'cache'), { fetch: fakeFetch, gapMs: 0, workdayGapMs: 0, workdayRetryMs: 0 }),
       modelCalls: createModelCallRepository(database.db),
@@ -296,5 +298,36 @@ describe('collecting in the background', () => {
     expect(progress.state).toBe('done');
     expect(progress.report?.sources.length).toBe(progress.total);
     expect((await api.stopCollection({})).state).toBe('done');
+  }, 60_000);
+});
+
+describe('cataloguing every Workday job', () => {
+  it('reads a company once in the background and stores its jobs', async () => {
+    (FEEDS as Record<string, unknown>)['https://initech.wd5.myworkdayjobs.com/wday/cxs/initech/Careers/jobs'] = {
+      total: 2,
+      jobPostings: [
+        { title: 'Support Engineer', externalPath: '/job/Austin/Support-Engineer_R1', locationsText: 'Austin, TX', postedOn: 'Posted 3 Days Ago' },
+        // The same job twice in one answer is kept once.
+        { title: 'Support Engineer', externalPath: '/job/Austin/Support-Engineer_R1', locationsText: 'Austin, TX', postedOn: 'Posted 3 Days Ago' },
+      ],
+    };
+    expect((await api.getCatalogueProgress({})).state).toBe('idle');
+    const board = await api.addBoard({ url: 'https://initech.wd5.myworkdayjobs.com/Careers' });
+    expect(board).toMatchObject({ source: 'workday', indexedAt: null, indexedJobs: 0 });
+
+    let progress = await api.startCatalogue({});
+    expect(progress.state).toBe('running');
+    for (let i = 0; i < 200 && progress.state === 'running'; i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      progress = await api.getCatalogueProgress({});
+    }
+    expect(progress).toMatchObject({ state: 'done', stopped: false });
+    // Companies with no answer in this test are reported, and do not stop the rest.
+    expect(progress.failed.map((f) => f.company)).not.toContain(board.company);
+    expect(progress.done).toBe(progress.total);
+    const after = (await api.listBoards({})).boards.find((b) => b.id === board.id)!;
+    expect(after.indexedJobs).toBe(1);
+    expect(after.indexedAt).not.toBeNull();
+    expect((await api.stopCatalogue({})).state).toBe('done');
   }, 60_000);
 });

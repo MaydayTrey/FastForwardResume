@@ -1,9 +1,10 @@
-import type { CollectionProgress, Handlers } from '@ffr/contract';
+import type { CollectionProgress, Handlers, IndexProgress } from '@ffr/contract';
 import {
   acknowledgePrivacyNotice,
   addBoard,
   addListing,
   addStarterCompanies,
+  buildCatalogue,
   getSourceKeyStatus,
   removeSourceKey,
   setAdzunaKey,
@@ -60,6 +61,7 @@ import type {
   ApplicationRepository,
   Clock,
   BoardRepository,
+  CatalogueRepository,
   CollectDeps,
   CompanyRepository,
   HttpJson,
@@ -104,6 +106,7 @@ export interface Dependencies {
   applications: ApplicationRepository;
   listings: ListingRepository;
   boards: BoardRepository;
+  catalogue: CatalogueRepository;
   requirements: RequirementsRepository;
   /** Reads public job feeds. */
   http: HttpJson;
@@ -152,7 +155,9 @@ export function createHandlers(deps: Dependencies): Handlers<RequestContext> {
   // One collection at a time for each owner, kept in memory: a restart ends it, and what it had stored stays.
   const collections = new Map<string, { progress: CollectionProgress; stop: boolean }>();
   const IDLE: CollectionProgress = { state: 'idle', startedAt: null, done: 0, total: 0, current: '', added: 0, sources: [], report: null, error: '' };
-  const collectDeps: CollectDeps = { listings: deps.listings, boards: deps.boards, targets: deps.targets, http: deps.http, secrets, clock, newId: deps.newId };
+  const catalogues = new Map<string, { progress: IndexProgress; stop: boolean }>();
+  const NO_CATALOGUE: IndexProgress = { state: 'idle', startedAt: null, done: 0, total: 0, current: '', jobs: 0, failed: [], stopped: false, error: '' };
+  const collectDeps: CollectDeps = { listings: deps.listings, boards: deps.boards, catalogue: deps.catalogue, targets: deps.targets, http: deps.http, secrets, clock, newId: deps.newId };
   const requirementsDeps: RequirementsDeps = { listings: deps.listings, requirements: deps.requirements };
   const fileOf = (input: { fileName: string; contentBase64: string }) => ({
     fileName: input.fileName,
@@ -245,6 +250,33 @@ export function createHandlers(deps: Dependencies): Handlers<RequestContext> {
     getStarterLists: async (_input, { owner }) => ({ lists: await getStarterLists(collectDeps, owner.id) }),
     addStarterCompanies: ({ listId }, { owner }) => addStarterCompanies(collectDeps, owner.id, listId),
     collectListings: (input, { owner }) => collectListings(collectDeps, owner.id, input),
+    startCatalogue: async (_input, { owner }) => {
+      const running = catalogues.get(owner.id);
+      if (running?.progress.state === 'running') return running.progress;
+      const job: { progress: IndexProgress; stop: boolean } = { progress: { ...NO_CATALOGUE, state: 'running', startedAt: clock().toISOString() }, stop: false };
+      catalogues.set(owner.id, job);
+      // Carries on after this request has answered; the page asks for progress.
+      void buildCatalogue(collectDeps, owner.id, {
+        shouldStop: () => job.stop,
+        onProgress: (p) => {
+          job.progress = { ...job.progress, ...p };
+        },
+      }).then(
+        (result) => {
+          job.progress = { ...job.progress, ...result, state: 'done' };
+        },
+        (err: unknown) => {
+          job.progress = { ...job.progress, state: 'failed', current: '', error: (err instanceof Error ? err.message : 'Cataloguing failed.').slice(0, 300) };
+        },
+      );
+      return job.progress;
+    },
+    getCatalogueProgress: async (_input, { owner }) => catalogues.get(owner.id)?.progress ?? NO_CATALOGUE,
+    stopCatalogue: async (_input, { owner }) => {
+      const job = catalogues.get(owner.id);
+      if (job) job.stop = true;
+      return job?.progress ?? NO_CATALOGUE;
+    },
     startCollection: async (input, { owner }) => {
       const running = collections.get(owner.id);
       if (running?.progress.state === 'running') return running.progress;

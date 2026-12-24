@@ -243,8 +243,30 @@ export const boards = pgTable(
     company: text('company').notNull(),
     addedAt: timestamp('added_at', { withTimezone: true }).notNull(),
     lastFetchedAt: timestamp('last_fetched_at', { withTimezone: true }),
+    indexedAt: timestamp('indexed_at', { withTimezone: true }),
+    indexedJobs: integer('indexed_jobs').notNull().default(0),
   },
   (t) => [uniqueIndex('boards_token').on(t.ownerId, t.source, t.token)],
+);
+
+/** Every job seen at a company, so a new title is matched without asking the company again. Removed with the company. */
+export const catalogueJobs = pgTable(
+  'catalogue_jobs',
+  {
+    boardId: uuid('board_id')
+      .notNull()
+      .references(() => boards.id, { onDelete: 'cascade' }),
+    ownerId: uuid('owner_id')
+      .notNull()
+      .references(() => owners.id),
+    path: text('path').notNull(),
+    title: text('title').notNull(),
+    location: text('location').notNull(),
+    postedOn: date('posted_on'),
+    firstSeenAt: timestamp('first_seen_at', { withTimezone: true }).notNull(),
+    lastSeenAt: timestamp('last_seen_at', { withTimezone: true }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.boardId, t.path] })],
 );
 
 /** The requirements read from a listing, once (RR-11). Removed with the listing. */
