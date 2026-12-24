@@ -1,6 +1,7 @@
-import { ApplicationInputSchema, GHOST_AFTER_DAYS_DEFAULT, TrackerSettingsSchema } from '@ffr/records';
+import { ApplicationEditSchema, ApplicationInputSchema, GHOST_AFTER_DAYS_DEFAULT, TrackerSettingsSchema } from '@ffr/records';
 import type {
   Application,
+  ApplicationEdit,
   ApplicationInput,
   CompanySummary,
   ResumeSnapshot,
@@ -195,6 +196,50 @@ function checkedDate(date: string, earliest: string | undefined, today: string):
   return date;
 }
 
+type Role = Pick<ApplicationInput, 'companyName' | 'positionTitle' | 'titleFamily' | 'level' | 'employmentType' | 'arrangement'>;
+
+/** RR-36: the one company record and one position record for a role, creating either if it is new. */
+async function resolvePosition(deps: TrackerDeps, ownerId: OwnerId, input: Role, at: string): Promise<StoredPosition> {
+  const cKey = companyKey(input.companyName);
+  if (cKey === '') throw new CoreError('invalid_name', 'Enter the company name.');
+  let company = await deps.companies.findByKey(ownerId, cKey);
+  if (!company) {
+    company = { id: deps.newId(), name: input.companyName, key: cKey };
+    await deps.companies.create(ownerId, company, at);
+  }
+  const role = {
+    title: input.positionTitle,
+    level: input.level,
+    employmentType: input.employmentType,
+    arrangement: input.arrangement,
+  };
+  const pKey = positionKey(role);
+  const existing = await deps.positions.findByKey(ownerId, company.id, pKey);
+  if (existing) return existing;
+  const position: StoredPosition = {
+    id: deps.newId(),
+    companyId: company.id,
+    ...role,
+    titleFamily: input.titleFamily || titleFamily(input.positionTitle),
+    key: pKey,
+  };
+  await deps.positions.create(ownerId, position, at);
+  return position;
+}
+
+/** Removes a position record no application uses any more, and its company if that is left empty. */
+async function pruneEmpty(deps: TrackerDeps, ownerId: OwnerId, positionId: string): Promise<void> {
+  const remaining = await deps.applications.list(ownerId);
+  if (remaining.some((a) => a.positionId === positionId)) return;
+  const positions = await deps.positions.list(ownerId);
+  const position = positions.find((p) => p.id === positionId);
+  if (!position) return;
+  await deps.positions.delete(ownerId, position.id);
+  if (!positions.some((p) => p.id !== position.id && p.companyId === position.companyId)) {
+    await deps.companies.delete(ownerId, position.companyId);
+  }
+}
+
 /**
  * RR-27, RR-36, RR-38: log an application. It is linked to one company and one
  * position record, reusing existing ones, and a frozen copy of the resume
@@ -209,32 +254,7 @@ export async function logApplication(deps: TrackerDeps, ownerId: OwnerId, rawInp
   const version = await deps.versions.get(ownerId, input.resumeVersionId);
   if (!version) throw new CoreError('not_found', 'That resume version no longer exists. Choose another.');
 
-  const cKey = companyKey(input.companyName);
-  if (cKey === '') throw new CoreError('invalid_name', 'Enter the company name.');
-  let company = await deps.companies.findByKey(ownerId, cKey);
-  if (!company) {
-    company = { id: deps.newId(), name: input.companyName, key: cKey };
-    await deps.companies.create(ownerId, company, at);
-  }
-
-  const role = {
-    title: input.positionTitle,
-    level: input.level,
-    employmentType: input.employmentType,
-    arrangement: input.arrangement,
-  };
-  const pKey = positionKey(role);
-  let position = await deps.positions.findByKey(ownerId, company.id, pKey);
-  if (!position) {
-    position = {
-      id: deps.newId(),
-      companyId: company.id,
-      ...role,
-      titleFamily: input.titleFamily || titleFamily(input.positionTitle),
-      key: pKey,
-    };
-    await deps.positions.create(ownerId, position, at);
-  }
+  const position = await resolvePosition(deps, ownerId, input, at);
 
   const id = deps.newId();
   const snapshot: ResumeSnapshot = {
@@ -297,16 +317,39 @@ export async function deleteApplication(deps: TrackerDeps, ownerId: OwnerId, app
   if (!stored) throw new CoreError('not_found', 'That application no longer exists.');
   await deps.applications.delete(ownerId, stored.id);
   await deps.snapshotFiles.remove(ownerId, stored.id, stored.resume.fileName);
+  await pruneEmpty(deps, ownerId, stored.positionId);
+}
 
-  const remaining = await deps.applications.list(ownerId);
-  if (remaining.some((a) => a.positionId === stored.positionId)) return;
-  const positions = await deps.positions.list(ownerId);
-  const position = positions.find((p) => p.id === stored.positionId);
-  if (!position) return;
-  await deps.positions.delete(ownerId, position.id);
-  if (!positions.some((p) => p.id !== position.id && p.companyId === position.companyId)) {
-    await deps.companies.delete(ownerId, position.companyId);
+/**
+ * Correct the details of a logged application. It moves to the matching
+ * company and position records, and records left empty are removed. A title
+ * family given here applies to the position, so to every application for it.
+ * The resume sent cannot be changed (RR-38).
+ */
+export async function updateApplication(deps: TrackerDeps, ownerId: OwnerId, rawInput: ApplicationEdit): Promise<Application> {
+  const input = ApplicationEditSchema.parse(rawInput);
+  const stored = await deps.applications.get(ownerId, input.applicationId);
+  if (!stored) throw new CoreError('not_found', 'That application no longer exists.');
+  const now = deps.clock();
+  const appliedOn = checkedDate(input.appliedOn, undefined, localDate(now));
+  const firstLater = inOrder(stored.stages.filter((s) => s.stage !== 'applied'))[0];
+  if (firstLater && appliedOn > firstLater.occurredOn) {
+    throw new CoreError('invalid_date', 'The applied date cannot be later than a stage already recorded. Remove or re-date that stage first.');
   }
+  const position = await resolvePosition(deps, ownerId, input, now.toISOString());
+  if (input.titleFamily !== '' && input.titleFamily !== position.titleFamily) {
+    await deps.positions.setTitleFamily(ownerId, position.id, input.titleFamily);
+  }
+  await deps.applications.update(ownerId, {
+    id: stored.id,
+    positionId: position.id,
+    link: input.link,
+    source: input.source,
+    appliedOn,
+    notes: input.notes,
+  });
+  if (position.id !== stored.positionId) await pruneEmpty(deps, ownerId, stored.positionId);
+  return getApplication(deps, ownerId, stored.id);
 }
 
 /**

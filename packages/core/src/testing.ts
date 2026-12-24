@@ -158,6 +158,10 @@ export function memoryPositions(): PositionRepository {
     findByKey: async (ownerId, companyId, key) =>
       rows.find((r) => r.ownerId === ownerId && r.position.companyId === companyId && r.position.key === key)?.position,
     create: async (ownerId, position) => void rows.push({ ownerId, position }),
+    setTitleFamily: async (ownerId, id, titleFamily) => {
+      const row = rows.find((r) => r.ownerId === ownerId && r.position.id === id);
+      if (row) row.position = { ...row.position, titleFamily };
+    },
     moveToCompany: async (ownerId, id, companyId) => {
       const row = rows.find((r) => r.ownerId === ownerId && r.position.id === id);
       if (row) row.position = { ...row.position, companyId };
@@ -181,6 +185,15 @@ export function memoryApplications(): ApplicationRepository {
           stages: [applied],
         },
       }),
+    update: async (ownerId, application) => {
+      const row = find(ownerId, application.id);
+      if (!row) return;
+      row.application = {
+        ...row.application,
+        ...application,
+        stages: row.application.stages.map((s) => (s.stage === 'applied' ? { ...s, occurredOn: application.appliedOn } : s)),
+      };
+    },
     get: async (ownerId, id) => {
       const row = find(ownerId, id);
       return row ? copy(row.application) : undefined;

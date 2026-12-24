@@ -290,6 +290,9 @@ export function createPositionRepository(db: Db): PositionRepository {
     async create(ownerId, position, at) {
       await db.insert(positions).values({ ...position, ownerId, createdAt: new Date(at) });
     },
+    async setTitleFamily(ownerId, id, titleFamily) {
+      await db.update(positions).set({ titleFamily }).where(and(eq(positions.ownerId, ownerId), eq(positions.id, id)));
+    },
     async moveToCompany(ownerId, id, companyId) {
       await db.update(positions).set({ companyId }).where(and(eq(positions.ownerId, ownerId), eq(positions.id, id)));
     },
@@ -359,6 +362,22 @@ export function createApplicationRepository(db: Db): ApplicationRepository {
         const { takenAt, ...rest } = snapshot;
         await tx.insert(applicationSnapshots).values({ ...rest, ownerId, takenAt: new Date(takenAt) });
         await tx.insert(applicationStages).values(stageValues(ownerId, application.id, applied));
+      });
+    },
+    async update(ownerId, application) {
+      const { id, ...values } = application;
+      await db.transaction(async (tx) => {
+        await tx.update(applications).set(values).where(and(eq(applications.ownerId, ownerId), eq(applications.id, id)));
+        await tx
+          .update(applicationStages)
+          .set({ occurredOn: values.appliedOn })
+          .where(
+            and(
+              eq(applicationStages.ownerId, ownerId),
+              eq(applicationStages.applicationId, id),
+              eq(applicationStages.stage, 'applied'),
+            ),
+          );
       });
     },
     get: async (ownerId, id) => (await load(ownerId, id))[0],

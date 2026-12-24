@@ -19,6 +19,7 @@ import {
   mergeCompanies,
   removeStage,
   saveTrackerSettings,
+  updateApplication,
   stageHistory,
 } from './applications.ts';
 import { addDays, localDate } from './dates.ts';
@@ -285,6 +286,23 @@ describe('organising and correcting (RR-36)', () => {
     await deleteApplication(deps, OWNER, b.id);
     expect(await listCompanies(deps, OWNER)).toEqual([]);
     expect(snapshotFiles.kept.size).toBe(0);
+  });
+
+  it('corrects the details of a logged application and moves it between records', async () => {
+    const { deps, input } = await setup();
+    const a = await logApplication(deps, OWNER, input({ companyName: 'Acmee', positionTitle: 'Data Analist Intern' }));
+    await logApplication(deps, OWNER, input({ companyName: 'Acme' }));
+    await addStage(deps, OWNER, { applicationId: a.id, stage: 'interview', occurredOn: '2026-12-10', note: '' });
+    const { resumeVersionId: _version, ...fields } = input();
+    const fixed = await updateApplication(deps, OWNER, { ...fields, applicationId: a.id, appliedOn: '2026-12-03', source: 'referral', link: '', notes: 'Fixed typo', titleFamily: 'Analytics' });
+    expect(fixed).toMatchObject({ company: { name: 'Acme' }, position: { title: 'Data Analyst Intern', titleFamily: 'Analytics' }, appliedOn: '2026-12-03', source: 'referral', notes: 'Fixed typo', status: 'interview' });
+    expect(fixed.stages.map((s) => [s.stage, s.occurredOn])).toEqual([['applied', '2026-12-03'], ['interview', '2026-12-10']]);
+    expect(fixed.resume).toEqual(a.resume);
+    // The misspelt company and position are gone; both applications share one position.
+    const companies = await listCompanies(deps, OWNER);
+    expect(companies.map((c) => [c.name, c.applicationCount, c.positions.length])).toEqual([['Acme', 2, 1]]);
+    await expect(updateApplication(deps, OWNER, { ...fields, applicationId: a.id, appliedOn: '2026-12-11' })).rejects.toMatchObject({ code: 'invalid_date' });
+    await expect(updateApplication(deps, 'someone-else', { ...fields, applicationId: a.id })).rejects.toMatchObject({ code: 'not_found' });
   });
 
   it('keeps each owner apart', async () => {

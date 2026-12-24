@@ -228,6 +228,13 @@ export const ApplicationInputSchema = z
   .strict();
 export type ApplicationInput = z.infer<typeof ApplicationInputSchema>;
 
+/**
+ * A correction to a logged application. The resume sent is not part of it:
+ * the copy taken when the application was logged never changes (RR-38).
+ */
+export const ApplicationEditSchema = ApplicationInputSchema.omit({ resumeVersionId: true }).extend({ applicationId: z.uuid() });
+export type ApplicationEdit = z.infer<typeof ApplicationEditSchema>;
+
 export const ApplicationSchema = z.object({
   id: z.uuid(),
   company: CompanySchema,

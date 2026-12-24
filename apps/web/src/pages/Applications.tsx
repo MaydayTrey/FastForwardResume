@@ -26,10 +26,22 @@ function StatusBadge({ stage }: { stage: Stage }) {
   return <span className={`status status-${stage}`}>{STAGE_LABELS[stage]}</span>;
 }
 
-/** RR-27: the form that logs one application. */
-function LogForm(props: { versions: ResumeVersion[]; companies: CompanySummary[]; onLogged: () => Promise<void>; onCancel?: () => void }) {
-  const { versions, companies, onLogged, onCancel } = props;
-  const [form, setForm] = useState<ApplicationInput>(() => blank(versions[0]!.id));
+/**
+ * RR-27: the form that logs one application. It is also used to correct one:
+ * then no versions are passed, because the resume sent cannot be changed.
+ */
+function ApplicationForm(props: {
+  title: string;
+  initial: ApplicationInput;
+  versions?: ResumeVersion[];
+  companies: CompanySummary[];
+  submitLabel: string;
+  hint: string;
+  onSubmit: (form: ApplicationInput) => Promise<void>;
+  onCancel?: () => void;
+}) {
+  const { title, initial, versions, companies, submitLabel, hint, onSubmit, onCancel } = props;
+  const [form, setForm] = useState<ApplicationInput>(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const set = <K extends keyof ApplicationInput>(key: K, value: ApplicationInput[K]) => setForm((f) => ({ ...f, [key]: value }));
@@ -39,9 +51,7 @@ function LogForm(props: { versions: ResumeVersion[]; companies: CompanySummary[]
     setError(undefined);
     setBusy(true);
     try {
-      await api.logApplication(form);
-      setForm(blank(form.resumeVersionId));
-      await onLogged();
+      await onSubmit(form);
     } catch (err) {
       setError(message(err));
     } finally {
@@ -50,8 +60,8 @@ function LogForm(props: { versions: ResumeVersion[]; companies: CompanySummary[]
   };
 
   return (
-    <form className="card" onSubmit={(e) => void submit(e)}>
-      <h2>Log an application</h2>
+    <form className={versions ? 'card' : 'edit'} onSubmit={(e) => void submit(e)}>
+      {versions ? <h2>{title}</h2> : <h3>{title}</h3>}
       <div className="grid">
         <label className="field">
           <span>Company</span>
@@ -100,12 +110,14 @@ function LogForm(props: { versions: ResumeVersion[]; companies: CompanySummary[]
           <span>Link to the listing (optional)</span>
           <input type="url" maxLength={600} placeholder="https://" value={form.link} onChange={(e) => set('link', e.target.value)} />
         </label>
-        <label className="field wide">
-          <span>Resume version sent</span>
-          <select value={form.resumeVersionId} onChange={(e) => set('resumeVersionId', e.target.value)}>
-            {versions.map((v) => <option key={v.id} value={v.id}>{v.name} ({v.fileName})</option>)}
-          </select>
-        </label>
+        {versions && (
+          <label className="field wide">
+            <span>Resume version sent</span>
+            <select value={form.resumeVersionId} onChange={(e) => set('resumeVersionId', e.target.value)}>
+              {versions.map((v) => <option key={v.id} value={v.id}>{v.name} ({v.fileName})</option>)}
+            </select>
+          </label>
+        )}
         <label className="field wide">
           <span>Notes (optional)</span>
           <textarea rows={2} maxLength={600} value={form.notes} onChange={(e) => set('notes', e.target.value)} />
@@ -113,10 +125,10 @@ function LogForm(props: { versions: ResumeVersion[]; companies: CompanySummary[]
       </div>
       {error && <p className="error" role="alert">{error}</p>}
       <div className="row spaced">
-        <p className="fine">An exact copy of the chosen resume version is stored with the application.</p>
+        <p className="fine">{hint}</p>
         <div className="row">
           {onCancel && <button type="button" className="secondary" onClick={onCancel}>Cancel</button>}
-          <button type="submit" disabled={busy}>Log application</button>
+          <button type="submit" disabled={busy}>{submitLabel}</button>
         </div>
       </div>
     </form>
@@ -124,7 +136,8 @@ function LogForm(props: { versions: ResumeVersion[]; companies: CompanySummary[]
 }
 
 /** RR-28 and RR-38: one application's dated stages and the resume that was sent. */
-function ApplicationDetail({ application, onChange }: { application: Application; onChange: () => Promise<void> }) {
+function ApplicationDetail({ application, companies, onChange }: { application: Application; companies: CompanySummary[]; onChange: () => Promise<void> }) {
+  const [editing, setEditing] = useState(false);
   const [stage, setStage] = useState<Exclude<Stage, 'applied'>>('interview');
   const [occurredOn, setOccurredOn] = useState(today());
   const [note, setNote] = useState('');
@@ -160,6 +173,38 @@ function ApplicationDetail({ application, onChange }: { application: Application
       await onChange();
     });
   };
+
+  if (editing) {
+    return (
+      <div className="detail">
+        <ApplicationForm
+          title="Edit details"
+          initial={{
+            companyName: application.company.name,
+            positionTitle: application.position.title,
+            titleFamily: application.position.titleFamily,
+            level: application.position.level,
+            employmentType: application.position.employmentType,
+            arrangement: application.position.arrangement,
+            link: application.link,
+            source: application.source,
+            appliedOn: application.appliedOn,
+            resumeVersionId: application.resume.versionId,
+            notes: application.notes,
+          }}
+          companies={companies}
+          submitLabel="Save changes"
+          hint="The resume sent stays as it was recorded. A changed title family applies to every application for this position."
+          onCancel={() => setEditing(false)}
+          onSubmit={async ({ resumeVersionId: _version, ...fields }) => {
+            await api.updateApplication({ ...fields, applicationId: application.id });
+            setEditing(false);
+            await onChange();
+          }}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="detail">
@@ -226,6 +271,7 @@ function ApplicationDetail({ application, onChange }: { application: Application
         </>
       )}
       <p className="end">
+        <button type="button" className="link" disabled={busy} onClick={() => setEditing(true)}>Edit details</button>
         <button type="button" className="link danger" disabled={busy} onClick={remove}>Delete this application</button>
       </p>
     </div>
@@ -336,11 +382,17 @@ export function ApplicationsPage({ go }: { go: Go }) {
       {error && <p className="error" role="alert">{error}</p>}
 
       {showForm && (
-        <LogForm
+        <ApplicationForm
+          key={applications.length}
+          title="Log an application"
+          initial={blank(versions[0]!.id)}
           versions={versions}
           companies={companies}
+          submitLabel="Log application"
+          hint="An exact copy of the chosen resume version is stored with the application."
           onCancel={applications.length > 0 ? () => setLogging(false) : undefined}
-          onLogged={async () => {
+          onSubmit={async (form) => {
+            await api.logApplication(form);
             setLogging(false);
             setNotice('Application logged.');
             await load();
@@ -376,7 +428,7 @@ export function ApplicationsPage({ go }: { go: Go }) {
                           </span>
                           <span className="chevron" aria-hidden="true">{open === a.id ? '▾' : '▸'}</span>
                         </button>
-                        {open === a.id && <ApplicationDetail application={a} onChange={load} />}
+                        {open === a.id && <ApplicationDetail application={a} companies={companies} onChange={load} />}
                       </li>
                     ))}
                   </ul>

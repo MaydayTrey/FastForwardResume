@@ -31,6 +31,7 @@ export interface PositionRepository {
   findByKey(ownerId: OwnerId, companyId: string, key: string): Promise<StoredPosition | undefined>;
   create(ownerId: OwnerId, position: StoredPosition, at: string): Promise<void>;
   moveToCompany(ownerId: OwnerId, id: string, companyId: string): Promise<void>;
+  setTitleFamily(ownerId: OwnerId, id: string, titleFamily: string): Promise<void>;
   delete(ownerId: OwnerId, id: string): Promise<void>;
 }
 
@@ -63,6 +64,8 @@ export interface ApplicationRepository {
     snapshot: ResumeSnapshot,
     applied: StoredStage,
   ): Promise<void>;
+  /** Saves corrected details. The applied stage takes the new applied date. */
+  update(ownerId: OwnerId, application: Omit<StoredApplication, 'resume' | 'stages' | 'createdAt'>): Promise<void>;
   get(ownerId: OwnerId, id: string): Promise<StoredApplication | undefined>;
   list(ownerId: OwnerId): Promise<StoredApplication[]>;
   delete(ownerId: OwnerId, id: string): Promise<void>;

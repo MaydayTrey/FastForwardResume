@@ -16,8 +16,8 @@ This file explains how we got to where we are.
 ---------------------
 Sprint 0  Prove the foundation            done, merged to main
 Sprint 1  Capture the user and the role   done, merged to main
-Sprint 2  Log applications                built on branch sprint-2, awaiting review
-Sprint 3  See what worked                 next (flow tree, proven-resume search)
+Sprint 2  Log applications                done, merged to main
+Sprint 3  See what worked                 in progress on branch sprint-3
 Sprint 4  Know the market                 not started
 Sprint 5  Find and apply                  not started
 Sprint 6  Know the gaps                   not started
@@ -103,10 +103,21 @@ API key has been available during development.
     anything in this sprint.
   - Checks: 129 automated tests pass (43 new), typecheck clean, and the
     screens were exercised by hand in a browser against a fresh data folder.
-  - Not done in this sprint: editing an application's details after logging
-    (delete and log again for now); downloading the stored file from the
+  - Not done at first: editing an application's details after logging (added
+    at review, see the next entry); downloading the stored file from the
     interface (its location on disk is shown instead).
   - Pushed as branch sprint-2. Awaiting the owner's review.
+
+24 Dec 2026 - Sprint 2 review: editing added, sprint accepted
+  - The owner asked for logged applications to be editable before accepting.
+  - Added: "Edit details" on an application corrects company, position,
+    level, type, arrangement, title family, date, source, link and notes.
+    The application moves to the matching company and position records and
+    records left empty are removed. The applied stage takes the new date.
+  - The resume sent cannot be changed by editing: the stored copy is the
+    record of what was sent. To correct a wrong choice, delete and log again.
+  - The owner accepted Sprint 2. main was fast-forwarded to it and pushed.
+  - Sprint 3 started on branch sprint-3.
 
 
 3. How the concepts have developed

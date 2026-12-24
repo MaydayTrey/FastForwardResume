@@ -221,6 +221,19 @@ describe('RR-28 stages', () => {
 });
 
 describe('corrections and privacy', () => {
+  it('edits a logged application without touching the resume that was sent', async () => {
+    const app = (await api.listApplications({})).applications.find((a) => a.company.name === 'Globex')!;
+    const before = await api.getResumeSnapshot({ applicationId: app.id });
+    const { resumeVersionId: _version, ...fields } = input();
+    const edited = await api.updateApplication({ ...fields, applicationId: app.id, companyName: 'Globex Corporation', positionTitle: 'Data Engineer Intern', appliedOn: daysAgo(2), source: 'referral' });
+    expect(edited).toMatchObject({ company: { name: 'Globex' }, position: { title: 'Data Engineer Intern', titleFamily: 'Data Engineer' }, appliedOn: daysAgo(2), source: 'referral' });
+    expect(edited.stages[0]).toMatchObject({ stage: 'applied', occurredOn: daysAgo(2) });
+    expect(await api.getResumeSnapshot({ applicationId: app.id })).toEqual(before);
+    const globex = (await api.listCompanies({})).companies.find((c) => c.name === 'Globex')!;
+    expect(globex.positions.map((p) => p.title)).toEqual(['Data Engineer Intern']);
+    await expect(api.updateApplication({ ...fields, applicationId: app.id, appliedOn: TODAY })).rejects.toMatchObject({ code: 'invalid_date' });
+  });
+
   it('deletes an application with its stages, snapshot and file', async () => {
     const app = (await api.listApplications({})).applications.find((a) => a.company.name === 'Initech')!;
     const { fileStoredAt } = await api.getResumeSnapshot({ applicationId: app.id });

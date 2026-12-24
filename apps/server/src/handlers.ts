@@ -14,6 +14,7 @@ import {
   mergeCompanies,
   removeStage,
   saveTrackerSettings,
+  updateApplication,
   updateVersion,
   confirmResumeText,
   discoverTitles,
@@ -159,6 +160,7 @@ export function createHandlers(deps: Dependencies): Handlers<RequestContext> {
     updateResumeVersion: (input, { owner }) => updateVersion(versionDeps, owner.id, input),
     listApplications: async (_input, { owner }) => ({ applications: await listApplications(trackerDeps, owner.id) }),
     logApplication: (input, { owner }) => logApplication(trackerDeps, owner.id, input),
+    updateApplication: (input, { owner }) => updateApplication(trackerDeps, owner.id, input),
     deleteApplication: async ({ applicationId }, { owner }) => {
       await deleteApplication(trackerDeps, owner.id, applicationId);
       return { deleted: true as const };

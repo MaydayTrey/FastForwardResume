@@ -5,6 +5,7 @@
  */
 import { z } from 'zod';
 import {
+  ApplicationEditSchema,
   ApplicationInputSchema,
   ApplicationSchema,
   CompanySummarySchema,
@@ -158,6 +159,7 @@ export const contract = {
   ),
   listApplications: route('GET', '/api/applications', NoInput, z.object({ applications: z.array(ApplicationSchema).max(5000) })),
   logApplication: route('POST', '/api/applications', ApplicationInputSchema, ApplicationSchema),
+  updateApplication: route('PUT', '/api/applications', ApplicationEditSchema, ApplicationSchema),
   deleteApplication: route(
     'DELETE',
     '/api/applications',

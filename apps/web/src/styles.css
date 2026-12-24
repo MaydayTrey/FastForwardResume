@@ -701,3 +701,13 @@ dl.facts dd a {
 .line .field select {
   min-width: 8.5rem;
 }
+
+p.end {
+  display: flex;
+  justify-content: flex-end;
+  gap: 1.25rem;
+}
+
+form.edit h3 {
+  margin-top: 0.25rem;
+}
