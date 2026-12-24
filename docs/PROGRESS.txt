@@ -1,0 +1,228 @@
+FastForwardResume - running progress log
+==========================================
+
+What this file is
+-----------------
+A plain running record of what has been built, what was decided, and how the
+concepts and plans have changed along the way. The owner asked for it on
+24 December 2026. It is updated whenever a plan or decision changes and at the
+end of every sprint. Newest entries are at the bottom of each section.
+
+The spec (docs/spec/spec.html) remains the source of truth for requirements.
+This file explains how we got to where we are.
+
+
+1. Where things stand
+---------------------
+Sprint 0  Prove the foundation            done, merged to main
+Sprint 1  Capture the user and the role   done, merged to main
+Sprint 2  Log applications                built on branch sprint-2, awaiting review
+Sprint 3  See what worked                 next (flow tree, proven-resume search)
+Sprint 4  Know the market                 not started
+Sprint 5  Find and apply                  not started
+Sprint 6  Know the gaps                   not started
+Sprint 7  Roadmap                         not started
+
+Milestones: M1 tracker usable (end of Sprint 3), M2 pattern report (Sprint 4),
+M3 listing finder and application kit (Sprint 5), M4 first full release
+(Sprint 7).
+
+Not yet verified anywhere: a real call to the Claude API. Profile building and
+alternate-title discovery are tested against a stubbed model only, because no
+API key has been available during development.
+
+
+2. Timeline of updates
+----------------------
+
+24 Dec 2026 - Project handed over
+  - Spec v0.6 and the handoff notes were committed to main.
+  - The owner asked for: the spec to be interpreted where needed, a node/tree
+    view of interview progression in the tracker, a review and demo at the end
+    of every sprint, and no leaked keys.
+
+24 Dec 2026 - Sprint 0 (RR-0, RR-1, RR-5, RR-48)
+  - One command (npm start) installs, builds, starts a local server and opens
+    the browser at http://localhost:4310. Data persists in ./data.
+  - Project skeleton: core package separate from the server and interface, a
+    typed API contract, a repository layer, owner_id on every table. Tests
+    enforce these rules.
+  - API key screen and a notice listing what leaves the computer.
+  - Listing-sources spike written (docs/spikes/RR-0-listing-sources.md).
+  - Spec raised to v0.7: outcome flow view (section 4.7) added, RR-29
+    rewritten as a node tree, chosen listing sources recorded.
+  - Pushed as branch sprint-0.
+
+24 Dec 2026 - Key handling settled
+  - The owner asked whether the key belongs in an environment file. Outcome:
+    both. ANTHROPIC_API_KEY (environment or a git-ignored .env) overrides a
+    key saved in the app; the in-app screen stays for people who do not use
+    environment files.
+  - A pre-commit hook and a test refuse key-shaped strings, .env files and
+    anything under data/.
+
+24 Dec 2026 - Sprint 1 (RR-49, RR-2, RR-3, RR-4, RR-6, RR-7)
+  - One typed model-call layer: every call declares a schema, is validated,
+    retried when invalid, stored and keyed by its inputs, and is stateless.
+  - Resume upload (PDF, Word, text) with local text extraction that the user
+    checks and confirms.
+  - Structured profile built from the confirmed text; every section editable.
+  - Target role: title, level, employment type, arrangements, optional US
+    location.
+  - Alternate titles for the target, each with a description, typical
+    seniority and how it differs; the user chooses which to pursue.
+  - Added during the sprint: no model call is made until the current privacy
+    notice has been confirmed. Notice raised to version 2.
+  - Pushed as branch sprint-1.
+
+24 Dec 2026 - Merge and Sprint 2 start
+  - The owner accepted Sprint 1. main was fast-forwarded to it and pushed.
+  - The owner asked for this log to be kept.
+  - Sprint 2 started on branch sprint-2.
+
+24 Dec 2026 - Sprint 2 (RR-26, RR-27, RR-28, RR-36, RR-38)
+  - Resume versions: the confirmed text of an uploaded resume can be saved
+    under a name, with an optional milestone label, then viewed, renamed and
+    corrected. Lives on the Resume page.
+  - New Applications page. Logging an application records company, position
+    title, level, employment type, arrangement, title family, link, date,
+    source, notes and the resume version sent.
+  - Each application links to one company record and one position record.
+    Different spellings of a company name are matched automatically; two
+    different names can be merged by hand, and matching positions combine.
+  - Dated stages: applied (set when logged), assessment, interview, followed
+    up, offer, rejected, ghosted, withdrawn. A stage added by mistake can be
+    removed. Ghosting after a set number of days (default 30, adjustable
+    7 to 180) is worked out on reading, not stored.
+  - An exact copy of the resume text and file is stored with each
+    application and is unaffected by later edits to the version. Files are
+    kept under data/uploads/<owner>/sent.
+  - An application can be deleted; its stages, snapshot, stored file and any
+    company or position record left empty go with it.
+  - No model calls were added. A test asserts the model is never called by
+    anything in this sprint.
+  - Checks: 129 automated tests pass (43 new), typecheck clean, and the
+    screens were exercised by hand in a browser against a fresh data folder.
+  - Not done in this sprint: editing an application's details after logging
+    (delete and log again for now); downloading the stored file from the
+    interface (its location on disk is shown instead).
+  - Pushed as branch sprint-2. Awaiting the owner's review.
+
+
+3. How the concepts have developed
+----------------------------------
+
+The product idea (unchanged)
+  Tell a job seeker, usually one seeking a first job, what to add to their
+  resume to land a specific role, how long it will take and which path gives
+  the best return, based on active US listings. Help them find and apply to
+  listings, and record which resume worked for which company and position.
+
+Tracker before roadmap (from the spec, confirmed)
+  The application tracker and outcomes record are built before the analysis
+  and roadmap features, so that evidence of what worked starts accumulating
+  early and the first usable milestone needs no listing data.
+
+Outcome view: from "flow diagram" to a node tree (changed 24 Dec)
+  The spec originally asked for a flow diagram. The owner supplied a reference
+  image (docs/spec/reference/outcome-flow-reference.webp) and asked for a
+  node/tree view of interview progression. RR-29 and spec section 4.7 now
+  describe a left-to-right tree: all applications at the root, branching
+  through assessment and interview to each final outcome, every node labelled
+  with its count, branch width proportional to count, a totals row, and a
+  click on any node listing its applications. Built in Sprint 3; Sprint 2
+  stores the dated stages it will be drawn from.
+
+Key storage: from "saved in the app" to "environment first" (changed 24 Dec)
+  See the timeline. The key is never stored in the database and never returned
+  by the API. It is still plain text on disk in data/secrets.json when saved
+  through the app.
+
+Shared records package (added in Sprint 1)
+  The typed records that modules exchange moved into their own package
+  (@ffr/records) so the core and the API contract share one definition and
+  the interface never imports the core.
+
+Consent before sending (added in Sprint 1)
+  The notice of what leaves the computer was originally informational. It is
+  now a gate: the model-call layer refuses to send anything until the current
+  version has been confirmed.
+
+Ghosting is worked out, not stored (decided in Sprint 2)
+  The spec says unanswered applications become ghosted after a set number of
+  days. Rather than writing a "ghosted" entry into the history on a timer,
+  the app works it out each time from the last dated activity and the chosen
+  number of days. Changing the number of days takes effect at once, and an
+  application stops being ghosted the moment a later stage is recorded. A
+  user can still mark an application ghosted by hand.
+
+Resume versions and snapshots are different things (decided in Sprint 2)
+  A version is a named, editable copy of a real resume, tied to the file it
+  came from. A snapshot is a frozen copy of the version's text and file taken
+  at the moment an application is logged. Editing a version later never
+  changes what was recorded as sent.
+
+Companies are matched by a normalised name (decided in Sprint 2)
+  "Google", "Google LLC" and "google, inc." are one company. Names that
+  differ in substance (a rebrand, a subsidiary) can be merged by hand.
+
+
+4. Interpretations made where the spec was silent
+-------------------------------------------------
+  - "Source" of an application is a fixed list (company site, LinkedIn,
+    Indeed, Handshake, other job board, referral, recruiter, career fair,
+    other) so later analysis can group by it.
+  - "Title family" is derived from the position title by removing level and
+    season words ("Data Analyst Intern, Summer 2027" belongs to "Data
+    Analyst") and can be overridden when logging.
+  - A resume version is "tied to its source file or milestone": today it is
+    tied to the uploaded file and carries an optional milestone label.
+    Milestones become real records when the roadmap exists (Sprint 7).
+  - The default wait before an application counts as ghosted is 30 days,
+    adjustable between 7 and 180.
+  - A position is one work arrangement (remote, hybrid or on-site), whereas
+    a target can accept several.
+
+
+5. Current sprint plan: Sprint 2, Log applications (21 points)
+--------------------------------------------------------------
+  RR-26  Named versions of the real resume: create, name, view; each tied to
+         its source file or milestone.
+  RR-27  Log an application: company, position, link, date, source, resume
+         version used.
+  RR-28  Dated stages: applied, assessment, interview, follow-up, offer,
+         rejected, ghosted, withdrawn; ghosted automatically after a set
+         number of days without an answer.
+  RR-36  Each application links to one company record and one position
+         record (title family, level, employment type, arrangement);
+         duplicate companies are merged.
+  RR-38  The exact resume sent is kept: a snapshot of file and text per
+         application that does not change when the version is edited.
+
+  Build order: records, core module (tracker), storage tables, API routes,
+  screens, tests, browser check, push.
+
+  No model calls are added in this sprint, so nothing new leaves the computer.
+
+
+6. Open questions for the owner
+-------------------------------
+  - App form: default is a browser tab on localhost. Still open.
+  - Cost ceiling: default is an estimate before long runs and a $5 cap per
+    roadmap run. Still open.
+  - Listing sources (needed before Sprint 4): whether to use Adzuna for
+    discovery, which permissions to request, and how much to rely on the
+    remote-only boards.
+  - A first real API call has still to be made with the owner's key.
+
+
+7. Known gaps and debts
+-----------------------
+  - No automated tests of the React screens; they are checked by hand in a
+    browser each sprint.
+  - Scanned (image-only) PDFs are rejected; there is no OCR.
+  - npm audit reports four moderate findings in drizzle-kit, a development
+    tool that is not part of the running app.
+  - The "install on first run" branch of npm start has not been exercised on
+    a clean machine.
+  - Many entries in the listing-sources spike are marked unverified.

@@ -113,3 +113,104 @@ export function memoryFiles(): FileStore & { saved: string[] } {
 export const plainTextExtractor: TextExtractor = {
   extract: async (_kind, bytes) => new TextDecoder().decode(bytes),
 };
+
+// ---- Sprint 2 stand-ins ------------------------------------------------------
+
+import type { ResumeSnapshot, ResumeVersion } from '@ffr/records';
+import type {
+  ApplicationRepository,
+  CompanyRepository,
+  PositionRepository,
+  ResumeVersionRepository,
+  SnapshotFiles,
+  StoredApplication,
+  StoredCompany,
+  StoredPosition,
+} from './tracker/ports.ts';
+
+export function memoryVersions(): ResumeVersionRepository {
+  const rows: { ownerId: string; version: ResumeVersion }[] = [];
+  return {
+    create: async (ownerId, version) => void rows.push({ ownerId, version }),
+    update: async (ownerId, version) => {
+      const row = rows.find((r) => r.ownerId === ownerId && r.version.id === version.id);
+      if (row) row.version = version;
+    },
+    get: async (ownerId, id) => rows.find((r) => r.ownerId === ownerId && r.version.id === id)?.version,
+    list: async (ownerId) => rows.filter((r) => r.ownerId === ownerId).map((r) => r.version).reverse(),
+  };
+}
+
+export function memoryCompanies(): CompanyRepository {
+  let rows: { ownerId: string; company: StoredCompany }[] = [];
+  return {
+    list: async (ownerId) => rows.filter((r) => r.ownerId === ownerId).map((r) => r.company),
+    findByKey: async (ownerId, key) => rows.find((r) => r.ownerId === ownerId && r.company.key === key)?.company,
+    create: async (ownerId, company) => void rows.push({ ownerId, company }),
+    delete: async (ownerId, id) => void (rows = rows.filter((r) => !(r.ownerId === ownerId && r.company.id === id))),
+  };
+}
+
+export function memoryPositions(): PositionRepository {
+  let rows: { ownerId: string; position: StoredPosition }[] = [];
+  return {
+    list: async (ownerId) => rows.filter((r) => r.ownerId === ownerId).map((r) => r.position),
+    findByKey: async (ownerId, companyId, key) =>
+      rows.find((r) => r.ownerId === ownerId && r.position.companyId === companyId && r.position.key === key)?.position,
+    create: async (ownerId, position) => void rows.push({ ownerId, position }),
+    moveToCompany: async (ownerId, id, companyId) => {
+      const row = rows.find((r) => r.ownerId === ownerId && r.position.id === id);
+      if (row) row.position = { ...row.position, companyId };
+    },
+    delete: async (ownerId, id) => void (rows = rows.filter((r) => !(r.ownerId === ownerId && r.position.id === id))),
+  };
+}
+
+export function memoryApplications(): ApplicationRepository {
+  let rows: { ownerId: string; application: StoredApplication; snapshot: ResumeSnapshot }[] = [];
+  const find = (ownerId: string, id: string) => rows.find((r) => r.ownerId === ownerId && r.application.id === id);
+  const copy = (a: StoredApplication): StoredApplication => ({ ...a, stages: [...a.stages] });
+  return {
+    create: async (ownerId, application, snapshot, applied) =>
+      void rows.push({
+        ownerId,
+        snapshot,
+        application: {
+          ...application,
+          resume: { versionId: snapshot.versionId, versionName: snapshot.versionName, fileName: snapshot.fileName },
+          stages: [applied],
+        },
+      }),
+    get: async (ownerId, id) => {
+      const row = find(ownerId, id);
+      return row ? copy(row.application) : undefined;
+    },
+    list: async (ownerId) => rows.filter((r) => r.ownerId === ownerId).map((r) => copy(r.application)),
+    delete: async (ownerId, id) => void (rows = rows.filter((r) => !(r.ownerId === ownerId && r.application.id === id))),
+    addStage: async (ownerId, applicationId, stage) => void find(ownerId, applicationId)?.application.stages.push(stage),
+    removeStage: async (ownerId, applicationId, stageId) => {
+      const row = find(ownerId, applicationId);
+      if (row) row.application.stages = row.application.stages.filter((s) => s.id !== stageId);
+    },
+    getSnapshot: async (ownerId, applicationId) => find(ownerId, applicationId)?.snapshot,
+    repoint: async (ownerId, from, to) => {
+      for (const row of rows) {
+        if (row.ownerId === ownerId && row.application.positionId === from) row.application.positionId = to;
+      }
+    },
+  };
+}
+
+export function memorySnapshotFiles(): SnapshotFiles & { kept: Set<string> } {
+  const kept = new Set<string>();
+  return {
+    kept,
+    copy: async (ownerId, _resumeId, fileName, applicationId) => {
+      const path = `memory/${ownerId}/snapshots/${applicationId}/${fileName}`;
+      kept.add(path);
+      return path;
+    },
+    remove: async (ownerId, applicationId, fileName) =>
+      void kept.delete(`memory/${ownerId}/snapshots/${applicationId}/${fileName}`),
+  };
+}

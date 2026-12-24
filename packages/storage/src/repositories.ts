@@ -1,6 +1,13 @@
-import { and, asc, desc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import type {
+  ApplicationRepository,
+  CompanyRepository,
   ModelCallRepository,
+  PositionRepository,
+  ResumeVersionRepository,
+  StoredApplication,
+  StoredPosition,
+  StoredStage,
   Owner,
   OwnerRepository,
   ProfileRepository,
@@ -8,9 +15,22 @@ import type {
   SettingsRepository,
   TargetRepository,
 } from '@ffr/core';
-import type { Resume } from '@ffr/records';
+import type { Resume, ResumeSnapshot, ResumeVersion } from '@ffr/records';
 import type { Db } from './database.ts';
-import { modelCalls, owners, profiles, resumes, settings, targets } from './schema.ts';
+import {
+  applications,
+  applicationSnapshots,
+  applicationStages,
+  companies,
+  modelCalls,
+  owners,
+  positions,
+  profiles,
+  resumes,
+  resumeVersions,
+  settings,
+  targets,
+} from './schema.ts';
 
 export function createOwnerRepository(db: Db): OwnerRepository {
   return {
@@ -185,6 +205,198 @@ export function createTargetRepository(db: Db): TargetRepository {
       const { updatedAt, ...rest } = target;
       const values = { ...rest, updatedAt: new Date(updatedAt) };
       await db.insert(targets).values({ ownerId, ...values }).onConflictDoUpdate({ target: targets.ownerId, set: values });
+    },
+  };
+}
+
+// ---- Tracker: resume versions, companies, positions, applications -------------
+
+type VersionRow = typeof resumeVersions.$inferSelect;
+
+const toVersion = ({ ownerId: _owner, createdAt, updatedAt, ...rest }: VersionRow): ResumeVersion => ({
+  ...rest,
+  createdAt: createdAt.toISOString(),
+  updatedAt: updatedAt.toISOString(),
+});
+
+export function createResumeVersionRepository(db: Db): ResumeVersionRepository {
+  return {
+    async create(ownerId, version) {
+      const { createdAt, updatedAt, ...rest } = version;
+      await db.insert(resumeVersions).values({ ...rest, ownerId, createdAt: new Date(createdAt), updatedAt: new Date(updatedAt) });
+    },
+    async update(ownerId, version) {
+      await db
+        .update(resumeVersions)
+        .set({ name: version.name, milestone: version.milestone, text: version.text, updatedAt: new Date(version.updatedAt) })
+        .where(and(eq(resumeVersions.ownerId, ownerId), eq(resumeVersions.id, version.id)));
+    },
+    async get(ownerId, id) {
+      const rows = await db
+        .select()
+        .from(resumeVersions)
+        .where(and(eq(resumeVersions.ownerId, ownerId), eq(resumeVersions.id, id)))
+        .limit(1);
+      return rows[0] ? toVersion(rows[0]) : undefined;
+    },
+    async list(ownerId) {
+      const rows = await db
+        .select()
+        .from(resumeVersions)
+        .where(eq(resumeVersions.ownerId, ownerId))
+        .orderBy(desc(resumeVersions.createdAt));
+      return rows.map(toVersion);
+    },
+  };
+}
+
+export function createCompanyRepository(db: Db): CompanyRepository {
+  const columns = { id: companies.id, name: companies.name, key: companies.key };
+  return {
+    list: (ownerId) => db.select(columns).from(companies).where(eq(companies.ownerId, ownerId)).orderBy(asc(companies.name)),
+    async findByKey(ownerId, key) {
+      const rows = await db
+        .select(columns)
+        .from(companies)
+        .where(and(eq(companies.ownerId, ownerId), eq(companies.key, key)))
+        .limit(1);
+      return rows[0];
+    },
+    async create(ownerId, company, at) {
+      await db.insert(companies).values({ ...company, ownerId, createdAt: new Date(at) });
+    },
+    async delete(ownerId, id) {
+      await db.delete(companies).where(and(eq(companies.ownerId, ownerId), eq(companies.id, id)));
+    },
+  };
+}
+
+type PositionRow = typeof positions.$inferSelect;
+const toPosition = ({ ownerId: _owner, createdAt: _created, ...rest }: PositionRow): StoredPosition => rest;
+
+export function createPositionRepository(db: Db): PositionRepository {
+  return {
+    async list(ownerId) {
+      return (await db.select().from(positions).where(eq(positions.ownerId, ownerId))).map(toPosition);
+    },
+    async findByKey(ownerId, companyId, key) {
+      const rows = await db
+        .select()
+        .from(positions)
+        .where(and(eq(positions.ownerId, ownerId), eq(positions.companyId, companyId), eq(positions.key, key)))
+        .limit(1);
+      return rows[0] ? toPosition(rows[0]) : undefined;
+    },
+    async create(ownerId, position, at) {
+      await db.insert(positions).values({ ...position, ownerId, createdAt: new Date(at) });
+    },
+    async moveToCompany(ownerId, id, companyId) {
+      await db.update(positions).set({ companyId }).where(and(eq(positions.ownerId, ownerId), eq(positions.id, id)));
+    },
+    async delete(ownerId, id) {
+      await db.delete(positions).where(and(eq(positions.ownerId, ownerId), eq(positions.id, id)));
+    },
+  };
+}
+
+export function createApplicationRepository(db: Db): ApplicationRepository {
+  /** Loads applications with their stages and the summary of what was sent. */
+  async function load(ownerId: string, id?: string): Promise<StoredApplication[]> {
+    const rows = await db
+      .select({
+        application: applications,
+        versionId: applicationSnapshots.versionId,
+        versionName: applicationSnapshots.versionName,
+        fileName: applicationSnapshots.fileName,
+      })
+      .from(applications)
+      .innerJoin(applicationSnapshots, eq(applicationSnapshots.applicationId, applications.id))
+      .where(id ? and(eq(applications.ownerId, ownerId), eq(applications.id, id)) : eq(applications.ownerId, ownerId));
+    if (rows.length === 0) return [];
+    const stageRows = await db
+      .select()
+      .from(applicationStages)
+      .where(
+        and(
+          eq(applicationStages.ownerId, ownerId),
+          inArray(applicationStages.applicationId, rows.map((r) => r.application.id)),
+        ),
+      )
+      .orderBy(asc(applicationStages.occurredOn), asc(applicationStages.createdAt));
+    const stages = new Map<string, StoredStage[]>();
+    for (const s of stageRows) {
+      const list = stages.get(s.applicationId) ?? [];
+      list.push({ id: s.id, stage: s.stage, occurredOn: s.occurredOn, note: s.note, createdAt: s.createdAt.toISOString() });
+      stages.set(s.applicationId, list);
+    }
+    return rows.map(({ application: a, versionId, versionName, fileName }) => ({
+      id: a.id,
+      positionId: a.positionId,
+      link: a.link,
+      source: a.source,
+      appliedOn: a.appliedOn,
+      notes: a.notes,
+      createdAt: a.createdAt.toISOString(),
+      resume: { versionId, versionName, fileName },
+      stages: stages.get(a.id) ?? [],
+    }));
+  }
+
+  const stageValues = (ownerId: string, applicationId: string, s: StoredStage) => ({
+    id: s.id,
+    ownerId,
+    applicationId,
+    stage: s.stage,
+    occurredOn: s.occurredOn,
+    note: s.note,
+    createdAt: new Date(s.createdAt),
+  });
+
+  return {
+    async create(ownerId, application, snapshot, applied) {
+      await db.transaction(async (tx) => {
+        await tx.insert(applications).values({ ...application, ownerId, createdAt: new Date(application.createdAt) });
+        const { takenAt, ...rest } = snapshot;
+        await tx.insert(applicationSnapshots).values({ ...rest, ownerId, takenAt: new Date(takenAt) });
+        await tx.insert(applicationStages).values(stageValues(ownerId, application.id, applied));
+      });
+    },
+    get: async (ownerId, id) => (await load(ownerId, id))[0],
+    list: (ownerId) => load(ownerId),
+    async delete(ownerId, id) {
+      // Stages and the snapshot go with it (cascade).
+      await db.delete(applications).where(and(eq(applications.ownerId, ownerId), eq(applications.id, id)));
+    },
+    async addStage(ownerId, applicationId, stage) {
+      await db.insert(applicationStages).values(stageValues(ownerId, applicationId, stage));
+    },
+    async removeStage(ownerId, applicationId, stageId) {
+      await db
+        .delete(applicationStages)
+        .where(
+          and(
+            eq(applicationStages.ownerId, ownerId),
+            eq(applicationStages.applicationId, applicationId),
+            eq(applicationStages.id, stageId),
+          ),
+        );
+    },
+    async getSnapshot(ownerId, applicationId): Promise<ResumeSnapshot | undefined> {
+      const rows = await db
+        .select()
+        .from(applicationSnapshots)
+        .where(and(eq(applicationSnapshots.ownerId, ownerId), eq(applicationSnapshots.applicationId, applicationId)))
+        .limit(1);
+      const row = rows[0];
+      if (!row) return undefined;
+      const { ownerId: _owner, takenAt, ...rest } = row;
+      return { ...rest, takenAt: takenAt.toISOString() };
+    },
+    async repoint(ownerId, fromPositionId, toPositionId) {
+      await db
+        .update(applications)
+        .set({ positionId: toPositionId })
+        .where(and(eq(applications.ownerId, ownerId), eq(applications.positionId, fromPositionId)));
     },
   };
 }

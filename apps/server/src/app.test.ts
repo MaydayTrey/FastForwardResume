@@ -16,6 +16,10 @@ import {
   createResumeRepository,
   createSettingsRepository,
   createTargetRepository,
+  createApplicationRepository,
+  createCompanyRepository,
+  createPositionRepository,
+  createResumeVersionRepository,
   openDatabase,
 } from '@ffr/storage';
 import type { Database } from '@ffr/storage';
@@ -52,6 +56,10 @@ beforeAll(async () => {
       resumes: createResumeRepository(database.db),
       profiles: createProfileRepository(database.db),
       targets: createTargetRepository(database.db),
+      versions: createResumeVersionRepository(database.db),
+      companies: createCompanyRepository(database.db),
+      positions: createPositionRepository(database.db),
+      applications: createApplicationRepository(database.db),
       modelCalls: createModelCallRepository(database.db),
       provider: {
         complete: async (request) => {

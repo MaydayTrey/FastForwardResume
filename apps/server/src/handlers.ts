@@ -1,7 +1,20 @@
 import type { Handlers } from '@ffr/contract';
 import {
   acknowledgePrivacyNotice,
+  addStage,
   chooseTitles,
+  createVersion,
+  deleteApplication,
+  getSnapshot,
+  getTrackerSettings,
+  listApplications,
+  listCompanies,
+  listVersions,
+  logApplication,
+  mergeCompanies,
+  removeStage,
+  saveTrackerSettings,
+  updateVersion,
   confirmResumeText,
   discoverTitles,
   extractProfile,
@@ -20,7 +33,14 @@ import {
 } from '@ffr/core';
 import type {
   ApiKeyStatus,
+  ApplicationRepository,
   Clock,
+  CompanyRepository,
+  PositionRepository,
+  ResumeVersionRepository,
+  SnapshotFiles,
+  TrackerDeps,
+  VersionDeps,
   FileStore,
   ModelCallRepository,
   ModelDeps,
@@ -47,10 +67,14 @@ export interface Dependencies {
   resumes: ResumeRepository;
   profiles: ProfileRepository;
   targets: TargetRepository;
+  versions: ResumeVersionRepository;
+  companies: CompanyRepository;
+  positions: PositionRepository;
+  applications: ApplicationRepository;
   modelCalls: ModelCallRepository;
   provider: ModelProvider;
   extractor: TextExtractor;
-  files: FileStore;
+  files: FileStore & SnapshotFiles;
   clock: Clock;
   newId(): string;
   /** The value of ANTHROPIC_API_KEY, if set. Overrides a saved key. */
@@ -77,6 +101,17 @@ export function createHandlers(deps: Dependencies): Handlers<RequestContext> {
     newId: deps.newId,
   };
   const targetDeps: TargetDeps = { targets: deps.targets, clock };
+  const versionDeps: VersionDeps = { versions: deps.versions, resumes: deps.resumes, clock, newId: deps.newId };
+  const trackerDeps: TrackerDeps = {
+    versions: deps.versions,
+    companies: deps.companies,
+    positions: deps.positions,
+    applications: deps.applications,
+    snapshotFiles: deps.files,
+    settings,
+    clock,
+    newId: deps.newId,
+  };
   const modelDeps: ModelDeps = {
     provider: deps.provider,
     calls: deps.modelCalls,
@@ -118,5 +153,22 @@ export function createHandlers(deps: Dependencies): Handlers<RequestContext> {
     saveTarget: (input, { owner }) => saveTarget(targetDeps, owner.id, input),
     discoverTitles: (_input, { owner }) => discoverTitles(targetDeps, modelDeps, owner.id),
     chooseTitles: ({ titles }, { owner }) => chooseTitles(targetDeps, owner.id, titles),
+
+    listResumeVersions: async (_input, { owner }) => ({ versions: await listVersions(versionDeps, owner.id) }),
+    createResumeVersion: (input, { owner }) => createVersion(versionDeps, owner.id, input),
+    updateResumeVersion: (input, { owner }) => updateVersion(versionDeps, owner.id, input),
+    listApplications: async (_input, { owner }) => ({ applications: await listApplications(trackerDeps, owner.id) }),
+    logApplication: (input, { owner }) => logApplication(trackerDeps, owner.id, input),
+    deleteApplication: async ({ applicationId }, { owner }) => {
+      await deleteApplication(trackerDeps, owner.id, applicationId);
+      return { deleted: true as const };
+    },
+    addStage: (input, { owner }) => addStage(trackerDeps, owner.id, input),
+    removeStage: (input, { owner }) => removeStage(trackerDeps, owner.id, input),
+    getResumeSnapshot: ({ applicationId }, { owner }) => getSnapshot(trackerDeps, owner.id, applicationId),
+    listCompanies: async (_input, { owner }) => ({ companies: await listCompanies(trackerDeps, owner.id) }),
+    mergeCompanies: async (input, { owner }) => ({ companies: await mergeCompanies(trackerDeps, owner.id, input) }),
+    getTrackerSettings: (_input, { owner }) => getTrackerSettings(trackerDeps, owner.id),
+    saveTrackerSettings: (input, { owner }) => saveTrackerSettings(trackerDeps, owner.id, input),
   };
 }

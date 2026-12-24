@@ -15,6 +15,13 @@
       "when": 1798141104991,
       "tag": "0001_misty_ego",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798142239166,
+      "tag": "0002_thin_wiccan",
+      "breakpoints": true
     }
   ]
 }

@@ -1,18 +1,33 @@
-import { mkdir, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { FileStore } from '@ffr/core';
+import type { FileStore, SnapshotFiles } from '@ffr/core';
 
-/** Keeps original resume files in a local folder, one sub-folder per owner. */
-export function createLocalFileStore(directory: string): FileStore {
+// A stored name is built from an id; only a harmless extension is taken from the upload.
+const extensionOf = (fileName: string) => (/\.([A-Za-z0-9]{1,8})$/.exec(fileName)?.[1] ?? 'bin').toLowerCase();
+
+/**
+ * Keeps original resume files in a local folder, one sub-folder per owner, and
+ * a frozen copy of the file sent with each application under "sent" (RR-38).
+ */
+export function createLocalFileStore(directory: string): FileStore & SnapshotFiles {
+  const original = (ownerId: string, id: string, fileName: string) => join(directory, ownerId, `${id}.${extensionOf(fileName)}`);
+  const sent = (ownerId: string, applicationId: string, fileName: string) =>
+    join(directory, ownerId, 'sent', `${applicationId}.${extensionOf(fileName)}`);
   return {
     async save(ownerId, id, fileName, bytes) {
-      const folder = join(directory, ownerId);
-      await mkdir(folder, { recursive: true });
-      // The stored name is built from the id; only a harmless extension is taken from the upload.
-      const extension = (/\.([A-Za-z0-9]{1,8})$/.exec(fileName)?.[1] ?? 'bin').toLowerCase();
-      const path = join(folder, `${id}.${extension}`);
+      await mkdir(join(directory, ownerId), { recursive: true });
+      const path = original(ownerId, id, fileName);
       await writeFile(path, bytes);
       return path;
+    },
+    async copy(ownerId, resumeId, fileName, applicationId) {
+      await mkdir(join(directory, ownerId, 'sent'), { recursive: true });
+      const path = sent(ownerId, applicationId, fileName);
+      await copyFile(original(ownerId, resumeId, fileName), path);
+      return path;
+    },
+    async remove(ownerId, applicationId, fileName) {
+      await rm(sent(ownerId, applicationId, fileName), { force: true });
     },
   };
 }

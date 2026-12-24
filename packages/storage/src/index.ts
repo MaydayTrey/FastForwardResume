@@ -2,6 +2,10 @@
 export { openDatabase } from './database.ts';
 export type { Database, Db } from './database.ts';
 export {
+  createApplicationRepository,
+  createCompanyRepository,
+  createPositionRepository,
+  createResumeVersionRepository,
   createModelCallRepository,
   createOwnerRepository,
   createProfileRepository,

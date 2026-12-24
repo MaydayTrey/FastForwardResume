@@ -4,7 +4,23 @@
  * hosted API or a browser extension later) serves these same routes.
  */
 import { z } from 'zod';
-import { MAX_RESUME_TEXT, ProfileRecordSchema, ProfileSchema, ResumeSchema, TargetInputSchema, TargetSchema } from '@ffr/records';
+import {
+  ApplicationInputSchema,
+  ApplicationSchema,
+  CompanySummarySchema,
+  DateOnlySchema,
+  LaterStageSchema,
+  MAX_RESUME_TEXT,
+  MAX_VERSION_NAME,
+  ProfileRecordSchema,
+  ProfileSchema,
+  ResumeSchema,
+  ResumeSnapshotSchema,
+  ResumeVersionSchema,
+  TargetInputSchema,
+  TargetSchema,
+  TrackerSettingsSchema,
+} from '@ffr/records';
 
 // The interface gets its record types from here, never from the core.
 export * from '@ffr/records';
@@ -118,6 +134,58 @@ export const contract = {
     z.object({ titles: z.array(z.string().max(120)).max(12) }).strict(),
     TargetSchema,
   ),
+
+  // M7 Apply and track. Paths are fixed; identifiers travel in the body.
+  listResumeVersions: route('GET', '/api/resume-versions', NoInput, z.object({ versions: z.array(ResumeVersionSchema).max(500) })),
+  createResumeVersion: route(
+    'POST',
+    '/api/resume-versions',
+    z.object({ resumeId: z.uuid(), name: z.string().max(MAX_VERSION_NAME + 40), milestone: z.string().max(200) }).strict(),
+    ResumeVersionSchema,
+  ),
+  updateResumeVersion: route(
+    'PUT',
+    '/api/resume-versions',
+    z
+      .object({
+        id: z.uuid(),
+        name: z.string().max(MAX_VERSION_NAME + 40),
+        milestone: z.string().max(200),
+        text: z.string().max(MAX_RESUME_TEXT + 5000),
+      })
+      .strict(),
+    ResumeVersionSchema,
+  ),
+  listApplications: route('GET', '/api/applications', NoInput, z.object({ applications: z.array(ApplicationSchema).max(5000) })),
+  logApplication: route('POST', '/api/applications', ApplicationInputSchema, ApplicationSchema),
+  deleteApplication: route(
+    'DELETE',
+    '/api/applications',
+    z.object({ applicationId: z.uuid() }).strict(),
+    z.object({ deleted: z.literal(true) }),
+  ),
+  addStage: route(
+    'POST',
+    '/api/applications/stages',
+    z.object({ applicationId: z.uuid(), stage: LaterStageSchema, occurredOn: DateOnlySchema, note: z.string().max(300) }).strict(),
+    ApplicationSchema,
+  ),
+  removeStage: route(
+    'DELETE',
+    '/api/applications/stages',
+    z.object({ applicationId: z.uuid(), stageId: z.uuid() }).strict(),
+    ApplicationSchema,
+  ),
+  getResumeSnapshot: route('POST', '/api/applications/snapshot', z.object({ applicationId: z.uuid() }).strict(), ResumeSnapshotSchema),
+  listCompanies: route('GET', '/api/companies', NoInput, z.object({ companies: z.array(CompanySummarySchema).max(5000) })),
+  mergeCompanies: route(
+    'POST',
+    '/api/companies/merge',
+    z.object({ fromId: z.uuid(), intoId: z.uuid() }).strict(),
+    z.object({ companies: z.array(CompanySummarySchema).max(5000) }),
+  ),
+  getTrackerSettings: route('GET', '/api/tracker/settings', NoInput, TrackerSettingsSchema),
+  saveTrackerSettings: route('PUT', '/api/tracker/settings', TrackerSettingsSchema, TrackerSettingsSchema),
 } as const;
 
 export type Contract = typeof contract;

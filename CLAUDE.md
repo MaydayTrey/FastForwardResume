@@ -2,7 +2,7 @@
 
 A local application that tells a job seeker (most often someone seeking a first job) what to add to their resume to land a specific role, how long it will take, and which path gives the best return, based on active US listings. It also helps them find and apply to listings, and records which resume worked for which company and position.
 
-Status: spec at v0.7. Sprint 0 accepted and pushed (`sprint-0`). Sprint 1 is built and pushed on `sprint-1`, awaiting the owner's review. Next is Sprint 2 (RR-26, RR-27, RR-28, RR-36, RR-38: log applications).
+Status: spec at v0.7. Sprints 0 and 1 are accepted and merged to `main`. Sprint 2 (log applications) is built and pushed on `sprint-2`, awaiting the owner's review. Next is Sprint 3 (RR-29, RR-37, RR-9, RR-30: outcome tree, proven-resume search, follow-up reminders). `docs/PROGRESS.txt` has the running history.
 
 ## Where the spec is
 
@@ -17,6 +17,7 @@ Status: spec at v0.7. Sprint 0 accepted and pushed (`sprint-0`). Sprint 1 is bui
 - Scrum with MoSCoW. Work the stories of the current sprint only; each story has acceptance criteria in the spec.
 - Commit and push at the end of each sprint, on a branch named `sprint-N` (the owner asked for this on 24 December 2026). Otherwise commit and push only when asked.
 - Never commit a key. `scripts/check-secrets.mjs` runs as a pre-commit hook (`.githooks`) and in the test suite; keep it passing and never bypass the hook.
+- Keep `docs/PROGRESS.txt` current (the owner asked for this on 24 December 2026). It is a plain running log of updates and of how concepts and plans have changed. Add to it whenever a plan or decision changes and at the end of every sprint; never rewrite history in it.
 - At the end of each sprint: check every story against its acceptance criteria and the definition of done (spec section 8), demo the running app to the owner, and wait for their review before starting the next sprint.
 
 ## Decisions
@@ -27,6 +28,7 @@ Status: spec at v0.7. Sprint 0 accepted and pushed (`sprint-0`). Sprint 1 is bui
 - Adjustable resume fields are toggles: Skills, Education (certification, bachelor's, master's, with a named college), Projects, Work experience. Work experience is off by default.
 - Investment is a timeframe (months or years) times hours per week. Variants: six by default, three to ten.
 - Planned resume additions stay marked as planned until recorded complete.
+- Tracker (Sprint 2): contract paths are fixed and identifiers travel in the request body. Automatic ghosting is derived on read from the last dated stage and the `ghostAfterDays` setting, never stored. A resume snapshot is written once per application and never updated. Companies are matched on a normalised name (`tracker/naming.ts`).
 - Won't have in this release: shared multi-user resume repository; unattended application submission; applications for people who do not exist; collecting listings from sites that prohibit it; emulating a named ATS; non-US regions.
 - Listings come from employer ATS feeds, licensed APIs, pasted text and batch import.
 - Listing sources (RR-0, `docs/spikes/RR-0-listing-sources.md`): pasted and imported listings; Greenhouse, Lever and Ashby feeds; USAJOBS; Himalayas and Jobicy; Adzuna for discovery only.
@@ -53,10 +55,10 @@ Status: spec at v0.7. Sprint 0 accepted and pushed (`sprint-0`). Sprint 1 is bui
 ## Layout
 
 - `packages/records`: the typed records modules exchange (Zod schemas). Imports only `zod`.
-- `packages/core`: the core. Imports only `@ffr/records` and `zod`. Defines the ports that storage and shells implement. `model/` is the typed model-call layer; `resume/` is M2; `roles/` is M3.
+- `packages/core`: the core. Imports only `@ffr/records` and `zod`. Defines the ports that storage and shells implement. `model/` is the typed model-call layer; `resume/` is M2; `roles/` is M3; `tracker/` is M7 (resume versions, applications, stages, companies).
 - `packages/contract`: the typed API contract and client. Imports only `@ffr/records` and `zod`.
 - `packages/storage`: the repository layer (Drizzle, PGlite, migrations). The only package that touches the database.
-- `apps/server`: the local shell. Maps contract routes to the core; keeps the API key in `data/secrets.json` and uploaded resumes in `data/uploads`. `anthropicProvider.ts` is the only file that calls the Claude API.
+- `apps/server`: the local shell. Maps contract routes to the core; keeps the API key in `data/secrets.json`, uploaded resumes in `data/uploads`, and the copy of each resume sent in `data/uploads/<owner>/sent`. `anthropicProvider.ts` is the only file that calls the Claude API.
 - `apps/web`: the React interface. Imports `@ffr/contract` only.
 - Node runs the TypeScript directly, so use `.ts` in relative imports and erasable syntax only (no enums or parameter properties).
 - `packages/core/src/architecture.test.ts` and the schema test in storage enforce the rules below.

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { Resume } from '@ffr/contract';
 import { api } from '../api.ts';
 import { fileToBase64, message, when } from '../util.ts';
+import { VersionsCard } from './Versions.tsx';
 
 const KINDS = { pdf: 'PDF', docx: 'Word document', text: 'Plain text' } as const;
 
@@ -106,6 +107,8 @@ export function ResumePage({ onNext }: { onNext: () => void }) {
           </div>
         </section>
       )}
+
+      {resume !== undefined && <VersionsCard key={`${resume?.id}-${resume?.textConfirmedAt}`} resume={resume} />}
     </>
   );
 }
