@@ -302,6 +302,30 @@ API key has been available during development.
   - Checks: 223 tests pass, typecheck clean, run watched in a browser.
 
 
+25 Dec 2026 - Second starter list: technology employers on Workday
+  - The owner asked for about 100 technology companies' Workday links as a
+    starter list. Delivered: 74, each confirmed.
+  - How it was built: about 195 companies were tried. For each, the robots
+    file at its Workday address was read (it names the careers sites
+    there), then the main site was asked for its jobs once. Listed only if
+    it answered with at least 20 open jobs.
+  - Why 74 and not 100: about 40 companies tried are not on Workday at the
+    address expected (or at all); about 20 answered "not authorised"; and
+    the last recheck of some 55 companies was stopped because Workday was
+    throttling it to two companies in ten minutes. Those 55 are untested,
+    not ruled out. Fifteen confirmed employers that are not technology
+    companies (for example Boeing, RTX, General Motors, Capital One) were
+    left off this list.
+  - Workday throttles even robots files, and a connection loss cost one
+    pass. The whole check took about three hours of slow requests.
+  - Expected run time for this list: about 15 minutes for each job title
+    on a first run, seconds when repeated the same day.
+  - Offered to the owner, not built: an "index everything" run that reads
+    every job at every Workday company once, so any title is matched with
+    no new requests. It would take several thousand requests.
+  - Checks: 223 tests pass, typecheck clean.
+
+
 3. How the concepts have developed
 ----------------------------------
 
