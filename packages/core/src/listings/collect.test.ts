@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Target } from '@ffr/records';
-import { memoryBoards, memoryListings, memoryTargets, stubHttp } from '../testing.ts';
+import { memoryBoards, memoryListings, memorySecrets, memoryTargets, stubHttp } from '../testing.ts';
 import { classifyLevel, classifyType, fitsTarget, titleMatches, usStatus } from './classify.ts';
 import { addBoard, collectListings, listBoards, removeBoard } from './collect.ts';
 import { addListing } from './intake.ts';
@@ -52,8 +52,9 @@ function setup(pages: Record<string, unknown> = {}) {
     [himalayasUrl('Business Intelligence Analyst', TARGET, 1)]: { jobs: [] },
     ...pages,
   });
-  const deps = { listings: memoryListings(), boards: memoryBoards(), targets, http, extractor: { extract: async () => '' }, clock: () => NOW, newId: () => `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}` };
-  return { deps, http, targets };
+  const secrets = memorySecrets();
+  const deps = { listings: memoryListings(), boards: memoryBoards(), targets, http, secrets, extractor: { extract: async () => '' }, clock: () => NOW, newId: () => `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}` };
+  return { deps, http, targets, secrets };
 }
 
 describe('reading a listing by rule (RR-10)', () => {
@@ -268,5 +269,93 @@ describe('the starter list of employers', () => {
     expect((await getStarterList(deps, OWNER)).readable.every((c) => c.added)).toBe(true);
     expect((await addStarterCompanies(deps, OWNER)).added).toBe(0);
     expect(await listBoards(deps, 'someone-else')).toEqual([]);
+  });
+});
+
+describe('Workday, USAJOBS and Adzuna', () => {
+  const TOKEN = 'acme.wd5.Careers';
+  const LONG = 'You will write SQL and build dashboards for the operations team. A degree in progress is expected. '.repeat(3);
+  const post = (url: string, body: unknown) => `${url} ${JSON.stringify(body)}`;
+  const job = (title: string, extra: Record<string, unknown> = {}) => ({
+    jobPostingInfo: { title, jobDescription: `<p>${LONG}</p>`, location: 'Austin, TX', startDate: '2026-12-03', timeType: 'Full time', jobReqId: 'R1', externalUrl: 'https://acme.wd5.myworkdayjobs.com/Careers/job/Austin/Data-Analyst_R1', jobRequisitionLocation: { country: { alpha2Code: 'US' } }, ...extra },
+  });
+
+  it('recognises a Workday careers address and builds its requests', async () => {
+    const s = await import('./sources.ts');
+    expect(parseBoardUrl('https://acme.wd5.myworkdayjobs.com/en-US/Careers/job/Austin/Data-Analyst_R1')).toEqual({ source: 'workday', token: TOKEN });
+    expect(parseBoardUrl('acme.wd5.myworkdayjobs.com/Careers')).toEqual({ source: 'workday', token: TOKEN });
+    expect(parseBoardUrl('https://acme.wd5.myworkdayjobs.com/')).toBeUndefined();
+    expect(parseBoardUrl('https://acme.wd5.myworkdayjobs.com.evil.example/Careers')).toBeUndefined();
+    expect(s.workdayListUrl(TOKEN)).toBe('https://acme.wd5.myworkdayjobs.com/wday/cxs/acme/Careers/jobs');
+    expect(s.workdayJobUrl(TOKEN, '/job/Austin/Data-Analyst_R1')).toBe('https://acme.wd5.myworkdayjobs.com/wday/cxs/acme/Careers/job/Austin/Data-Analyst_R1');
+    expect(s.boardPage('workday', TOKEN)).toBe('https://acme.wd5.myworkdayjobs.com/Careers');
+    // A path that is not a job page is never turned into a request.
+    expect(s.readWorkdayList({ total: 3, jobPostings: [{ title: 'A', externalPath: '/job/x/A_1', locationsText: 'US' }, { title: 'B', externalPath: 'https://evil.example/x' }, { title: 'C', externalPath: '/job/../../admin' }] }).rows.map((r) => r.title)).toEqual(['A']);
+    expect(s.readWorkdayJob(TOKEN, 'Acme', '/job/x/A_1', job('Data Analyst Intern'))).toMatchObject({ source: 'workday', company: 'Acme', us: 'yes', employmentType: 'internship', level: 'entry', postedOn: '2026-12-03' });
+    expect(s.readWorkdayJob(TOKEN, 'Acme', '/job/x/A_1', {})).toBeUndefined();
+  });
+
+  it('searches a Workday site by title and opens only the jobs whose name fits', async () => {
+    const s = await import('./sources.ts');
+    const list = s.workdayListUrl(TOKEN);
+    const { deps, targets, http } = setup({
+      [post(list, s.workdaySearch('', 1))]: { total: 0, jobPostings: [] },
+      [post(list, s.workdaySearch('Data Analyst', 1))]: {
+        total: 3,
+        jobPostings: [
+          { title: 'Data Analyst', externalPath: '/job/Austin/Data-Analyst_R1', locationsText: 'Austin, TX' },
+          { title: 'Data Analyst', externalPath: '/job/Berlin/Data-Analyst_R2', locationsText: 'Berlin, Germany' },
+          { title: 'Account Executive', externalPath: '/job/Austin/AE_R3', locationsText: 'Austin, TX' },
+        ],
+      },
+      [post(list, s.workdaySearch('Business Intelligence Analyst', 1))]: { total: 0, jobPostings: [] },
+      [s.workdayJobUrl(TOKEN, '/job/Austin/Data-Analyst_R1')]: job('Data Analyst'),
+    });
+    await targets.save(OWNER, { ...TARGET, arrangements: ['on_site'] });
+    const board = await addBoard(deps, OWNER, 'https://acme.wd5.myworkdayjobs.com/en-US/Careers');
+    expect(board).toMatchObject({ source: 'workday', token: TOKEN, company: 'Acme' });
+    const report = await collectListings(deps, OWNER);
+    expect(report.sources.map((r) => [r.source, r.fetched, r.matched, r.added, r.error])).toEqual([['workday', 3, 1, 1, '']]);
+    expect(http.requests.filter((r) => r.includes('/job/'))).toEqual([s.workdayJobUrl(TOKEN, '/job/Austin/Data-Analyst_R1')]);
+    expect((await deps.listings.list(OWNER))[0]).toMatchObject({ source: 'workday', company: 'Acme', title: 'Data Analyst', postedOn: '2026-12-03' });
+  });
+
+  it('reports a Workday site that refuses and carries on', async () => {
+    const s = await import('./sources.ts');
+    const list = s.workdayListUrl(TOKEN);
+    const { deps, targets } = setup({ [post(list, s.workdaySearch('', 1))]: { jobPostings: [] }, [post(list, s.workdaySearch('Data Analyst', 1))]: new Error('The source asked us to slow down (429). Try again later.') });
+    await targets.save(OWNER, { ...TARGET, arrangements: ['on_site'] });
+    await addBoard(deps, OWNER, 'acme.wd5.myworkdayjobs.com/Careers');
+    await addBoard(deps, OWNER, 'boards.greenhouse.io/globex');
+    const report = await collectListings(deps, OWNER);
+    expect(report.sources.map((r) => [r.source, r.error !== ''])).toEqual([['workday', true], ['greenhouse', false]]);
+  });
+
+  it('asks USAJOBS and Adzuna only when a key is saved, and never sees the keys', async () => {
+    const s = await import('./sources.ts');
+    const k = await import('./sourceKeys.ts');
+    const usajobs = { SearchResult: { SearchResultItems: [{ MatchedObjectId: '77', MatchedObjectDescriptor: { PositionTitle: 'Data Analyst', PositionURI: 'https://www.usajobs.gov/job/77', ApplyURI: ['https://www.usajobs.gov/job/77?apply'], PositionLocationDisplay: 'Denver, Colorado', PositionLocation: [{ CountryCode: 'United States' }], OrganizationName: 'Census Bureau', QualificationSummary: LONG, PositionSchedule: [{ Name: 'Full-Time' }], JobGrade: [{ Code: 'GS' }], PublicationStartDate: '2026-12-10T00:00:00', UserArea: { Details: { JobSummary: 'Summary.', MajorDuties: ['Analyse data.', 'Report.'], LowGrade: '7' } } } }] } };
+    const adzuna = { results: [{ id: '9', title: 'Junior <strong>Data</strong> Analyst', description: 'Opening lines only…', company: { display_name: 'Initrode' }, location: { display_name: 'Tampa, FL' }, redirect_url: 'https://www.adzuna.com/land/ad/9', created: '2026-12-11T09:00:00Z', contract_time: 'full_time' }] };
+    const target = { ...TARGET, arrangements: ['on_site', 'hybrid'] as Target['arrangements'], chosenTitles: [] };
+    const { deps, targets, http, secrets } = setup({ [s.usajobsUrl('Data Analyst', target, 1)]: usajobs, [s.adzunaUrl('Data Analyst', target, 1)]: adzuna });
+    await targets.save(OWNER, target);
+    expect((await collectListings(deps, OWNER)).sources).toEqual([]);
+
+    await expect(k.setUsajobsKey(secrets, () => NOW, OWNER, { email: 'not an email', key: 'k'.repeat(30) })).rejects.toMatchObject({ code: 'invalid_source_key' });
+    await k.setUsajobsKey(secrets, () => NOW, OWNER, { email: 'person@example.com', key: 'k'.repeat(30) });
+    await k.setAdzunaKey(secrets, () => NOW, OWNER, { appId: 'abc12345', appKey: 'f'.repeat(32) });
+    expect(await k.getSourceKeyStatus(secrets, OWNER)).toEqual({ usajobs: { configured: true, savedAt: NOW.toISOString() }, adzuna: { configured: true, savedAt: NOW.toISOString() } });
+
+    const report = await collectListings(deps, OWNER);
+    expect(report.sources.map((r) => [r.source, r.fetched, r.added, r.error])).toEqual([['usajobs', 1, 1, ''], ['adzuna', 1, 1, '']]);
+    expect(http.requests.join(' ')).not.toMatch(/kkkk|ffff|person@|abc12345/);
+    const stored = await deps.listings.list(OWNER);
+    expect(stored.find((l) => l.source === 'usajobs')).toMatchObject({ company: 'Census Bureau', level: 'entry', employmentType: 'full_time', applyLink: 'https://www.usajobs.gov/job/77?apply', postedOn: '2026-12-10' });
+    expect(stored.find((l) => l.source === 'usajobs')!.text).toContain('Duties\nAnalyse data.\nReport.');
+    expect(stored.find((l) => l.source === 'adzuna')).toMatchObject({ title: 'Junior Data Analyst', company: 'Initrode', link: 'https://www.adzuna.com/land/ad/9', applyLink: 'https://www.adzuna.com/land/ad/9' });
+    expect(s.usajobsUrl('Data Analyst', { employmentType: 'internship', arrangements: ['remote'] }, 2)).toBe('https://data.usajobs.gov/api/Search?Keyword=Data+Analyst&ResultsPerPage=50&Page=2&Fields=Full&HiringPath=student&RemoteIndicator=True');
+
+    expect((await k.removeSourceKey(secrets, OWNER, 'adzuna')).adzuna.configured).toBe(false);
+    expect(await k.readSourceCredentials(secrets, OWNER)).toEqual({ usajobs: { email: 'person@example.com', key: 'k'.repeat(30) } });
   });
 });

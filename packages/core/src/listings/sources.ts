@@ -9,9 +9,13 @@ import { guessArrangement, htmlToText } from './parse.ts';
  * common shape. Nothing here touches the network; a shell does that.
  */
 
-/** Fetches a public JSON document. Implemented by a shell, which also paces and caches requests. */
+/**
+ * Fetches a JSON document. Implemented by a shell, which also paces and caches
+ * requests and adds the user's key for the sources that need one. With a
+ * `body` the request is a POST of that JSON.
+ */
 export interface HttpJson {
-  getJson(url: string): Promise<unknown>;
+  getJson(url: string, body?: unknown): Promise<unknown>;
 }
 
 export interface SourceListing {
@@ -35,6 +39,9 @@ export const SOURCE_NAMES: Record<ListingSource, string> = {
   greenhouse: 'Greenhouse',
   lever: 'Lever',
   ashby: 'Ashby',
+  workday: 'Workday',
+  usajobs: 'USAJOBS',
+  adzuna: 'Adzuna',
   himalayas: 'Himalayas',
 };
 
@@ -75,10 +82,17 @@ export function parseBoardUrl(input: string): { source: BoardSource; token: stri
   if (host === 'boards-api.greenhouse.io') return pick('greenhouse', parts[2]);
   if (/^jobs(\.eu)?\.lever\.co$/.test(host)) return pick('lever', parts[0]);
   if (host === 'jobs.ashbyhq.com') return pick('ashby', parts[0] && decodeURIComponent(parts[0]));
+  const workday = /^([a-z0-9-]+)\.(wd\d{1,3})\.myworkdayjobs\.com$/.exec(host);
+  if (workday) {
+    // The address may carry a language first, as in /en-US/External.
+    const site = parts.find((p) => !/^[a-z]{2}-[A-Za-z]{2}$/.test(p));
+    return site && /^[A-Za-z0-9_-]{1,80}$/.test(site) && site !== 'wday' ? { source: 'workday', token: `${workday[1]}.${workday[2]}.${site}` } : undefined;
+  }
   return undefined;
 }
 
 export function boardUrl(source: BoardSource, token: string): string {
+  if (source === 'workday') return workdayListUrl(token);
   const t = encodeURIComponent(token);
   if (source === 'greenhouse') return `https://boards-api.greenhouse.io/v1/boards/${t}/jobs?content=true`;
   if (source === 'lever') return `https://api.lever.co/v0/postings/${t}?mode=json`;
@@ -87,6 +101,10 @@ export function boardUrl(source: BoardSource, token: string): string {
 
 /** The address of the board as a person would open it. */
 export function boardPage(source: BoardSource, token: string): string {
+  if (source === 'workday') {
+    const w = workdayParts(token);
+    return `https://${w.host}/${w.site}`;
+  }
   const t = encodeURIComponent(token);
   return source === 'greenhouse' ? `https://boards.greenhouse.io/${t}` : source === 'lever' ? `https://jobs.lever.co/${t}` : `https://jobs.ashbyhq.com/${t}`;
 }
@@ -177,7 +195,7 @@ function ashby(json: unknown, token: string): SourceListing[] {
 }
 
 /** Turns one employer board's answer into listings. Rows without a title or link are dropped. */
-export function readBoard(source: BoardSource, token: string, json: unknown): SourceListing[] {
+export function readBoard(source: Exclude<BoardSource, 'workday'>, token: string, json: unknown): SourceListing[] {
   const rows = source === 'greenhouse' ? greenhouse(json, token) : source === 'lever' ? lever(json, token) : ashby(json, token);
   return rows.filter((row) => row.title !== '' && row.link !== '').map(internsAreEntry);
 }
@@ -227,6 +245,182 @@ export function readHimalayas(json: unknown): SourceListing[] {
         level: classifyLevel(title, '', '') ?? stated ?? classifyLevel('', text),
         text,
         postedOn: day(job.pubDate),
+      };
+    })
+    .filter((row) => row.title !== '' && row.link !== '' && row.company !== '')
+    .map(internsAreEntry);
+}
+
+// ---- Workday -----------------------------------------------------------------
+// A company's Workday careers site answers a title search with a page of job
+// names, and gives each job's full text on a second request. The address is
+// kept as "company.wdN.site", for example "intel.wd1.External".
+
+export const WORKDAY_PAGE = 20;
+
+function workdayParts(token: string): { host: string; tenant: string; site: string } {
+  const match = /^([a-z0-9-]+)\.(wd\d{1,3})\.([A-Za-z0-9_-]{1,80})$/.exec(token);
+  if (!match) throw new Error('That is not a Workday careers address.');
+  return { host: `${match[1]}.${match[2]}.myworkdayjobs.com`, tenant: match[1]!, site: match[3]! };
+}
+
+export function workdayListUrl(token: string): string {
+  const w = workdayParts(token);
+  return `https://${w.host}/wday/cxs/${w.tenant}/${w.site}/jobs`;
+}
+
+export function workdaySearch(title: string, page: number): { appliedFacets: Record<string, never>; limit: number; offset: number; searchText: string } {
+  return { appliedFacets: {}, limit: WORKDAY_PAGE, offset: (page - 1) * WORKDAY_PAGE, searchText: title };
+}
+
+export interface WorkdayRow {
+  title: string;
+  path: string;
+  location: string;
+}
+
+export function readWorkdayList(json: unknown): { total: number; rows: WorkdayRow[] } {
+  const rows = arr(obj(json).jobPostings)
+    .map(obj)
+    .map((job) => ({ title: str(job.title), path: str(job.externalPath), location: str(job.locationsText) }))
+    .filter((row) => row.title !== '' && /^\/job\/[A-Za-z0-9_.~%\/-]+$/.test(row.path) && !row.path.includes('..'));
+  const total = obj(json).total;
+  return { total: typeof total === 'number' ? total : rows.length, rows };
+}
+
+export function workdayJobUrl(token: string, path: string): string {
+  const w = workdayParts(token);
+  return `https://${w.host}/wday/cxs/${w.tenant}/${w.site}${path}`;
+}
+
+export function readWorkdayJob(token: string, company: string, path: string, json: unknown): SourceListing | undefined {
+  const w = workdayParts(token);
+  const job = obj(obj(json).jobPostingInfo);
+  const title = str(job.title);
+  const location = str(job.location);
+  const country = str(obj(obj(job.jobRequisitionLocation).country).alpha2Code).toUpperCase();
+  const countryName = str(obj(job.country).descriptor);
+  const text = plain(str(job.jobDescription));
+  if (title === '') return undefined;
+  return internsAreEntry({
+    source: 'workday',
+    sourceListingId: str(job.jobReqId) || path,
+    title,
+    company,
+    link: webLink(job.externalUrl) || `https://${w.host}/${w.site}${path}`,
+    applyLink: '',
+    location,
+    us: country === 'US' ? 'yes' : country !== '' ? 'no' : countryName !== '' ? (usStatus(countryName) === 'yes' ? 'yes' : 'no') : usStatus(location),
+    arrangement: arrangementOf(str(job.remoteType), location) ?? guessArrangement(text.slice(0, 3000)),
+    employmentType: classifyType(title, str(job.timeType)),
+    level: classifyLevel(title, text),
+    text,
+    postedOn: day(job.startDate),
+  });
+}
+
+// ---- USAJOBS -----------------------------------------------------------------
+// Federal jobs. Needs the user's own free key; the shell adds it to the request.
+
+export const USAJOBS_PAGE = 50;
+
+export function usajobsUrl(title: string, target: Pick<Target, 'employmentType' | 'arrangements'>, page: number): string {
+  const params = new URLSearchParams({ Keyword: title, ResultsPerPage: String(USAJOBS_PAGE), Page: String(page), Fields: 'Full' });
+  // Federal internships are the jobs open to students.
+  if (target.employmentType === 'internship') params.set('HiringPath', 'student');
+  if (target.employmentType === 'full_time') params.set('PositionScheduleTypeCode', '1');
+  if (target.employmentType === 'part_time') params.set('PositionScheduleTypeCode', '2');
+  if (target.arrangements.length === 1 && target.arrangements[0] === 'remote') params.set('RemoteIndicator', 'True');
+  return `https://data.usajobs.gov/api/Search?${params.toString()}`;
+}
+
+const lines = (value: unknown): string => (Array.isArray(value) ? value.map(str).filter(Boolean).join('\n') : str(value));
+// General Schedule pay grades stand in for level when the wording does not say.
+const gradeLevel = (grade: number): ExperienceLevel => (grade <= 7 ? 'entry' : grade <= 9 ? 'junior' : grade <= 12 ? 'mid' : 'senior');
+
+/** `students` is true when the search asked only for jobs open to students. */
+export function readUsajobs(json: unknown, students: boolean): SourceListing[] {
+  return arr(obj(obj(json).SearchResult).SearchResultItems)
+    .map(obj)
+    .map((item): SourceListing => {
+      const job = obj(item.MatchedObjectDescriptor);
+      const details = obj(obj(job.UserArea).Details);
+      const title = str(job.PositionTitle);
+      const places = arr(job.PositionLocation).map(obj);
+      const sections: [string, unknown][] = [
+        ['Summary', details.JobSummary],
+        ['Duties', details.MajorDuties],
+        ['Qualifications', job.QualificationSummary],
+        ['Education', details.Education],
+        ['Requirements', details.Requirements],
+      ];
+      const text = sections
+        .map(([label, value]) => [label, plain(lines(value))] as const)
+        .filter(([, value]) => value !== '')
+        .map(([label, value]) => `${label}\n${value}`)
+        .join('\n\n');
+      const schedule = arr(job.PositionSchedule).map((s) => str(obj(s).Name)).join(' ');
+      const isGs = arr(job.JobGrade).some((g) => str(obj(g).Code).toUpperCase() === 'GS');
+      const low = Number(str(details.LowGrade));
+      const location = str(job.PositionLocationDisplay);
+      return {
+        source: 'usajobs',
+        sourceListingId: str(item.MatchedObjectId) || str(job.PositionID),
+        title,
+        company: str(job.OrganizationName) || str(job.DepartmentName),
+        link: webLink(job.PositionURI),
+        applyLink: webLink(arr(job.ApplyURI)[0]),
+        location,
+        us: places.some((p) => /united states/i.test(str(p.CountryCode))) ? 'yes' : places.length > 0 ? 'no' : usStatus(location),
+        arrangement: arrangementOf('', location) ?? guessArrangement(text.slice(0, 3000)),
+        employmentType: students ? 'internship' : classifyType(title, schedule),
+        level: classifyLevel(title, text) ?? (isGs && Number.isFinite(low) && low > 0 ? gradeLevel(low) : null),
+        text,
+        postedOn: day(job.PublicationStartDate),
+      };
+    })
+    .filter((row) => row.title !== '' && row.link !== '' && row.company !== '')
+    .map(internsAreEntry);
+}
+
+// ---- Adzuna ------------------------------------------------------------------
+// Cross-employer search. Needs the user's own free key; the shell adds it.
+// Adzuna gives only the opening of each description, and its terms require
+// that the listing links back to Adzuna, so these are for finding jobs and are
+// not read for requirements.
+
+export const ADZUNA_PAGE = 50;
+
+export function adzunaUrl(title: string, target: Pick<Target, 'employmentType'>, page: number): string {
+  const params = new URLSearchParams({ results_per_page: String(ADZUNA_PAGE), what: title, 'content-type': 'application/json' });
+  if (target.employmentType === 'full_time') params.set('full_time', '1');
+  return `https://api.adzuna.com/v1/api/jobs/us/search/${page}?${params.toString()}`;
+}
+
+export function readAdzuna(json: unknown): SourceListing[] {
+  return arr(obj(json).results)
+    .map(obj)
+    .map((job): SourceListing => {
+      // Adzuna marks the words that matched the search; the marks are dropped.
+      const title = str(job.title).replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
+      const text = plain(str(job.description));
+      const location = str(obj(job.location).display_name);
+      const link = webLink(job.redirect_url);
+      return {
+        source: 'adzuna',
+        sourceListingId: str(job.id) || link,
+        title,
+        company: str(obj(job.company).display_name),
+        link,
+        applyLink: link,
+        location,
+        // This is Adzuna's US index.
+        us: 'yes',
+        arrangement: arrangementOf('', `${title} ${location}`) ?? guessArrangement(text),
+        employmentType: classifyType(title, str(job.contract_time).replace(/_/g, ' ')),
+        level: classifyLevel(title, text),
+        text,
+        postedOn: day(job.created),
       };
     })
     .filter((row) => row.title !== '' && row.link !== '' && row.company !== '')

@@ -226,7 +226,9 @@ function ListingRows({ listing, open, onToggle, onDelete }: { listing: Listing; 
           <span className="fine">
             {when(listing.addedAt)}
             <br />
-            {listing.origin === 'collected' ? `From ${SOURCE_LABELS[listing.source]}` : ORIGIN_LABELS[listing.origin]}
+            {listing.source === 'adzuna' ? (
+              <>From <a href="https://www.adzuna.com" target="_blank" rel="noreferrer noopener">Adzuna</a>, opening lines only</>
+            ) : listing.origin === 'collected' ? `From ${SOURCE_LABELS[listing.source]}` : ORIGIN_LABELS[listing.origin]}
             {listing.postedOn && <>, posted {day(listing.postedOn)}</>}
           </span>
         </td>

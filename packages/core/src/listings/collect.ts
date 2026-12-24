@@ -1,16 +1,36 @@
 import { MAX_LISTING_TEXT } from '@ffr/records';
 import type { Board, CollectionReport, Listing, SourceResult, StarterList } from '@ffr/records';
 import { CoreError } from '../errors.ts';
-import type { Clock, OwnerId } from '../ports.ts';
+import type { Clock, OwnerId, SecretStore } from '../ports.ts';
 import { normaliseText } from '../resume/resume.ts';
 import type { TargetRepository } from '../roles/ports.ts';
 import { titlesToSearch } from '../roles/target.ts';
 import { companyKey } from '../tracker/naming.ts';
-import { fitsTarget } from './classify.ts';
+import { fitsTarget, titleMatches, usStatus } from './classify.ts';
+import { getSourceKeyStatus } from './sourceKeys.ts';
 import { STARTER_LIST } from './starterCompanies.ts';
 import { listingKey } from './intake.ts';
 import type { BoardRepository, ListingRepository } from './ports.ts';
-import { boardUrl, himalayasUrl, parseBoardUrl, readBoard, readHimalayas, SOURCE_NAMES } from './sources.ts';
+import {
+  ADZUNA_PAGE,
+  adzunaUrl,
+  boardUrl,
+  himalayasUrl,
+  parseBoardUrl,
+  readAdzuna,
+  readBoard,
+  readHimalayas,
+  readUsajobs,
+  readWorkdayJob,
+  readWorkdayList,
+  SOURCE_NAMES,
+  USAJOBS_PAGE,
+  usajobsUrl,
+  WORKDAY_PAGE,
+  workdayJobUrl,
+  workdayListUrl,
+  workdaySearch,
+} from './sources.ts';
 import type { HttpJson, SourceListing } from './sources.ts';
 
 export interface CollectDeps {
@@ -18,15 +38,23 @@ export interface CollectDeps {
   boards: BoardRepository;
   targets: TargetRepository;
   http: HttpJson;
+  /** Only to learn which search sites have a key saved; the keys themselves are added by the shell. */
+  secrets: SecretStore;
   clock: Clock;
   newId(): string;
 }
 
-export const MAX_BOARDS = 60;
+export const MAX_BOARDS = 120;
 /** The most listings one run adds, so a broad title cannot flood the collection or the cost of reading it. */
 export const MAX_ADDED_PER_RUN = 150;
 const MAX_SEARCH_TITLES = 4;
 const HIMALAYAS_PAGES = 2;
+const WORKDAY_PAGES = 2;
+/** The most job pages opened on one Workday site in one run; each is a separate request. */
+export const MAX_WORKDAY_JOBS = 15;
+const KEYED_PAGES = 2;
+
+const nameOf = (tenant: string) => tenant.replace(/[-_]+/g, ' ').replace(/\b[a-z]/g, (c) => c.toUpperCase());
 
 const failure = (err: unknown) => (err instanceof Error ? err.message : 'The source could not be reached.').slice(0, 240);
 
@@ -43,7 +71,7 @@ export async function addBoard(deps: CollectDeps, ownerId: OwnerId, address: str
   if (!parsed) {
     throw new CoreError(
       'invalid_board',
-      'That address is not a job board this app can read. Use a careers page on boards.greenhouse.io, jobs.lever.co or jobs.ashbyhq.com.',
+      'That address is not a job board this app can read. Use a careers page on boards.greenhouse.io, jobs.lever.co, jobs.ashbyhq.com or a Workday site such as company.wd1.myworkdayjobs.com/Careers.',
     );
   }
   const existing = await deps.boards.list(ownerId);
@@ -51,9 +79,16 @@ export async function addBoard(deps: CollectDeps, ownerId: OwnerId, address: str
     throw new CoreError('duplicate_board', 'You have already added that company.');
   }
   if (existing.length >= MAX_BOARDS) throw new CoreError('invalid_board', `You can add up to ${MAX_BOARDS} companies.`);
-  let rows: SourceListing[];
+  let company: string | undefined;
   try {
-    rows = readBoard(parsed.source, parsed.token, await deps.http.getJson(boardUrl(parsed.source, parsed.token)));
+    if (parsed.source === 'workday') {
+      // A Workday site that exists answers a search, even with nothing open.
+      const list = obj(await deps.http.getJson(workdayListUrl(parsed.token), workdaySearch('', 1)));
+      if (!Array.isArray(list.jobPostings)) throw new Error('That address did not answer like a Workday careers site.');
+      company = nameOf(parsed.token.split('.')[0]!);
+    } else {
+      company = readBoard(parsed.source, parsed.token, await deps.http.getJson(boardUrl(parsed.source, parsed.token)))[0]?.company;
+    }
   } catch (err) {
     throw new CoreError('source_unavailable', `That job board could not be read (${failure(err)}). Check the address and try again.`);
   }
@@ -61,7 +96,7 @@ export async function addBoard(deps: CollectDeps, ownerId: OwnerId, address: str
     id: deps.newId(),
     source: parsed.source,
     token: parsed.token,
-    company: (rows[0]?.company ?? parsed.token).slice(0, 160),
+    company: (company ?? parsed.token).slice(0, 160),
     addedAt: deps.clock().toISOString(),
     lastFetchedAt: null,
   };
@@ -73,6 +108,8 @@ export async function removeBoard(deps: Pick<CollectDeps, 'boards'>, ownerId: Ow
   if (!(await deps.boards.get(ownerId, boardId))) throw new CoreError('not_found', 'That company was not found.');
   await deps.boards.delete(ownerId, boardId);
 }
+
+const obj = (value: unknown): Record<string, unknown> => (value !== null && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {});
 
 const sameBoard = (a: { source: string; token: string }, b: { source: string; token: string }) => a.source === b.source && a.token.toLowerCase() === b.token.toLowerCase();
 
@@ -165,7 +202,32 @@ export async function collectListings(deps: CollectDeps, ownerId: OwnerId): Prom
   for (const board of await deps.boards.list(ownerId)) {
     const result: SourceResult = { source: board.source, label: board.company, fetched: 0, matched: 0, added: 0, duplicates: 0, error: '' };
     try {
-      await take(readBoard(board.source, board.token, await deps.http.getJson(boardUrl(board.source, board.token))), result);
+      if (board.source === 'workday') {
+        // Workday is searched by title; only jobs whose name fits are opened for their full text.
+        const seen = new Set<string>();
+        const wanted: { path: string }[] = [];
+        for (const title of titles.slice(0, MAX_SEARCH_TITLES)) {
+          for (let page = 1; page <= WORKDAY_PAGES; page += 1) {
+            const { rows } = readWorkdayList(await deps.http.getJson(workdayListUrl(board.token), workdaySearch(title, page)));
+            for (const row of rows) {
+              if (seen.has(row.path)) continue;
+              seen.add(row.path);
+              result.fetched += 1;
+              if (titleMatches(row.title, titles) && usStatus(row.location) !== 'no' && !jobs.has(sameJob(board.company, row.title))) wanted.push(row);
+            }
+            if (rows.length < WORKDAY_PAGE) break;
+          }
+        }
+        const opened: SourceListing[] = [];
+        for (const row of wanted.slice(0, MAX_WORKDAY_JOBS)) {
+          const job = readWorkdayJob(board.token, board.company, row.path, await deps.http.getJson(workdayJobUrl(board.token, row.path)));
+          if (job) opened.push(job);
+        }
+        result.fetched -= opened.length;
+        await take(opened, result);
+      } else {
+        await take(readBoard(board.source, board.token, await deps.http.getJson(boardUrl(board.source, board.token))), result);
+      }
       await deps.boards.markFetched(ownerId, board.id, now);
     } catch (err) {
       result.error = failure(err);
@@ -182,6 +244,39 @@ export async function collectListings(deps: CollectDeps, ownerId: OwnerId): Prom
           const rows = readHimalayas(await deps.http.getJson(himalayasUrl(title, target, page)));
           await take(rows, result);
           if (rows.length < 20) break;
+        }
+      }
+    } catch (err) {
+      result.error = failure(err);
+    }
+    sources.push(result);
+  }
+
+  // USAJOBS and Adzuna are asked only when the user has saved a key for them.
+  const keys = await getSourceKeyStatus(deps.secrets, ownerId);
+  if (keys.usajobs.configured) {
+    const result: SourceResult = { source: 'usajobs', label: SOURCE_NAMES.usajobs, fetched: 0, matched: 0, added: 0, duplicates: 0, error: '' };
+    try {
+      for (const title of titles.slice(0, MAX_SEARCH_TITLES)) {
+        for (let page = 1; page <= KEYED_PAGES; page += 1) {
+          const rows = readUsajobs(await deps.http.getJson(usajobsUrl(title, target, page)), target.employmentType === 'internship');
+          await take(rows, result);
+          if (rows.length < USAJOBS_PAGE) break;
+        }
+      }
+    } catch (err) {
+      result.error = failure(err);
+    }
+    sources.push(result);
+  }
+  if (keys.adzuna.configured) {
+    const result: SourceResult = { source: 'adzuna', label: SOURCE_NAMES.adzuna, fetched: 0, matched: 0, added: 0, duplicates: 0, error: '' };
+    try {
+      for (const title of titles.slice(0, MAX_SEARCH_TITLES)) {
+        for (let page = 1; page <= KEYED_PAGES; page += 1) {
+          const rows = readAdzuna(await deps.http.getJson(adzunaUrl(title, target, page)));
+          await take(rows, result);
+          if (rows.length < ADZUNA_PAGE) break;
         }
       }
     } catch (err) {

@@ -415,10 +415,10 @@ export const ListingOriginSchema = z.enum(['pasted', 'file', 'batch', 'collected
 export type ListingOrigin = z.infer<typeof ListingOriginSchema>;
 
 /** Employer job boards the app reads, one employer per board. */
-export const BoardSourceSchema = z.enum(['greenhouse', 'lever', 'ashby']);
+export const BoardSourceSchema = z.enum(['greenhouse', 'lever', 'ashby', 'workday']);
 export type BoardSource = z.infer<typeof BoardSourceSchema>;
 /** Where a listing came from. 'user' covers pasted, saved and imported listings. */
-export const ListingSourceSchema = z.enum(['user', 'greenhouse', 'lever', 'ashby', 'himalayas']);
+export const ListingSourceSchema = z.enum(['user', 'greenhouse', 'lever', 'ashby', 'workday', 'himalayas', 'usajobs', 'adzuna']);
 export type ListingSource = z.infer<typeof ListingSourceSchema>;
 
 /** What could be read from pasted text or a saved file, for the user to check. Nothing is stored yet. */
@@ -495,6 +495,16 @@ export const BoardSchema = z.object({
   lastFetchedAt: Timestamp.nullable(),
 });
 export type Board = z.infer<typeof BoardSchema>;
+
+/** Search sites that need a free key the user registers for. */
+export const KeyedSourceSchema = z.enum(['usajobs', 'adzuna']);
+export type KeyedSource = z.infer<typeof KeyedSourceSchema>;
+/** Whether each key is saved. The keys themselves never leave the server. */
+export const SourceKeyStatusSchema = z.object({
+  usajobs: z.object({ configured: z.boolean(), savedAt: Timestamp.nullable() }),
+  adzuna: z.object({ configured: z.boolean(), savedAt: Timestamp.nullable() }),
+});
+export type SourceKeyStatus = z.infer<typeof SourceKeyStatusSchema>;
 
 /** A ready-made list of employers the user can add in one step. */
 export const StarterListSchema = z.object({

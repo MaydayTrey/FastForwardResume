@@ -232,6 +232,52 @@ API key has been available during development.
     exercised in a browser on the sample copy.
 
 
+24 Dec 2026 - Workday, USAJOBS and Adzuna added; a rule changed
+  - The owner said pasting is the bottleneck and people should not have to
+    paste. They asked how a Workday reader would work and what job APIs
+    cost, then chose to add Workday, USAJOBS and Adzuna.
+  - RULE CHANGED. The spec said listings are never collected from sites that
+    prohibit it, and the RR-0 review ruled Workday out. The owner made one
+    exception: Workday careers sites may be read while the app runs only on
+    its user's own computer. It ends if the app is hosted; a licensed API
+    replaces it then. Spec scope table and section 9 say so. The app uses
+    its own plain name on every request and never poses as a browser.
+  - Workday: a company is added by its careers address
+    (company.wdN.myworkdayjobs.com/Site). The app searches that site for
+    each target title, then opens only the jobs whose name fits, 15 at most
+    per company per run.
+  - What Workday does in practice (measured): it answers "slow down" (429)
+    to about half of all requests from a program, even ten seconds apart,
+    and the same site refuses one request and answers the next. So a
+    refused request is tried twice more after a five-second pause; a site
+    that still refuses is left alone for ten minutes. With that, a live run
+    over 17 companies finished in two and a half minutes with no failures.
+  - Starter list is now 28 readable companies (17 on Workday, 10 on
+    Greenhouse, 1 on Ashby) and 48 paste-only. Workday sites were found on
+    each company's careers page or recalled, then confirmed by one request.
+    About 25 more Workday sites refused every attempt on the day and were
+    left paste-only; with the retry some of them may now be readable.
+  - USAJOBS and Adzuna: each needs the user's own free key, saved on the
+    Listings page and kept with the model key. Keys are added to requests
+    in one file (httpJson.ts) and never reach the collection code, the
+    cache or an error message. USAJOBS requires the email address its key
+    was issued to on every request; the user types it in. Adzuna gives only
+    the opening of each description, so its listings are for finding jobs
+    and are never sent to the model; each shows a link to Adzuna.
+  - NOT TESTED LIVE: USAJOBS and Adzuna. No key was available, so both were
+    built from their documentation and tested against made-up answers.
+    Adzuna's part-time and date filters are undocumented and not used.
+  - Privacy notice raised to version 4 (new outbound requests); the user is
+    asked to read it again.
+  - Job API prices looked up for the owner (third-party pages, not checked
+    with vendors): about 20 to 60 dollars a month for 1,500 to 5,000 jobs.
+  - Live result, sample target "Sales Engineer", entry, full time: Workday
+    sites showed 591 jobs for the search, 7 fit, 6 added.
+  - Checks: 220 tests pass, typecheck clean, key forms checked in a browser.
+  - The spec PDF could not be re-rendered: the file was open in another
+    program. spec.html is current.
+
+
 3. How the concepts have developed
 ----------------------------------
 
@@ -390,6 +436,9 @@ Requirement names are matched across listings (Sprint 4)
   - Listing sources: whether to add USAJOBS and Adzuna (each needs a key you
     request), and whether to ask Simplify and the board vendors for
     permission, as the spike suggested.
+  - Whether collection should run in the background with progress. A run
+    over many Workday companies takes minutes and the page only says
+    "Collecting".
   - How to get listings for narrow targets, where the starter list finds
     little: widen title and level matching, add USAJOBS, or rely on pasting
     and batch files.

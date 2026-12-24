@@ -7,7 +7,7 @@ import type { Clock, OwnerId, SettingsRepository } from './ports.ts';
  * Raise NOTICE_VERSION whenever what leaves the machine changes; the user is
  * then asked to read it again.
  */
-export const NOTICE_VERSION = 3;
+export const NOTICE_VERSION = 4;
 
 export interface NoticeItem {
   what: string;
@@ -53,6 +53,16 @@ const NOTICE: Omit<PrivacyNotice, 'acknowledgedAt'> = {
       what: 'Listing searches',
       detail:
         'When you choose "Collect listings", the app reads the public job boards of the companies you added (Greenhouse, Lever and Ashby) and, if your target accepts remote work, searches Himalayas for your job titles with your level and employment type. Those services see the request and your internet address, as any website does. Your resume and your name are not sent.',
+    },
+    {
+      what: 'Workday careers sites',
+      detail:
+        'For each company you add by its Workday careers address, the app searches that company\'s site for your job titles and opens the jobs that fit. Workday does not publish this as a service for programs and its terms discourage automated reading, so the app asks slowly and a site may refuse.',
+    },
+    {
+      what: 'USAJOBS and Adzuna, if you save a key for them',
+      detail:
+        'Your job titles and employment type are sent with your key. USAJOBS also requires the email address its key was issued to, which is sent with every request to USAJOBS and nowhere else. Adzuna listings show only the opening of the description and are never sent to the model.',
     },
   ],
   staysLocal: [

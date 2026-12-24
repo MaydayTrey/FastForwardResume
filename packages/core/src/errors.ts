@@ -18,6 +18,7 @@ export type CoreErrorCode =
   | 'invalid_listing'
   | 'duplicate_listing'
   | 'invalid_board'
+  | 'invalid_source_key'
   | 'duplicate_board'
   | 'source_unavailable'
   | 'target_missing'

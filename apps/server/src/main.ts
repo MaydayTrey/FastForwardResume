@@ -5,7 +5,7 @@ import { mkdir } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ensureLocalOwner, recordLaunch } from '@ffr/core';
+import { ensureLocalOwner, readSourceCredentials, recordLaunch } from '@ffr/core';
 import {
   createModelCallRepository,
   createOwnerRepository,
@@ -80,11 +80,12 @@ async function main(): Promise<void> {
   const owner = await ensureLocalOwner(createOwnerRepository(database.db), clock, randomUUID);
   await recordLaunch(settings, clock, owner.id);
 
+  const secrets = createFileSecretStore(join(DATA_DIRECTORY, 'secrets.json'));
   const { version } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as { version: string };
   const app = createApp({
     handlers: createHandlers({
       settings,
-      secrets: createFileSecretStore(join(DATA_DIRECTORY, 'secrets.json')),
+      secrets,
       resumes: createResumeRepository(database.db),
       profiles: createProfileRepository(database.db),
       targets: createTargetRepository(database.db),
@@ -95,7 +96,7 @@ async function main(): Promise<void> {
       listings: createListingRepository(database.db),
       boards: createBoardRepository(database.db),
       requirements: createRequirementsRepository(database.db),
-      http: createHttpJson(join(DATA_DIRECTORY, 'cache')),
+      http: createHttpJson(join(DATA_DIRECTORY, 'cache'), { credentials: () => readSourceCredentials(secrets, owner.id) }),
       modelCalls: createModelCallRepository(database.db),
       provider: createAnthropicProvider(),
       extractor: createTextExtractor(),

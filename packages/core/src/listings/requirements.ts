@@ -30,7 +30,8 @@ const CHARS_PER_TOKEN = 3.5;
 async function pendingListings(deps: RequirementsDeps, ownerId: OwnerId) {
   const [listings, done] = await Promise.all([deps.listings.list(ownerId), deps.requirements.list(ownerId)]);
   const read = new Set(done.map((r) => r.listingId));
-  const readable = listings.filter((l) => l.text.length >= MIN_TEXT_TO_READ);
+  // Adzuna gives only the opening of a description and its terms do not allow more, so those are never read.
+  const readable = listings.filter((l) => l.text.length >= MIN_TEXT_TO_READ && l.source !== 'adzuna');
   return { listings, done, readable, pending: readable.filter((l) => !read.has(l.id)) };
 }
 

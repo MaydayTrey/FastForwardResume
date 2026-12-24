@@ -1108,3 +1108,25 @@ ul.columns li {
   margin: 0 0 0.2rem;
   break-inside: avoid;
 }
+
+.keyed {
+  margin: 0.5rem 0 0.9rem;
+}
+
+.keyed p {
+  margin: 0 0 0.35rem;
+}
+
+.keyed .line {
+  flex-wrap: wrap;
+}
+
+.keyed .line .field.grow {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.keyed .line input {
+  width: 100%;
+  box-sizing: border-box;
+}

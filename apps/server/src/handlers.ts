@@ -4,6 +4,10 @@ import {
   addBoard,
   addListing,
   addStarterCompanies,
+  getSourceKeyStatus,
+  removeSourceKey,
+  setAdzunaKey,
+  setUsajobsKey,
   getStarterList,
   collectListings,
   extractRequirements,
@@ -145,7 +149,7 @@ export function createHandlers(deps: Dependencies): Handlers<RequestContext> {
     newId: deps.newId,
   };
   const listingDeps: ListingDeps = { listings: deps.listings, extractor: deps.extractor, clock, newId: deps.newId };
-  const collectDeps: CollectDeps = { listings: deps.listings, boards: deps.boards, targets: deps.targets, http: deps.http, clock, newId: deps.newId };
+  const collectDeps: CollectDeps = { listings: deps.listings, boards: deps.boards, targets: deps.targets, http: deps.http, secrets, clock, newId: deps.newId };
   const requirementsDeps: RequirementsDeps = { listings: deps.listings, requirements: deps.requirements };
   const fileOf = (input: { fileName: string; contentBase64: string }) => ({
     fileName: input.fileName,
@@ -231,6 +235,10 @@ export function createHandlers(deps: Dependencies): Handlers<RequestContext> {
       await removeBoard(collectDeps, owner.id, boardId);
       return { deleted: true as const };
     },
+    getSourceKeys: (_input, { owner }) => getSourceKeyStatus(secrets, owner.id),
+    setUsajobsKey: (input, { owner }) => setUsajobsKey(secrets, clock, owner.id, input),
+    setAdzunaKey: (input, { owner }) => setAdzunaKey(secrets, clock, owner.id, input),
+    removeSourceKey: ({ source }, { owner }) => removeSourceKey(secrets, owner.id, source),
     getStarterList: (_input, { owner }) => getStarterList(collectDeps, owner.id),
     addStarterCompanies: (_input, { owner }) => addStarterCompanies(collectDeps, owner.id),
     collectListings: (_input, { owner }) => collectListings(collectDeps, owner.id),

@@ -189,7 +189,7 @@ describe('RR-11 requirements', () => {
     await expect(api.extractRequirements({ limit: 5, skip: [] })).rejects.toMatchObject({ code: 'notice_not_acknowledged' });
     expect(modelRequests).toHaveLength(0);
     const notice = await api.getPrivacyNotice({});
-    expect(notice.version).toBe(3);
+    expect(notice.version).toBe(4);
     await api.acknowledgePrivacyNotice({ version: notice.version });
   });
 
@@ -269,5 +269,16 @@ describe('starter list of employers', () => {
     expect(result.boards).toHaveLength(before + list.readable.length);
     expect((await api.getStarterList({})).readable.every((c) => c.added)).toBe(true);
     expect((await api.addStarterCompanies({})).added).toBe(0);
+  });
+});
+
+describe('keys for search sites', () => {
+  it('saves and removes a key without ever returning it', async () => {
+    expect(await api.getSourceKeys({})).toEqual({ usajobs: { configured: false, savedAt: null }, adzuna: { configured: false, savedAt: null } });
+    await expect(api.setAdzunaKey({ appId: 'x', appKey: 'short' })).rejects.toThrow('Adzuna');
+    const saved = await api.setAdzunaKey({ appId: 'abc12345', appKey: 'f'.repeat(32) });
+    expect(saved.adzuna.configured).toBe(true);
+    expect(JSON.stringify(saved)).not.toContain('ffff');
+    expect((await api.removeSourceKey({ source: 'adzuna' })).adzuna.configured).toBe(false);
   });
 });

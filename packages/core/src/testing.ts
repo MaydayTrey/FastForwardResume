@@ -261,9 +261,11 @@ export function stubHttp(pages: Record<string, unknown>): HttpJson & { requests:
   const requests: string[] = [];
   return {
     requests,
-    async getJson(url) {
-      requests.push(url);
-      const page = pages[url];
+    async getJson(url, body) {
+      // A POST is looked up by its address followed by a space and its JSON body.
+      const key = body === undefined ? url : `${url} ${JSON.stringify(body)}`;
+      requests.push(key);
+      const page = pages[key];
       if (page === undefined) throw new Error('Not found (404).');
       if (page instanceof Error) throw page;
       return page;
