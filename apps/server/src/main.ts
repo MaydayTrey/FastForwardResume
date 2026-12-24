@@ -14,7 +14,9 @@ import {
   createSettingsRepository,
   createTargetRepository,
   createApplicationRepository,
+  createBoardRepository,
   createCompanyRepository,
+  createRequirementsRepository,
   createListingRepository,
   createPositionRepository,
   createResumeVersionRepository,
@@ -23,6 +25,7 @@ import {
 import { createAnthropicProvider } from './anthropicProvider.ts';
 import { createApp } from './app.ts';
 import { createFileSecretStore } from './fileSecretStore.ts';
+import { createHttpJson } from './httpJson.ts';
 import { createHandlers } from './handlers.ts';
 import { createLocalFileStore } from './localFileStore.ts';
 import { createTextExtractor } from './textExtractor.ts';
@@ -90,6 +93,9 @@ async function main(): Promise<void> {
       positions: createPositionRepository(database.db),
       applications: createApplicationRepository(database.db),
       listings: createListingRepository(database.db),
+      boards: createBoardRepository(database.db),
+      requirements: createRequirementsRepository(database.db),
+      http: createHttpJson(join(DATA_DIRECTORY, 'cache')),
       modelCalls: createModelCallRepository(database.db),
       provider: createAnthropicProvider(),
       extractor: createTextExtractor(),

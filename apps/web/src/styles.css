@@ -966,14 +966,119 @@ svg.tree text {
   white-space: nowrap;
 }
 
-@media (min-width: 1000px) {
-  .top nav {
-    flex-wrap: nowrap;
-  }
-}
 
 @media (max-width: 640px) {
   .filters {
     grid-template-columns: 1fr;
   }
+}
+
+/* ---- Sprint 4: collecting listings and the pattern report ---- */
+
+.card h3 {
+  font-size: 1rem;
+  margin: 1.1rem 0 0.35rem;
+}
+
+ul.boards li {
+  border-top: 1px solid var(--line);
+  padding: 0.4rem 0;
+  margin: 0;
+}
+
+.error-text {
+  color: #a3261d;
+}
+
+.callout table.data {
+  margin-top: 0.5rem;
+}
+
+progress {
+  width: 100%;
+  height: 0.6rem;
+  accent-color: var(--accent);
+}
+
+/* Required and preferred: the first two slots of the checked chart palette.
+   Every bar has its percentages and counts beside it as text. */
+.card {
+  --p-required: #257de0;
+  --p-preferred: #f47230;
+}
+
+ul.legend {
+  list-style: none;
+  display: flex;
+  gap: 1rem;
+  padding: 0;
+  margin: 0 0 0.4rem;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+ul.legend li {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin: 0;
+}
+
+.swatch-required, .seg-required { background: var(--p-required); }
+.swatch-preferred, .seg-preferred { background: var(--p-preferred); }
+
+table.patterns {
+  table-layout: fixed;
+}
+
+table.patterns th:first-child { width: 34%; }
+table.patterns th:nth-child(2) { width: 34%; }
+
+table.patterns td.bar-cell {
+  vertical-align: middle;
+}
+
+.track {
+  display: flex;
+  gap: 2px;
+  height: 0.7rem;
+  background: var(--wash);
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.seg {
+  display: block;
+  height: 100%;
+  min-width: 3px;
+  border-radius: 2px;
+}
+
+.pattern-group + .pattern-group {
+  margin-top: 0.5rem;
+}
+
+.reqs {
+  margin-bottom: 0.75rem;
+}
+
+.status.req-required { background: #dbe9fb; color: #123f78; }
+.status.req-preferred { background: #fde6d8; color: #7a3306; }
+
+@media (max-width: 640px) {
+  table.patterns th:nth-child(2), table.patterns td.bar-cell { display: none; }
+  table.patterns th:first-child { width: 46%; }
+}
+
+.top nav {
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.top nav a {
+  white-space: nowrap;
+}
+
+.top > :last-child {
+  white-space: nowrap;
 }

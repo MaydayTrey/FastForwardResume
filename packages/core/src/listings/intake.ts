@@ -63,7 +63,7 @@ export async function draftListingFromFile(
 }
 
 /** Two listings are the same if they share a link, or else a company, title and opening text. */
-function listingKey(listing: Pick<ListingInput, 'title' | 'company' | 'link' | 'text'>): string {
+export function listingKey(listing: Pick<ListingInput, 'title' | 'company' | 'link' | 'text'>): string {
   if (listing.link !== '') return `link:${listing.link.toLowerCase().replace(/[#?].*$/, '').replace(/\/+$/, '')}`.slice(0, 700);
   const squash = (value: string) => value.toLowerCase().replace(/\s+/g, ' ').trim();
   return `text:${companyKey(listing.company)}|${squash(listing.title)}|${squash(listing.text).slice(0, 200)}`;
@@ -72,7 +72,16 @@ function listingKey(listing: Pick<ListingInput, 'title' | 'company' | 'link' | '
 async function store(deps: ListingDeps, ownerId: OwnerId, input: ListingInput): Promise<Listing | 'duplicate'> {
   const key = listingKey(input);
   if (await deps.listings.findByKey(ownerId, key)) return 'duplicate';
-  const listing: Listing = { id: deps.newId(), ...input, addedAt: deps.clock().toISOString() };
+  const listing: Listing = {
+    id: deps.newId(),
+    ...input,
+    source: 'user',
+    applyLink: '',
+    postedOn: null,
+    level: null,
+    employmentType: null,
+    addedAt: deps.clock().toISOString(),
+  };
   await deps.listings.create(ownerId, listing, key);
   return listing;
 }

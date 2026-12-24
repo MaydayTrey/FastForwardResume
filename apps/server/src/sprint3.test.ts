@@ -11,7 +11,9 @@ import type { Client, OutcomeFilter, OutcomeNode, Stage } from '@ffr/contract';
 import { addDays, ensureLocalOwner, localDate } from '@ffr/core';
 import {
   createApplicationRepository,
+  createBoardRepository,
   createCompanyRepository,
+  createRequirementsRepository,
   createListingRepository,
   createModelCallRepository,
   createOwnerRepository,
@@ -67,6 +69,9 @@ beforeAll(async () => {
       positions: createPositionRepository(database.db),
       applications: createApplicationRepository(database.db),
       listings: createListingRepository(database.db),
+      boards: createBoardRepository(database.db),
+      requirements: createRequirementsRepository(database.db),
+      http: { getJson: async () => { throw new Error('No network in tests.'); } },
       modelCalls: createModelCallRepository(database.db),
       provider: {
         complete: async () => {

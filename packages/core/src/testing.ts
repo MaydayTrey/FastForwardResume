@@ -230,8 +230,46 @@ export function memorySnapshotFiles(): SnapshotFiles & { kept: Set<string> } {
 
 // ---- Sprint 3 stand-ins ------------------------------------------------------
 
-import type { Listing } from '@ffr/records';
-import type { ListingRepository } from './listings/ports.ts';
+import type { Board, Listing, ListingRequirements } from '@ffr/records';
+import type { BoardRepository, ListingRepository, RequirementsRepository } from './listings/ports.ts';
+import type { HttpJson } from './listings/sources.ts';
+
+export function memoryBoards(): BoardRepository {
+  let rows: { ownerId: string; board: Board }[] = [];
+  return {
+    create: async (ownerId, board) => void rows.push({ ownerId, board }),
+    get: async (ownerId, id) => rows.find((r) => r.ownerId === ownerId && r.board.id === id)?.board,
+    list: async (ownerId) => rows.filter((r) => r.ownerId === ownerId).map((r) => r.board).sort((a, b) => a.company.localeCompare(b.company)),
+    markFetched: async (ownerId, id, at) => {
+      rows = rows.map((r) => (r.ownerId === ownerId && r.board.id === id ? { ...r, board: { ...r.board, lastFetchedAt: at } } : r));
+    },
+    delete: async (ownerId, id) => void (rows = rows.filter((r) => !(r.ownerId === ownerId && r.board.id === id))),
+  };
+}
+
+export function memoryRequirements(): RequirementsRepository {
+  const rows = new Map<string, ListingRequirements>();
+  return {
+    save: async (ownerId, record) => void rows.set(`${ownerId}|${record.listingId}`, record),
+    get: async (ownerId, listingId) => rows.get(`${ownerId}|${listingId}`),
+    list: async (ownerId) => [...rows].filter(([k]) => k.startsWith(`${ownerId}|`)).map(([, v]) => v),
+  };
+}
+
+/** Answers each address from a table; an Error value is thrown. Records what was asked for. */
+export function stubHttp(pages: Record<string, unknown>): HttpJson & { requests: string[] } {
+  const requests: string[] = [];
+  return {
+    requests,
+    async getJson(url) {
+      requests.push(url);
+      const page = pages[url];
+      if (page === undefined) throw new Error('Not found (404).');
+      if (page instanceof Error) throw page;
+      return page;
+    },
+  };
+}
 
 export function memoryListings(): ListingRepository {
   let rows: { ownerId: string; listing: Listing; key: string }[] = [];

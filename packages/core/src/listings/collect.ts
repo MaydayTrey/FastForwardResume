@@ -1,0 +1,162 @@
+import { MAX_LISTING_TEXT } from '@ffr/records';
+import type { Board, CollectionReport, Listing, SourceResult } from '@ffr/records';
+import { CoreError } from '../errors.ts';
+import type { Clock, OwnerId } from '../ports.ts';
+import { normaliseText } from '../resume/resume.ts';
+import type { TargetRepository } from '../roles/ports.ts';
+import { titlesToSearch } from '../roles/target.ts';
+import { companyKey } from '../tracker/naming.ts';
+import { fitsTarget } from './classify.ts';
+import { listingKey } from './intake.ts';
+import type { BoardRepository, ListingRepository } from './ports.ts';
+import { boardUrl, himalayasUrl, parseBoardUrl, readBoard, readHimalayas, SOURCE_NAMES } from './sources.ts';
+import type { HttpJson, SourceListing } from './sources.ts';
+
+export interface CollectDeps {
+  listings: ListingRepository;
+  boards: BoardRepository;
+  targets: TargetRepository;
+  http: HttpJson;
+  clock: Clock;
+  newId(): string;
+}
+
+export const MAX_BOARDS = 40;
+/** The most listings one run adds, so a broad title cannot flood the collection or the cost of reading it. */
+export const MAX_ADDED_PER_RUN = 150;
+const MAX_SEARCH_TITLES = 4;
+const HIMALAYAS_PAGES = 2;
+
+const failure = (err: unknown) => (err instanceof Error ? err.message : 'The source could not be reached.').slice(0, 240);
+
+export function listBoards(deps: Pick<CollectDeps, 'boards'>, ownerId: OwnerId): Promise<Board[]> {
+  return deps.boards.list(ownerId);
+}
+
+/**
+ * RR-10: add an employer's job board from its careers-page address. The board
+ * is read once to confirm it exists before it is saved.
+ */
+export async function addBoard(deps: CollectDeps, ownerId: OwnerId, address: string): Promise<Board> {
+  const parsed = parseBoardUrl(address);
+  if (!parsed) {
+    throw new CoreError(
+      'invalid_board',
+      'That address is not a job board this app can read. Use a careers page on boards.greenhouse.io, jobs.lever.co or jobs.ashbyhq.com.',
+    );
+  }
+  const existing = await deps.boards.list(ownerId);
+  if (existing.some((b) => b.source === parsed.source && b.token.toLowerCase() === parsed.token.toLowerCase())) {
+    throw new CoreError('duplicate_board', 'You have already added that company.');
+  }
+  if (existing.length >= MAX_BOARDS) throw new CoreError('invalid_board', `You can add up to ${MAX_BOARDS} companies.`);
+  let rows: SourceListing[];
+  try {
+    rows = readBoard(parsed.source, parsed.token, await deps.http.getJson(boardUrl(parsed.source, parsed.token)));
+  } catch (err) {
+    throw new CoreError('source_unavailable', `That job board could not be read (${failure(err)}). Check the address and try again.`);
+  }
+  const board: Board = {
+    id: deps.newId(),
+    source: parsed.source,
+    token: parsed.token,
+    company: (rows[0]?.company ?? parsed.token).slice(0, 160),
+    addedAt: deps.clock().toISOString(),
+    lastFetchedAt: null,
+  };
+  await deps.boards.create(ownerId, board);
+  return board;
+}
+
+export async function removeBoard(deps: Pick<CollectDeps, 'boards'>, ownerId: OwnerId, boardId: string): Promise<void> {
+  if (!(await deps.boards.get(ownerId, boardId))) throw new CoreError('not_found', 'That company was not found.');
+  await deps.boards.delete(ownerId, boardId);
+}
+
+const sameJob = (company: string, title: string) => `${companyKey(company)}|${title.toLowerCase().replace(/\s+/g, ' ').trim()}`;
+
+/**
+ * RR-10: collect active listings for the target's titles from every source,
+ * keep the ones that fit the target's level, employment type and arrangement,
+ * and store each with its source, link and fetch date. A source that fails is
+ * reported and does not stop the others.
+ */
+export async function collectListings(deps: CollectDeps, ownerId: OwnerId): Promise<CollectionReport> {
+  const target = await deps.targets.get(ownerId);
+  if (!target) throw new CoreError('target_missing', 'Set your target role first, so the app knows which listings to collect.');
+  const titles = titlesToSearch(target);
+  const now = deps.clock().toISOString();
+  const held = await deps.listings.list(ownerId);
+  const jobs = new Set(held.map((l) => sameJob(l.company, l.title)));
+  const sources: SourceResult[] = [];
+  let added = 0;
+
+  const take = async (rows: SourceListing[], result: SourceResult) => {
+    result.fetched += rows.length;
+    for (const row of rows) {
+      if (!fitsTarget(row, target, titles)) continue;
+      result.matched += 1;
+      const text = normaliseText(row.text).slice(0, MAX_LISTING_TEXT);
+      const listing: Listing = {
+        id: deps.newId(),
+        title: row.title.slice(0, 160),
+        company: row.company.slice(0, 160),
+        link: row.link,
+        location: row.location.slice(0, 160),
+        arrangement: row.arrangement,
+        text,
+        origin: 'collected',
+        sourceFileName: '',
+        source: row.source,
+        applyLink: row.applyLink,
+        postedOn: row.postedOn,
+        level: row.level,
+        employmentType: row.employmentType,
+        addedAt: now,
+      };
+      const key = listingKey(listing);
+      // The same job can arrive from an employer board and a search site; the first copy is kept.
+      const job = sameJob(listing.company, listing.title);
+      if (jobs.has(job) || (await deps.listings.findByKey(ownerId, key))) {
+        result.duplicates += 1;
+        continue;
+      }
+      if (added >= MAX_ADDED_PER_RUN) continue;
+      await deps.listings.create(ownerId, listing, key);
+      jobs.add(job);
+      result.added += 1;
+      added += 1;
+    }
+  };
+
+  // Employer boards first: they are the publisher's own copy.
+  for (const board of await deps.boards.list(ownerId)) {
+    const result: SourceResult = { source: board.source, label: board.company, fetched: 0, matched: 0, added: 0, duplicates: 0, error: '' };
+    try {
+      await take(readBoard(board.source, board.token, await deps.http.getJson(boardUrl(board.source, board.token))), result);
+      await deps.boards.markFetched(ownerId, board.id, now);
+    } catch (err) {
+      result.error = failure(err);
+    }
+    sources.push(result);
+  }
+
+  // Himalayas covers remote roles only, so it is asked only when the target accepts remote work.
+  if (target.arrangements.includes('remote')) {
+    const result: SourceResult = { source: 'himalayas', label: SOURCE_NAMES.himalayas, fetched: 0, matched: 0, added: 0, duplicates: 0, error: '' };
+    try {
+      for (const title of titles.slice(0, MAX_SEARCH_TITLES)) {
+        for (let page = 1; page <= HIMALAYAS_PAGES; page += 1) {
+          const rows = readHimalayas(await deps.http.getJson(himalayasUrl(title, target, page)));
+          await take(rows, result);
+          if (rows.length < 20) break;
+        }
+      }
+    } catch (err) {
+      result.error = failure(err);
+    }
+    sources.push(result);
+  }
+
+  return { ranAt: now, titles, sources, added, reachedLimit: added >= MAX_ADDED_PER_RUN };
+}

@@ -1,4 +1,4 @@
-import type { ApplicationSource, Listing, Position, Profile, ProfileRecord, ResumeKind, Stage, Target } from '@ffr/records';
+import type { ApplicationSource, Board, Listing, ListingRequirements, Position, Profile, ProfileRecord, ResumeKind, Stage, Target } from '@ffr/records';
 import { date, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 
 /**
@@ -219,8 +219,43 @@ export const listings = pgTable(
     origin: text('origin').$type<Listing['origin']>().notNull(),
     sourceFileName: text('source_file_name').notNull(),
     /** What duplicates are matched on: the link, or company, title and opening text. */
+    source: text('source').$type<Listing['source']>().notNull().default('user'),
+    applyLink: text('apply_link').notNull().default(''),
+    postedOn: date('posted_on'),
+    level: text('level').$type<Listing['level']>(),
+    employmentType: text('employment_type').$type<Listing['employmentType']>(),
     dedupeKey: text('dedupe_key').notNull(),
     addedAt: timestamp('added_at', { withTimezone: true }).notNull(),
   },
   (t) => [uniqueIndex('listings_key').on(t.ownerId, t.dedupeKey)],
 );
+
+/** Employer job boards the user asked the app to read (RR-10). */
+export const boards = pgTable(
+  'boards',
+  {
+    id: uuid('id').primaryKey(),
+    ownerId: uuid('owner_id')
+      .notNull()
+      .references(() => owners.id),
+    source: text('source').$type<Board['source']>().notNull(),
+    token: text('token').notNull(),
+    company: text('company').notNull(),
+    addedAt: timestamp('added_at', { withTimezone: true }).notNull(),
+    lastFetchedAt: timestamp('last_fetched_at', { withTimezone: true }),
+  },
+  (t) => [uniqueIndex('boards_token').on(t.ownerId, t.source, t.token)],
+);
+
+/** The requirements read from a listing, once (RR-11). Removed with the listing. */
+export const listingRequirements = pgTable('listing_requirements', {
+  listingId: uuid('listing_id')
+    .primaryKey()
+    .references(() => listings.id, { onDelete: 'cascade' }),
+  ownerId: uuid('owner_id')
+    .notNull()
+    .references(() => owners.id),
+  requirements: jsonb('requirements').$type<ListingRequirements['requirements']>().notNull(),
+  minYearsExperience: integer('min_years_experience'),
+  extractedAt: timestamp('extracted_at', { withTimezone: true }).notNull(),
+});

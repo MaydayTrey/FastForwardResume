@@ -7,7 +7,7 @@ import type { Clock, OwnerId, SettingsRepository } from './ports.ts';
  * Raise NOTICE_VERSION whenever what leaves the machine changes; the user is
  * then asked to read it again.
  */
-export const NOTICE_VERSION = 2;
+export const NOTICE_VERSION = 3;
 
 export interface NoticeItem {
   what: string;
@@ -35,7 +35,8 @@ const NOTICE: Omit<PrivacyNotice, 'acknowledgedAt'> = {
     },
     {
       what: 'Job listing text',
-      detail: 'The text of listings you add or that are collected for you, so their requirements can be extracted.',
+      detail:
+        'The title and text of listings you add or that are collected for you, so their requirements can be extracted. Sent when you choose "Read listings" on the Patterns page. Nothing about you is sent with them.',
     },
     {
       what: 'Your target and plan settings',
@@ -51,7 +52,7 @@ const NOTICE: Omit<PrivacyNotice, 'acknowledgedAt'> = {
     {
       what: 'Listing searches',
       detail:
-        'When listings are collected for you, the job titles and filters you chose are sent to the listing sources as search requests. Your resume is not.',
+        'When you choose "Collect listings", the app reads the public job boards of the companies you added (Greenhouse, Lever and Ashby) and, if your target accepts remote work, searches Himalayas for your job titles with your level and employment type. Those services see the request and your internet address, as any website does. Your resume and your name are not sent.',
     },
   ],
   staysLocal: [
@@ -61,7 +62,7 @@ const NOTICE: Omit<PrivacyNotice, 'acknowledgedAt'> = {
     'Everything else in the local database',
   ],
   currentBuild:
-    'This build sends two things, each only when you press its button: your confirmed resume text, and your target title, level and employment type. It collects no listings yet. The provider keeps requests for a limited period under its own policy; the app stores each answer locally and does not send unchanged text twice.',
+    'This build sends four things, each only when you press its button: your confirmed resume text; your target title, level and employment type; the title and text of job listings; and listing searches to the job sources named above. The provider keeps requests for a limited period under its own policy; the app stores each answer locally and does not send unchanged text twice.',
 };
 
 const ACK_KEY = 'privacyNoticeAcknowledgement';

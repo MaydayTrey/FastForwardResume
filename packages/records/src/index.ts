@@ -408,8 +408,18 @@ export type FollowUps = z.infer<typeof FollowUpsSchema>;
 export const MAX_LISTING_TEXT = 40_000;
 export const MAX_BATCH_LISTINGS = 500;
 
-export const ListingOriginSchema = z.enum(['pasted', 'file', 'batch']);
+/** How the user added a listing themselves. */
+export const UserListingOriginSchema = z.enum(['pasted', 'file', 'batch']);
+/** How any listing arrived: added by the user, or collected from a source (RR-10). */
+export const ListingOriginSchema = z.enum(['pasted', 'file', 'batch', 'collected']);
 export type ListingOrigin = z.infer<typeof ListingOriginSchema>;
+
+/** Employer job boards the app reads, one employer per board. */
+export const BoardSourceSchema = z.enum(['greenhouse', 'lever', 'ashby']);
+export type BoardSource = z.infer<typeof BoardSourceSchema>;
+/** Where a listing came from. 'user' covers pasted, saved and imported listings. */
+export const ListingSourceSchema = z.enum(['user', 'greenhouse', 'lever', 'ashby', 'himalayas']);
+export type ListingSource = z.infer<typeof ListingSourceSchema>;
 
 /** What could be read from pasted text or a saved file, for the user to check. Nothing is stored yet. */
 export const ListingDraftSchema = z.object({
@@ -419,7 +429,7 @@ export const ListingDraftSchema = z.object({
   location: text(160),
   arrangement: ArrangementSchema.nullable(),
   text: text(MAX_LISTING_TEXT),
-  origin: ListingOriginSchema,
+  origin: UserListingOriginSchema,
   sourceFileName: text(255),
 });
 export type ListingDraft = z.infer<typeof ListingDraftSchema>;
@@ -433,13 +443,13 @@ export const ListingInputSchema = z
     /** Null when the listing does not say. */
     arrangement: ArrangementSchema.nullable(),
     text: z.string().trim().max(MAX_LISTING_TEXT),
-    origin: ListingOriginSchema,
+    origin: UserListingOriginSchema,
     sourceFileName: z.string().max(255),
   })
   .strict();
 export type ListingInput = z.infer<typeof ListingInputSchema>;
 
-/** One job listing the user added (RR-9). */
+/** One job listing, added by the user (RR-9) or collected from a source (RR-10). */
 export const ListingSchema = z.object({
   id: z.uuid(),
   title: text(160),
@@ -450,6 +460,15 @@ export const ListingSchema = z.object({
   text: text(MAX_LISTING_TEXT),
   origin: ListingOriginSchema,
   sourceFileName: text(255),
+  source: ListingSourceSchema,
+  /** Where to apply, when the source gives a separate link. Some sources require that this link is used. */
+  applyLink: text(600),
+  /** When the employer posted it, if the source says. */
+  postedOn: DateOnlySchema.nullable(),
+  /** Null when neither the source nor the wording says. */
+  level: ExperienceLevelSchema.nullable(),
+  employmentType: EmploymentTypeSchema.nullable(),
+  /** When it was added or fetched. */
   addedAt: Timestamp,
 });
 export type Listing = z.infer<typeof ListingSchema>;
@@ -462,3 +481,134 @@ export const ListingImportSchema = z.object({
   skipped: z.array(z.object({ row: z.number().int().positive(), reason: text(200) })).max(MAX_BATCH_LISTINGS),
 });
 export type ListingImport = z.infer<typeof ListingImportSchema>;
+
+// ---- M1 Collecting listings (RR-10) -------------------------------------------
+
+/** One employer's public job board that the user asked the app to read. */
+export const BoardSchema = z.object({
+  id: z.uuid(),
+  source: BoardSourceSchema,
+  /** The employer's name on that board service, taken from the careers-page address. */
+  token: text(120),
+  company: text(160),
+  addedAt: Timestamp,
+  lastFetchedAt: Timestamp.nullable(),
+});
+export type Board = z.infer<typeof BoardSchema>;
+
+/** What one source returned during a collection run. */
+export const SourceResultSchema = z.object({
+  source: ListingSourceSchema,
+  /** The employer for a board; the site name for a search source. */
+  label: text(160),
+  /** Listings the source returned. */
+  fetched: z.number().int().nonnegative(),
+  /** Of those, how many fit the target's titles and filters. */
+  matched: z.number().int().nonnegative(),
+  added: z.number().int().nonnegative(),
+  duplicates: z.number().int().nonnegative(),
+  /** Empty when the source answered. */
+  error: text(240),
+});
+export type SourceResult = z.infer<typeof SourceResultSchema>;
+
+export const CollectionReportSchema = z.object({
+  ranAt: Timestamp,
+  /** The titles searched for. */
+  titles: z.array(text(120)).max(20),
+  sources: z.array(SourceResultSchema).max(200),
+  added: z.number().int().nonnegative(),
+  /** True when the run stopped at the limit on listings added in one run. */
+  reachedLimit: z.boolean(),
+});
+export type CollectionReport = z.infer<typeof CollectionReportSchema>;
+
+// ---- M5 Requirements and patterns (RR-11, RR-12) ------------------------------
+
+export const RequirementKindSchema = z.enum(['skill', 'education', 'experience', 'certification', 'project', 'knockout']);
+export type RequirementKind = z.infer<typeof RequirementKindSchema>;
+export const ImportanceSchema = z.enum(['required', 'preferred']);
+export type Importance = z.infer<typeof ImportanceSchema>;
+
+export const MAX_REQUIREMENTS = 60;
+
+export const RequirementSchema = z.object({
+  kind: RequirementKindSchema,
+  /** A short common name, such as "SQL" or "Bachelor's degree", so the same requirement matches across listings. */
+  name: text(80),
+  importance: ImportanceSchema,
+  /** The listing's own wording, shortened. */
+  detail: text(240),
+});
+export type Requirement = z.infer<typeof RequirementSchema>;
+
+/** What the model returns for one listing (RR-11). */
+export const ExtractedRequirementsSchema = z.object({
+  requirements: z.array(RequirementSchema).max(MAX_REQUIREMENTS),
+  /** The least experience the listing accepts, in years. Null when it does not say. */
+  minYearsExperience: z.number().int().min(0).max(40).nullable(),
+});
+export type ExtractedRequirements = z.infer<typeof ExtractedRequirementsSchema>;
+
+export const ListingRequirementsSchema = ExtractedRequirementsSchema.extend({
+  listingId: z.uuid(),
+  extractedAt: Timestamp,
+});
+export type ListingRequirements = z.infer<typeof ListingRequirementsSchema>;
+
+/** How much reading is left to do, and what it is likely to cost. */
+export const ExtractionStatusSchema = z.object({
+  listings: z.number().int().nonnegative(),
+  extracted: z.number().int().nonnegative(),
+  pending: z.number().int().nonnegative(),
+  /** Listings with too little text to read. */
+  tooShort: z.number().int().nonnegative(),
+  estimate: z.object({
+    model: text(80),
+    inputTokens: z.number().int().nonnegative(),
+    outputTokens: z.number().int().nonnegative(),
+    /** Null when the price of the model in use is not known. */
+    usd: z.number().nonnegative().nullable(),
+  }),
+});
+export type ExtractionStatus = z.infer<typeof ExtractionStatusSchema>;
+
+export const MAX_EXTRACTION_BATCH = 5;
+
+export const ExtractionBatchSchema = z.object({
+  done: z.number().int().nonnegative(),
+  failed: z.array(z.object({ listingId: z.uuid(), title: text(160), reason: text(240) })).max(MAX_EXTRACTION_BATCH),
+  /** Listings still waiting, not counting the ones that just failed. */
+  remaining: z.number().int().nonnegative(),
+});
+export type ExtractionBatch = z.infer<typeof ExtractionBatchSchema>;
+
+export const PatternSchema = z.object({
+  kind: RequirementKindSchema,
+  name: text(80),
+  /** Listings that require it. */
+  required: z.number().int().nonnegative(),
+  /** Listings that only prefer it. */
+  preferred: z.number().int().nonnegative(),
+  requiredShare: z.number().min(0).max(1),
+  preferredShare: z.number().min(0).max(1),
+});
+export type Pattern = z.infer<typeof PatternSchema>;
+
+/** RR-12: how often each requirement recurs across the listings read. */
+export const PatternReportSchema = z.object({
+  /** The title filter applied; empty for none. */
+  title: text(160),
+  /** Listings the shares are out of. */
+  sampleSize: z.number().int().nonnegative(),
+  /** Listings held that match the filter, read or not. */
+  listings: z.number().int().nonnegative(),
+  patterns: z.array(PatternSchema).max(400),
+  experience: z.object({
+    /** Listings that state a minimum. */
+    stated: z.number().int().nonnegative(),
+    /** How many listings ask for each minimum number of years. */
+    byYears: z.array(z.object({ years: z.number().int().min(0).max(40), listings: z.number().int().positive() })).max(41),
+  }),
+});
+export type PatternReport = z.infer<typeof PatternReportSchema>;

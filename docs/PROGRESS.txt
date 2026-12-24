@@ -17,8 +17,8 @@ This file explains how we got to where we are.
 Sprint 0  Prove the foundation            done, merged to main
 Sprint 1  Capture the user and the role   done, merged to main
 Sprint 2  Log applications                done, merged to main
-Sprint 3  See what worked                 built, pushed as sprint-3, awaiting review
-Sprint 4  Know the market                 not started
+Sprint 3  See what worked                 done, merged to main
+Sprint 4  Know the market                 built, pushed as sprint-4, awaiting review
 Sprint 5  Find and apply                  not started
 Sprint 6  Know the gaps                   not started
 Sprint 7  Roadmap                         not started
@@ -27,8 +27,9 @@ Milestones: M1 tracker usable (end of Sprint 3), M2 pattern report (Sprint 4),
 M3 listing finder and application kit (Sprint 5), M4 first full release
 (Sprint 7).
 
-Not yet verified anywhere: a real call to the Claude API. Profile building and
-alternate-title discovery are tested against a stubbed model only, because no
+Not yet verified anywhere: a real call to the Claude API. Profile building,
+alternate-title discovery and requirement extraction are tested against a
+stubbed model only, because no
 API key has been available during development.
 
 
@@ -155,6 +156,48 @@ API key has been available during development.
     the owner's review.
 
 
+24 Dec 2026 - Sprint 3 accepted; Sprint 4 (RR-10, RR-11, RR-12)
+  - The owner accepted Sprint 3 and asked for Sprint 4 with the default
+    listing sources. main was fast-forwarded to sprint-3 and pushed.
+  - Collecting listings (RR-10): the Listings page has a "Collect listings
+    for your target" card. The user adds companies by the address of their
+    careers page (Greenhouse, Lever or Ashby); the app also searches
+    Himalayas when the target accepts remote work. US listings that match
+    the target's titles, level, employment type and arrangement are kept,
+    each with its source, link, fetch date and posted date. A report shows
+    per source how many listings were there, fit, were already held and
+    were added. A source that fails is reported and the rest carry on.
+  - Requests are paced at one a second per host, sent with a plain
+    User-Agent that names the app only, limited to the four source hosts,
+    and cached on disk for a day (data/cache), so a board is read at most
+    once a day.
+  - Requirements (RR-11): a new model task, listings.extractRequirements,
+    reads one listing into required and preferred skills, education,
+    experience, certifications, project signals and knockout conditions,
+    plus the minimum years asked for. Only the title and listing text are
+    sent. Each listing is read once and the record stored.
+  - Before a run the Patterns page shows how many listings are waiting and
+    an estimated cost; reading goes a few listings at a time with a
+    progress bar and a stop button.
+  - Patterns (RR-12): each requirement with the share of listings that
+    require it and the share that only prefer it, counts, and the sample
+    size, grouped by kind, with a title filter and a small-sample warning.
+  - Privacy notice raised to version 3 (it now names the listing sources
+    and when listing text is sent), so the user is asked to confirm again.
+  - New tables: boards, listing_requirements; listings gained source,
+    apply link, posted date, level and employment type (migration 0004).
+  - Checks: 206 tests pass (36 new), typecheck clean. In a browser on
+    sample data: added Stripe, Palantir and Ramp boards and collected
+    from the live feeds (1,227 listings read, 4 kept for the sample
+    target "Sales Engineer", entry level, all from Himalayas); the
+    Patterns page was exercised with a keyword-matching stand-in for the
+    model, because no API key was available.
+  - Not verified: requirement extraction by the real model. The numbers
+    seen in the browser check came from the stand-in and mean nothing.
+  - Milestone M2 (pattern report) is reached in form, subject to the
+    owner's review and a first real model run.
+
+
 3. How the concepts have developed
 ----------------------------------
 
@@ -232,6 +275,25 @@ Listings are read without the model for now (decided in Sprint 3)
   rules and shown to the user to correct. This keeps Sprint 3 free of model
   calls. Proper extraction of requirements belongs to Sprint 4 (RR-10).
 
+Which listing sources are built (decided in Sprint 4)
+  The spike chose, in order: pasted and imported listings; Greenhouse,
+  Lever and Ashby; USAJOBS; Himalayas and Jobicy; Adzuna for discovery.
+  Sprint 4 builds the ones that need no key and whose answers were checked
+  live: Greenhouse, Lever, Ashby and Himalayas. USAJOBS and Adzuna each
+  need a key the user must request, and Jobicy's answer format was not
+  re-checked, so those three are left for later. The app works with no
+  source keys at all.
+
+Level, type and place are read by rule, not by the model (Sprint 4)
+  Sources are silent or inconsistent on these, so the title and wording
+  decide, and what a listing does not say is not held against it. Known
+  weakness: years mentioned for other reasons can be misread as experience.
+
+Requirement names are matched across listings (Sprint 4)
+  The model is asked for the shortest common name ("SQL", not "Strong SQL
+  skills"), and the report also folds common spellings together. This is
+  what makes the shares meaningful; it will still miss some synonyms.
+
 
 4. Interpretations made where the spec was silent
 -------------------------------------------------
@@ -257,25 +319,33 @@ Listings are read without the model for now (decided in Sprint 3)
   - Two listings are the same if they share a link (ignoring query string
     and trailing slash), or, without a link, the same company, title and
     opening text.
+  - A listing "fits" an entry-level target if it is entry or junior, and the
+    other way round; mid and senior match only themselves. An internship or
+    part-time target needs the listing to say so; a full-time target accepts
+    listings that do not state a type.
+  - The same job is one listing: same link, or same company and title. The
+    employer's own copy is kept in preference to a search site's.
+  - One collection run adds at most 150 listings, and a batch of reading is
+    at most 5 listings per request, so cost and time stay bounded.
+  - The pattern report covers every listing held that has been read, with a
+    title filter, not only listings collected for the current target.
   - With fewer than ten matching applications the resume search says the
     counts are a record, not proof that one resume is better.
 
 
-5. Current sprint plan: Sprint 3, See what worked (19 points)
+5. Current sprint plan: Sprint 4, Know the market (18 points)
 -------------------------------------------------------------
-  RR-29  Outcomes as a node tree (spec 4.7): counts on every node, branch
-         width by count, totals row, select a node to list its
-         applications, filter by resume version, company, title and dates.
-  RR-37  Find the resumes that worked for a company or position: each
-         resume used, the furthest stage it reached, with counts.
-  RR-9   Add listings by pasting, by opening a saved file, or by importing
-         a batch file; each becomes a listing with title, company and link.
-  RR-30  A list of applications due a follow-up; the follow-up is logged
-         when done.
+  RR-10  Active listings for the chosen titles are collected from the
+         sources chosen in RR-0, filtered by level, employment type and
+         arrangement; source, link and fetch date stored.
+  RR-11  Each listing is broken into required and preferred skills,
+         education, years of experience, certifications, project signals
+         and knockout conditions.
+  RR-12  Each requirement shows the share of listings asking for it, split
+         by required and preferred, with the sample size.
 
-  All four are built and waiting for review. Next is Sprint 4, Know the
-  market (listing sources, extraction, the pattern report), which will make
-  the first real model calls and needs the owner's answers below.
+  All three are built and waiting for review. Next is Sprint 5, Find and
+  apply.
 
 
 6. Open questions for the owner
@@ -283,9 +353,11 @@ Listings are read without the model for now (decided in Sprint 3)
   - App form: default is a browser tab on localhost. Still open.
   - Cost ceiling: default is an estimate before long runs and a $5 cap per
     roadmap run. Still open.
-  - Listing sources (needed before Sprint 4): whether to use Adzuna for
-    discovery, which permissions to request, and how much to rely on the
-    remote-only boards.
+  - Listing sources: whether to add USAJOBS and Adzuna (each needs a key you
+    request), and whether to ask Simplify and the board vendors for
+    permission, as the spike suggested.
+  - Whether to ship a starter list of companies. Today the user adds each
+    company themselves, so coverage depends on what they add.
   - A first real API call has still to be made with the owner's key.
 
 
@@ -301,5 +373,8 @@ Listings are read without the model for now (decided in Sprint 3)
   - Many entries in the listing-sources spike are marked unverified.
   - The app has a light theme only; the outcome tree colours were chosen and
     checked for a white background.
+  - Requirement extraction has only run against a stub. The first real run
+    may show the prompt or schema needs adjusting.
+  - The cost estimate uses a fixed price table and a rough token count.
   - Listing guesses from pasted text are rule-based and will be wrong for
     unusual layouts; the user corrects them before saving.

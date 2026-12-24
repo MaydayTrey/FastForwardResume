@@ -31,3 +31,8 @@ export * from './tracker/outcomes.ts';
 export * from './listings/ports.ts';
 export * from './listings/intake.ts';
 export { guessListing, htmlToText, parseBatch, parseCsv } from './listings/parse.ts';
+export * from './listings/classify.ts';
+export * from './listings/sources.ts';
+export * from './listings/collect.ts';
+export * from './listings/requirements.ts';
+export { extractRequirementsTask } from './listings/extractRequirementsTask.ts';

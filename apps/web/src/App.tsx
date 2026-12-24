@@ -3,6 +3,7 @@ import { api } from './api.ts';
 import { ApplicationsPage } from './pages/Applications.tsx';
 import { ListingsPage } from './pages/Listings.tsx';
 import { OutcomesPage } from './pages/Outcomes.tsx';
+import { PatternsPage } from './pages/Patterns.tsx';
 import { ProfilePage } from './pages/Profile.tsx';
 import { ResumePage } from './pages/Resume.tsx';
 import { SetupPage } from './pages/Setup.tsx';
@@ -14,6 +15,7 @@ const PAGES = [
   { id: 'profile', label: 'Profile' },
   { id: 'target', label: 'Target role' },
   { id: 'listings', label: 'Listings' },
+  { id: 'patterns', label: 'Patterns' },
   { id: 'applications', label: 'Applications' },
   { id: 'outcomes', label: 'Outcomes' },
 ] as const;
@@ -64,7 +66,8 @@ export function App() {
         {page === 'resume' && <ResumePage onNext={() => go('profile')} />}
         {page === 'profile' && <ProfilePage keyConfigured={keyConfigured} go={go} />}
         {page === 'target' && <TargetPage keyConfigured={keyConfigured} go={go} />}
-        {page === 'listings' && <ListingsPage />}
+        {page === 'listings' && <ListingsPage go={go} />}
+        {page === 'patterns' && <PatternsPage go={go} />}
         {page === 'applications' && <ApplicationsPage go={go} />}
         {page === 'outcomes' && <OutcomesPage go={go} />}
       </main>

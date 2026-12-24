@@ -1,7 +1,15 @@
 import type { Handlers } from '@ffr/contract';
 import {
   acknowledgePrivacyNotice,
+  addBoard,
   addListing,
+  collectListings,
+  extractRequirements,
+  getExtractionStatus,
+  getListingRequirements,
+  getPatternReport,
+  listBoards,
+  removeBoard,
   addStage,
   deleteListing,
   draftListingFromFile,
@@ -45,8 +53,13 @@ import type {
   ApiKeyStatus,
   ApplicationRepository,
   Clock,
+  BoardRepository,
+  CollectDeps,
   CompanyRepository,
+  HttpJson,
   ListingDeps,
+  RequirementsDeps,
+  RequirementsRepository,
   ListingRepository,
   PositionRepository,
   ResumeVersionRepository,
@@ -84,6 +97,10 @@ export interface Dependencies {
   positions: PositionRepository;
   applications: ApplicationRepository;
   listings: ListingRepository;
+  boards: BoardRepository;
+  requirements: RequirementsRepository;
+  /** Reads public job feeds. */
+  http: HttpJson;
   modelCalls: ModelCallRepository;
   provider: ModelProvider;
   extractor: TextExtractor;
@@ -126,6 +143,8 @@ export function createHandlers(deps: Dependencies): Handlers<RequestContext> {
     newId: deps.newId,
   };
   const listingDeps: ListingDeps = { listings: deps.listings, extractor: deps.extractor, clock, newId: deps.newId };
+  const collectDeps: CollectDeps = { listings: deps.listings, boards: deps.boards, targets: deps.targets, http: deps.http, clock, newId: deps.newId };
+  const requirementsDeps: RequirementsDeps = { listings: deps.listings, requirements: deps.requirements };
   const fileOf = (input: { fileName: string; contentBase64: string }) => ({
     fileName: input.fileName,
     bytes: new Uint8Array(Buffer.from(input.contentBase64, 'base64')),
@@ -203,5 +222,20 @@ export function createHandlers(deps: Dependencies): Handlers<RequestContext> {
       await deleteListing(listingDeps, owner.id, listingId);
       return { deleted: true as const };
     },
+
+    listBoards: async (_input, { owner }) => ({ boards: await listBoards(collectDeps, owner.id) }),
+    addBoard: ({ url }, { owner }) => addBoard(collectDeps, owner.id, url),
+    removeBoard: async ({ boardId }, { owner }) => {
+      await removeBoard(collectDeps, owner.id, boardId);
+      return { deleted: true as const };
+    },
+    collectListings: (_input, { owner }) => collectListings(collectDeps, owner.id),
+
+    getExtractionStatus: (_input, { owner }) => getExtractionStatus(requirementsDeps, modelDeps, owner.id),
+    extractRequirements: (input, { owner }) => extractRequirements(requirementsDeps, modelDeps, owner.id, input),
+    getListingRequirements: async ({ listingId }, { owner }) => ({
+      requirements: (await getListingRequirements(requirementsDeps, owner.id, listingId)) ?? null,
+    }),
+    getPatternReport: ({ title }, { owner }) => getPatternReport(requirementsDeps, owner.id, title),
   };
 }

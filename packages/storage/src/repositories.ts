@@ -1,8 +1,10 @@
 import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import type {
   ApplicationRepository,
+  BoardRepository,
   CompanyRepository,
   ListingRepository,
+  RequirementsRepository,
   ModelCallRepository,
   PositionRepository,
   ResumeVersionRepository,
@@ -16,13 +18,15 @@ import type {
   SettingsRepository,
   TargetRepository,
 } from '@ffr/core';
-import type { Listing, Resume, ResumeSnapshot, ResumeVersion } from '@ffr/records';
+import type { Board, Listing, ListingRequirements, Resume, ResumeSnapshot, ResumeVersion } from '@ffr/records';
 import type { Db } from './database.ts';
 import {
   applications,
   applicationSnapshots,
   applicationStages,
+  boards,
   companies,
+  listingRequirements,
   listings,
   modelCalls,
   owners,
@@ -448,6 +452,65 @@ export function createListingRepository(db: Db): ListingRepository {
     },
     async delete(ownerId, id) {
       await db.delete(listings).where(and(eq(listings.ownerId, ownerId), eq(listings.id, id)));
+    },
+  };
+}
+
+// ---- Boards and requirements ---------------------------------------------------
+
+type BoardRow = typeof boards.$inferSelect;
+const toBoard = ({ ownerId: _owner, addedAt, lastFetchedAt, ...rest }: BoardRow): Board => ({
+  ...rest,
+  addedAt: addedAt.toISOString(),
+  lastFetchedAt: lastFetchedAt ? lastFetchedAt.toISOString() : null,
+});
+
+export function createBoardRepository(db: Db): BoardRepository {
+  return {
+    async create(ownerId, board) {
+      await db.insert(boards).values({ ...board, ownerId, addedAt: new Date(board.addedAt), lastFetchedAt: board.lastFetchedAt ? new Date(board.lastFetchedAt) : null });
+    },
+    async get(ownerId, id) {
+      const rows = await db.select().from(boards).where(and(eq(boards.ownerId, ownerId), eq(boards.id, id))).limit(1);
+      return rows[0] ? toBoard(rows[0]) : undefined;
+    },
+    async list(ownerId) {
+      const rows = await db.select().from(boards).where(eq(boards.ownerId, ownerId)).orderBy(asc(boards.company), asc(boards.token));
+      return rows.map(toBoard);
+    },
+    async markFetched(ownerId, id, at) {
+      await db.update(boards).set({ lastFetchedAt: new Date(at) }).where(and(eq(boards.ownerId, ownerId), eq(boards.id, id)));
+    },
+    async delete(ownerId, id) {
+      await db.delete(boards).where(and(eq(boards.ownerId, ownerId), eq(boards.id, id)));
+    },
+  };
+}
+
+type RequirementsRow = typeof listingRequirements.$inferSelect;
+const toRequirements = ({ ownerId: _owner, extractedAt, ...rest }: RequirementsRow): ListingRequirements => ({
+  ...rest,
+  extractedAt: extractedAt.toISOString(),
+});
+
+export function createRequirementsRepository(db: Db): RequirementsRepository {
+  return {
+    async save(ownerId, record) {
+      const values = { ...record, ownerId, extractedAt: new Date(record.extractedAt) };
+      const { listingId: _id, ownerId: _o, ...changes } = values;
+      await db.insert(listingRequirements).values(values).onConflictDoUpdate({ target: listingRequirements.listingId, set: changes });
+    },
+    async get(ownerId, listingId) {
+      const rows = await db
+        .select()
+        .from(listingRequirements)
+        .where(and(eq(listingRequirements.ownerId, ownerId), eq(listingRequirements.listingId, listingId)))
+        .limit(1);
+      return rows[0] ? toRequirements(rows[0]) : undefined;
+    },
+    async list(ownerId) {
+      const rows = await db.select().from(listingRequirements).where(eq(listingRequirements.ownerId, ownerId));
+      return rows.map(toRequirements);
     },
   };
 }

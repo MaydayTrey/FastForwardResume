@@ -9,7 +9,14 @@ import {
   ApplicationInputSchema,
   ApplicationSchema,
   CompanySummarySchema,
+  BoardSchema,
+  CollectionReportSchema,
   DateOnlySchema,
+  ExtractionBatchSchema,
+  ExtractionStatusSchema,
+  ListingRequirementsSchema,
+  MAX_EXTRACTION_BATCH,
+  PatternReportSchema,
   FollowUpsSchema,
   ListingDraftSchema,
   ListingImportSchema,
@@ -217,6 +224,28 @@ export const contract = {
   addListing: route('POST', '/api/listings', ListingInputSchema, ListingSchema),
   importListings: route('POST', '/api/listings/import', FileUpload, ListingImportSchema),
   deleteListing: route('DELETE', '/api/listings', z.object({ listingId: z.uuid() }).strict(), z.object({ deleted: z.literal(true) })),
+
+  // M1 Collecting listings from sources
+  listBoards: route('GET', '/api/boards', NoInput, z.object({ boards: z.array(BoardSchema).max(200) })),
+  addBoard: route('POST', '/api/boards', z.object({ url: z.string().trim().min(4).max(600) }).strict(), BoardSchema),
+  removeBoard: route('DELETE', '/api/boards', z.object({ boardId: z.uuid() }).strict(), z.object({ deleted: z.literal(true) })),
+  collectListings: route('POST', '/api/listings/collect', NoInput, CollectionReportSchema),
+
+  // M5 Requirements and patterns
+  getExtractionStatus: route('GET', '/api/requirements/status', NoInput, ExtractionStatusSchema),
+  extractRequirements: route(
+    'POST',
+    '/api/requirements/extract',
+    z.object({ limit: z.number().int().min(1).max(MAX_EXTRACTION_BATCH), skip: z.array(z.uuid()).max(1000) }).strict(),
+    ExtractionBatchSchema,
+  ),
+  getListingRequirements: route(
+    'POST',
+    '/api/requirements/listing',
+    z.object({ listingId: z.uuid() }).strict(),
+    z.object({ requirements: ListingRequirementsSchema.nullable() }),
+  ),
+  getPatternReport: route('POST', '/api/patterns', z.object({ title: z.string().max(160) }).strict(), PatternReportSchema),
 } as const;
 
 export type Contract = typeof contract;

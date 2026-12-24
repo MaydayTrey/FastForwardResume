@@ -1,14 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import type { Arrangement, Listing, ListingDraft, ListingImport } from '@ffr/contract';
+import type { Arrangement, Listing, ListingDraft, ListingImport, ListingRequirements } from '@ffr/contract';
+import type { Go } from '../App.tsx';
 import { api } from '../api.ts';
-import { fileToBase64, message, when } from '../util.ts';
+import { day, fileToBase64, message, when } from '../util.ts';
+import { CollectCard, SOURCE_LABELS } from './Collect.tsx';
+import { KIND_LABELS } from './Patterns.tsx';
 import { ARRANGEMENT_LABELS, entries } from './trackerLabels.ts';
 
-const ORIGIN_LABELS: Record<Listing['origin'], string> = { pasted: 'Pasted', file: 'Saved file', batch: 'Batch import' };
+const ORIGIN_LABELS: Record<Listing['origin'], string> = { pasted: 'Pasted', file: 'Saved file', batch: 'Batch import', collected: 'Collected' };
 
 /** RR-9: add listings by pasting one, opening a saved one, or importing a batch file. */
-export function ListingsPage() {
+export function ListingsPage({ go }: { go: Go }) {
   const [listings, setListings] = useState<Listing[]>();
   const [pasted, setPasted] = useState('');
   const [draft, setDraft] = useState<ListingDraft>();
@@ -82,7 +85,7 @@ export function ListingsPage() {
   return (
     <>
       <h1>Listings</h1>
-      <p className="fine">Add the job listings you are interested in. They stay on this computer. Collecting listings for you automatically comes in a later version.</p>
+      <p className="fine">Add the job listings you are interested in. They stay on this computer. Collect them from company job boards, or add them yourself by pasting, opening a saved file or importing a batch.</p>
       {notice && <p className="ok" role="status">{notice}</p>}
       {error && <p className="error" role="alert">{error}</p>}
 
@@ -129,6 +132,8 @@ export function ListingsPage() {
         </form>
       ) : (
         <>
+          <CollectCard go={go} onCollected={() => void load()} />
+
           <form className="card" onSubmit={readPasted}>
             <h2>Paste a listing</h2>
             <label className="field">
@@ -200,6 +205,14 @@ export function ListingsPage() {
 }
 
 function ListingRows({ listing, open, onToggle, onDelete }: { listing: Listing; open: boolean; onToggle: () => void; onDelete: () => void }) {
+  const [requirements, setRequirements] = useState<ListingRequirements | null>();
+  useEffect(() => {
+    if (!open) return;
+    api
+      .getListingRequirements({ listingId: listing.id })
+      .then((r) => setRequirements(r.requirements))
+      .catch(() => setRequirements(null));
+  }, [open, listing.id]);
   return (
     <>
       <tr>
@@ -209,15 +222,37 @@ function ListingRows({ listing, open, onToggle, onDelete }: { listing: Listing; 
         </th>
         <td>{listing.company}</td>
         <td>{listing.arrangement ? ARRANGEMENT_LABELS[listing.arrangement] : <span className="fine">Not stated</span>}</td>
-        <td><span className="fine">{when(listing.addedAt)}<br />{ORIGIN_LABELS[listing.origin]}</span></td>
+        <td>
+          <span className="fine">
+            {when(listing.addedAt)}
+            <br />
+            {listing.origin === 'collected' ? `From ${SOURCE_LABELS[listing.source]}` : ORIGIN_LABELS[listing.origin]}
+            {listing.postedOn && <>, posted {day(listing.postedOn)}</>}
+          </span>
+        </td>
         <td className="actions">
-          <button type="button" className="link" aria-expanded={open} onClick={onToggle}>{open ? 'Hide text' : 'Text'}</button>
+          <button type="button" className="link" aria-expanded={open} onClick={onToggle}>{open ? 'Hide' : 'Details'}</button>
           <button type="button" className="link danger" aria-label={`Delete ${listing.title} at ${listing.company}`} onClick={onDelete}>Delete</button>
         </td>
       </tr>
       {open && (
         <tr className="sub">
           <td colSpan={5}>
+            {requirements && (
+              <div className="reqs">
+                <strong>Requirements read from this listing</strong>
+                {requirements.requirements.length === 0 && <p className="fine">None were found.</p>}
+                <ul className="plain">
+                  {requirements.requirements.map((r, i) => (
+                    <li key={i}>
+                      <span className={`status req-${r.importance}`}>{r.importance === 'required' ? 'Required' : 'Preferred'}</span> {r.name}
+                      <span className="fine"> · {KIND_LABELS[r.kind]} · “{r.detail}”</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {requirements === null && listing.text && <p className="fine">Not read into requirements yet. Do that on the Patterns page.</p>}
             {listing.text ? <pre className="listing-text">{listing.text}</pre> : <p className="fine">No text was provided for this listing.</p>}
           </td>
         </tr>
