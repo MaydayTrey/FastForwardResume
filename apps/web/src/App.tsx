@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { api } from './api.ts';
 import { ApplicationsPage } from './pages/Applications.tsx';
+import { ListingsPage } from './pages/Listings.tsx';
+import { OutcomesPage } from './pages/Outcomes.tsx';
 import { ProfilePage } from './pages/Profile.tsx';
 import { ResumePage } from './pages/Resume.tsx';
 import { SetupPage } from './pages/Setup.tsx';
@@ -11,7 +13,9 @@ const PAGES = [
   { id: 'resume', label: 'Resume' },
   { id: 'profile', label: 'Profile' },
   { id: 'target', label: 'Target role' },
+  { id: 'listings', label: 'Listings' },
   { id: 'applications', label: 'Applications' },
+  { id: 'outcomes', label: 'Outcomes' },
 ] as const;
 type PageId = (typeof PAGES)[number]['id'];
 
@@ -60,7 +64,9 @@ export function App() {
         {page === 'resume' && <ResumePage onNext={() => go('profile')} />}
         {page === 'profile' && <ProfilePage keyConfigured={keyConfigured} go={go} />}
         {page === 'target' && <TargetPage keyConfigured={keyConfigured} go={go} />}
+        {page === 'listings' && <ListingsPage />}
         {page === 'applications' && <ApplicationsPage go={go} />}
+        {page === 'outcomes' && <OutcomesPage go={go} />}
       </main>
     </>
   );

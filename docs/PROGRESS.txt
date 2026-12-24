@@ -17,7 +17,7 @@ This file explains how we got to where we are.
 Sprint 0  Prove the foundation            done, merged to main
 Sprint 1  Capture the user and the role   done, merged to main
 Sprint 2  Log applications                done, merged to main
-Sprint 3  See what worked                 in progress on branch sprint-3
+Sprint 3  See what worked                 built, pushed as sprint-3, awaiting review
 Sprint 4  Know the market                 not started
 Sprint 5  Find and apply                  not started
 Sprint 6  Know the gaps                   not started
@@ -119,6 +119,41 @@ API key has been available during development.
   - The owner accepted Sprint 2. main was fast-forwarded to it and pushed.
   - Sprint 3 started on branch sprint-3.
 
+24 Dec 2026 - Sprint 3 (RR-29, RR-37, RR-9, RR-30)
+  - Outcomes page: the outcome tree. All applications at the left, branching
+    through assessment and interview to each outcome. Every node shows its
+    count and name, branch width follows the count, and a totals row shows
+    how everything stands now. Selecting a node (mouse or keyboard) lists
+    its applications with their dated stages and the resume sent. Filters:
+    resume version, company, title, applied-from and applied-to dates.
+  - Resumes that worked: search by company or position; one row per resume
+    version with how many were sent, how many reached assessment, interview
+    and offer, the furthest stage reached, and where each was sent.
+  - Follow-ups due: a card on the Applications page lists applications with
+    no answer for a set number of days (default 7, adjustable 3 to 60, and
+    always fewer than the ghosting days). "I followed up today" logs a
+    follow-up stage and the wait starts again.
+  - Listings page: paste a listing, open a saved one (.html, .pdf, .docx,
+    .txt) or import a batch file (.csv, .json, .jsonl, up to 500 rows).
+    A single listing is read into a draft the user checks before saving.
+    A batch import reports what it added, what it already held and which
+    rows it skipped and why. Duplicates are refused.
+  - No model calls were added; the server test asserts the model is never
+    called. Nothing new leaves the computer, so the privacy notice is
+    unchanged.
+  - New table: listings (migration 0003). Tracker settings gained
+    followUpAfterDays.
+  - Checks: 170 tests pass (39 new), typecheck clean. Walked through in a
+    browser on throwaway data: tree, node selection, totals, resume search,
+    follow-up card, pasting and saving a listing, a batch import through
+    the API.
+  - Not checked by hand: the two file-picker controls on the Listings page
+    (the same routes are tested with real html, pdf, docx and csv files).
+  - At phone width the Outcomes page works but the tree scrolls sideways
+    and the application table is cramped.
+  - Milestone M1 (tracker usable) is reached with this sprint, subject to
+    the owner's review.
+
 
 3. How the concepts have developed
 ----------------------------------
@@ -177,6 +212,26 @@ Companies are matched by a normalised name (decided in Sprint 2)
   "Google", "Google LLC" and "google, inc." are one company. Names that
   differ in substance (a rebrand, a subsidiary) can be merged by hand.
 
+The outcome tree is drawn by the app itself (decided in Sprint 3)
+  The stack named "a Sankey chart library". A Sankey merges flows that reach
+  the same stage by different routes; the spec asks for a tree where every
+  route keeps its own node and count, and where nodes are selectable. That
+  is simpler to draw directly as SVG than to bend a library to, and it adds
+  no dependency. Colours were checked with a colour-vision validator; two of
+  them (interviews, withdrawn) are pale against white, so every node always
+  carries its count and name as text.
+
+An application's place in the tree (decided in Sprint 3)
+  Its path is the progress stages it reached, each once, in order
+  (assessment, interview, offer), then how it stands now: rejected, ghosted,
+  withdrawn, or in progress. Follow-ups do not make a node. Several
+  interview rounds are one Interviews node, as in the reference image.
+
+Listings are read without the model for now (decided in Sprint 3)
+  Title, company, link and arrangement are guessed from the text by simple
+  rules and shown to the user to correct. This keeps Sprint 3 free of model
+  calls. Proper extraction of requirements belongs to Sprint 4 (RR-10).
+
 
 4. Interpretations made where the spec was silent
 -------------------------------------------------
@@ -193,27 +248,34 @@ Companies are matched by a normalised name (decided in Sprint 2)
     adjustable between 7 and 180.
   - A position is one work arrangement (remote, hybrid or on-site), whereas
     a target can accept several.
+  - "Due a follow-up" means the last dated stage is applied, assessment,
+    interview or follow-up and is at least followUpAfterDays old, and the
+    application has not yet reached the ghosting limit.
+  - "Furthest stage" for a resume ignores how the application ended: a
+    resume that reached an interview and was then rejected still counts as
+    having reached an interview.
+  - Two listings are the same if they share a link (ignoring query string
+    and trailing slash), or, without a link, the same company, title and
+    opening text.
+  - With fewer than ten matching applications the resume search says the
+    counts are a record, not proof that one resume is better.
 
 
-5. Current sprint plan: Sprint 2, Log applications (21 points)
---------------------------------------------------------------
-  RR-26  Named versions of the real resume: create, name, view; each tied to
-         its source file or milestone.
-  RR-27  Log an application: company, position, link, date, source, resume
-         version used.
-  RR-28  Dated stages: applied, assessment, interview, follow-up, offer,
-         rejected, ghosted, withdrawn; ghosted automatically after a set
-         number of days without an answer.
-  RR-36  Each application links to one company record and one position
-         record (title family, level, employment type, arrangement);
-         duplicate companies are merged.
-  RR-38  The exact resume sent is kept: a snapshot of file and text per
-         application that does not change when the version is edited.
+5. Current sprint plan: Sprint 3, See what worked (19 points)
+-------------------------------------------------------------
+  RR-29  Outcomes as a node tree (spec 4.7): counts on every node, branch
+         width by count, totals row, select a node to list its
+         applications, filter by resume version, company, title and dates.
+  RR-37  Find the resumes that worked for a company or position: each
+         resume used, the furthest stage it reached, with counts.
+  RR-9   Add listings by pasting, by opening a saved file, or by importing
+         a batch file; each becomes a listing with title, company and link.
+  RR-30  A list of applications due a follow-up; the follow-up is logged
+         when done.
 
-  Build order: records, core module (tracker), storage tables, API routes,
-  screens, tests, browser check, push.
-
-  No model calls are added in this sprint, so nothing new leaves the computer.
+  All four are built and waiting for review. Next is Sprint 4, Know the
+  market (listing sources, extraction, the pattern report), which will make
+  the first real model calls and needs the owner's answers below.
 
 
 6. Open questions for the owner
@@ -237,3 +299,7 @@ Companies are matched by a normalised name (decided in Sprint 2)
   - The "install on first run" branch of npm start has not been exercised on
     a clean machine.
   - Many entries in the listing-sources spike are marked unverified.
+  - The app has a light theme only; the outcome tree colours were chosen and
+    checked for a white background.
+  - Listing guesses from pasted text are rule-based and will be wrong for
+    unusual layouts; the user corrects them before saving.

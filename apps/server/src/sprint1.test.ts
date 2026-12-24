@@ -20,6 +20,7 @@ import {
   createTargetRepository,
   createApplicationRepository,
   createCompanyRepository,
+  createListingRepository,
   createPositionRepository,
   createResumeVersionRepository,
   openDatabase,
@@ -77,6 +78,7 @@ beforeAll(async () => {
       companies: createCompanyRepository(database.db),
       positions: createPositionRepository(database.db),
       applications: createApplicationRepository(database.db),
+      listings: createListingRepository(database.db),
       modelCalls: createModelCallRepository(database.db),
       provider: {
         complete: async (request) => {

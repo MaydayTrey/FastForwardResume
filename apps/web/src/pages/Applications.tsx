@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
-import type { Application, ApplicationInput, CompanySummary, ResumeSnapshot, ResumeVersion, Stage, TrackerSettings } from '@ffr/contract';
+import type { Application, ApplicationInput, CompanySummary, FollowUps, ResumeSnapshot, ResumeVersion, Stage, TrackerSettings } from '@ffr/contract';
 import type { Go } from '../App.tsx';
 import { api } from '../api.ts';
 import { day, message, today, when } from '../util.ts';
@@ -284,6 +284,8 @@ export function ApplicationsPage({ go }: { go: Go }) {
   const [versions, setVersions] = useState<ResumeVersion[]>([]);
   const [settings, setSettings] = useState<TrackerSettings>();
   const [days, setDays] = useState('');
+  const [remindDays, setRemindDays] = useState('');
+  const [followUps, setFollowUps] = useState<FollowUps>();
   const [logging, setLogging] = useState(false);
   const [open, setOpen] = useState<string>();
   const [merge, setMerge] = useState({ fromId: '', intoId: '' });
@@ -292,7 +294,15 @@ export function ApplicationsPage({ go }: { go: Go }) {
 
   const load = async () => {
     try {
-      const [a, c, v, s] = await Promise.all([api.listApplications({}), api.listCompanies({}), api.listResumeVersions({}), api.getTrackerSettings({})]);
+      const [a, c, v, s, f] = await Promise.all([
+        api.listApplications({}),
+        api.listCompanies({}),
+        api.listResumeVersions({}),
+        api.getTrackerSettings({}),
+        api.getFollowUps({}),
+      ]);
+      setFollowUps(f);
+      setRemindDays((d) => (d === '' ? String(s.followUpAfterDays) : d));
       setApplications(a.applications);
       setCompanies(c.companies);
       setVersions(v.versions);
@@ -343,10 +353,11 @@ export function ApplicationsPage({ go }: { go: Go }) {
     event.preventDefault();
     setError(undefined);
     try {
-      const saved = await api.saveTrackerSettings({ ghostAfterDays: Number(days) });
+      const saved = await api.saveTrackerSettings({ ghostAfterDays: Number(days), followUpAfterDays: Number(remindDays) });
       setDays(String(saved.ghostAfterDays));
+      setRemindDays(String(saved.followUpAfterDays));
       await load();
-      setNotice(`Applications now count as ghosted after ${saved.ghostAfterDays} days without an answer.`);
+      setNotice(`Saved: a follow-up is suggested after ${saved.followUpAfterDays} days without an answer, and an application counts as ghosted after ${saved.ghostAfterDays}.`);
     } catch (err) {
       setError(message(err));
     }
@@ -370,7 +381,20 @@ export function ApplicationsPage({ go }: { go: Go }) {
   };
 
   const showForm = logging || applications.length === 0;
-  const daysValid = /^\d+$/.test(days) && Number(days) >= 7 && Number(days) <= 180;
+  const daysValid =
+    /^\d+$/.test(days) && Number(days) >= 7 && Number(days) <= 180 && /^\d+$/.test(remindDays) && Number(remindDays) >= 3 && Number(remindDays) <= 60;
+  const settingsChanged = Number(days) !== settings?.ghostAfterDays || Number(remindDays) !== settings?.followUpAfterDays;
+
+  const followedUp = async (applicationId: string) => {
+    setError(undefined);
+    try {
+      await api.addStage({ applicationId, stage: 'follow_up', occurredOn: today(), note: '' });
+      await load();
+      setNotice('Follow-up logged.');
+    } catch (err) {
+      setError(message(err));
+    }
+  };
 
   return (
     <>
@@ -398,6 +422,28 @@ export function ApplicationsPage({ go }: { go: Go }) {
             await load();
           }}
         />
+      )}
+
+      {followUps && followUps.due.length > 0 && (
+        <section className="card due">
+          <h2>Follow-ups due <span className="count">{followUps.due.length}</span></h2>
+          <p className="fine">No answer for {followUps.followUpAfterDays} days or more. Send a short note, then log it here; the wait starts again.</p>
+          <ul className="plain">
+            {followUps.due.map((d) => (
+              <li key={d.application.id} className="row spaced">
+                <div>
+                  <strong>{d.application.company.name}</strong>, {d.application.position.title}
+                  <p className="fine">
+                    {d.daysWaiting} days since {STAGE_LABELS[d.application.status].toLowerCase()} on {day(d.waitingSince)}. Counts as ghosted on {day(d.ghostsOn)}.
+                  </p>
+                </div>
+                <button type="button" className="secondary" aria-label={`Log a follow-up today for ${d.application.company.name}, ${d.application.position.title}`} onClick={() => void followedUp(d.application.id)}>
+                  I followed up today
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
 
       {applications.length > 0 && (
@@ -441,10 +487,14 @@ export function ApplicationsPage({ go }: { go: Go }) {
             <h2>Tracker settings</h2>
             <form className="line" onSubmit={(e) => void saveDays(e)}>
               <label className="field grow">
-                <span>Count an application as ghosted after this many days without an answer (7 to 180)</span>
+                <span>Suggest a follow-up after this many days without an answer (3 to 60)</span>
+                <input type="number" min={3} max={60} required value={remindDays} onChange={(e) => setRemindDays(e.target.value)} />
+              </label>
+              <label className="field grow">
+                <span>Count as ghosted after this many days (7 to 180)</span>
                 <input type="number" min={7} max={180} required value={days} onChange={(e) => setDays(e.target.value)} />
               </label>
-              <button type="submit" disabled={!daysValid || Number(days) === settings?.ghostAfterDays}>Save</button>
+              <button type="submit" disabled={!daysValid || !settingsChanged}>Save</button>
             </form>
             {companies.length > 1 && (
               <>

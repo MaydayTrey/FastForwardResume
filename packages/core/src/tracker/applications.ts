@@ -1,4 +1,10 @@
-import { ApplicationEditSchema, ApplicationInputSchema, GHOST_AFTER_DAYS_DEFAULT, TrackerSettingsSchema } from '@ffr/records';
+import {
+  ApplicationEditSchema,
+  ApplicationInputSchema,
+  FOLLOW_UP_AFTER_DAYS_DEFAULT,
+  GHOST_AFTER_DAYS_DEFAULT,
+  TrackerSettingsSchema,
+} from '@ffr/records';
 import type {
   Application,
   ApplicationEdit,
@@ -8,6 +14,7 @@ import type {
   Stage,
   StageEvent,
   TrackerSettings,
+  TrackerSettingsInput,
 } from '@ffr/records';
 import { CoreError } from '../errors.ts';
 import type { Clock, OwnerId, SettingsRepository } from '../ports.ts';
@@ -42,15 +49,23 @@ const SETTINGS_KEY = 'tracker';
 
 export async function getTrackerSettings(deps: Pick<TrackerDeps, 'settings'>, ownerId: OwnerId): Promise<TrackerSettings> {
   const stored = TrackerSettingsSchema.safeParse(await deps.settings.get(ownerId, SETTINGS_KEY));
-  return stored.success ? stored.data : { ghostAfterDays: GHOST_AFTER_DAYS_DEFAULT };
+  return stored.success
+    ? stored.data
+    : { ghostAfterDays: GHOST_AFTER_DAYS_DEFAULT, followUpAfterDays: FOLLOW_UP_AFTER_DAYS_DEFAULT };
 }
 
 export async function saveTrackerSettings(
   deps: Pick<TrackerDeps, 'settings' | 'clock'>,
   ownerId: OwnerId,
-  input: TrackerSettings,
+  input: TrackerSettingsInput,
 ): Promise<TrackerSettings> {
   const settings = TrackerSettingsSchema.parse(input);
+  if (settings.followUpAfterDays >= settings.ghostAfterDays) {
+    throw new CoreError(
+      'invalid_settings',
+      'The follow-up reminder must come before an application counts as ghosted. Use fewer days for the reminder.',
+    );
+  }
   await deps.settings.set(ownerId, SETTINGS_KEY, settings, deps.clock());
   return settings;
 }

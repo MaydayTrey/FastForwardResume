@@ -1,4 +1,4 @@
-import type { ApplicationSource, Position, Profile, ProfileRecord, ResumeKind, Stage, Target } from '@ffr/records';
+import type { ApplicationSource, Listing, Position, Profile, ProfileRecord, ResumeKind, Stage, Target } from '@ffr/records';
 import { date, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 
 /**
@@ -199,3 +199,28 @@ export const applicationSnapshots = pgTable('application_snapshots', {
   fileStoredAt: text('file_stored_at').notNull(),
   takenAt: timestamp('taken_at', { withTimezone: true }).notNull(),
 });
+
+// ---- M1 Listing intake -------------------------------------------------------
+
+/** Job listings the user added by pasting, saving or importing (RR-9). */
+export const listings = pgTable(
+  'listings',
+  {
+    id: uuid('id').primaryKey(),
+    ownerId: uuid('owner_id')
+      .notNull()
+      .references(() => owners.id),
+    title: text('title').notNull(),
+    company: text('company').notNull(),
+    link: text('link').notNull(),
+    location: text('location').notNull(),
+    arrangement: text('arrangement').$type<Listing['arrangement']>(),
+    text: text('text').notNull(),
+    origin: text('origin').$type<Listing['origin']>().notNull(),
+    sourceFileName: text('source_file_name').notNull(),
+    /** What duplicates are matched on: the link, or company, title and opening text. */
+    dedupeKey: text('dedupe_key').notNull(),
+    addedAt: timestamp('added_at', { withTimezone: true }).notNull(),
+  },
+  (t) => [uniqueIndex('listings_key').on(t.ownerId, t.dedupeKey)],
+);

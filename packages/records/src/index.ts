@@ -276,10 +276,189 @@ export const CompanySummarySchema = CompanySchema.extend({
 export type CompanySummary = z.infer<typeof CompanySummarySchema>;
 
 export const GHOST_AFTER_DAYS_DEFAULT = 30;
+export const FOLLOW_UP_AFTER_DAYS_DEFAULT = 7;
 export const TrackerSettingsSchema = z
   .object({
     /** Days without an answer before an application counts as ghosted (RR-28). */
     ghostAfterDays: z.number().int().min(7).max(180),
+    /** Days without an answer before a follow-up is suggested (RR-30). Must be fewer than ghostAfterDays. */
+    followUpAfterDays: z.number().int().min(3).max(60).default(FOLLOW_UP_AFTER_DAYS_DEFAULT),
   })
   .strict();
+export type TrackerSettingsInput = z.input<typeof TrackerSettingsSchema>;
 export type TrackerSettings = z.infer<typeof TrackerSettingsSchema>;
+
+// ---- M7 Outcomes: what worked (Sprint 3) ---------------------------------------
+
+/**
+ * A node of the outcome tree (spec 4.7, RR-29). "applications" is the root;
+ * assessment, interview and offer are stages reached; the rest are how an
+ * application stands now.
+ */
+export const OutcomeKindSchema = z.enum([
+  'applications',
+  'assessment',
+  'interview',
+  'offer',
+  'in_progress',
+  'withdrawn',
+  'rejected',
+  'ghosted',
+]);
+export type OutcomeKind = z.infer<typeof OutcomeKindSchema>;
+
+export interface OutcomeNode {
+  /** The path from the root, such as "applications/assessment/interview". */
+  id: string;
+  kind: OutcomeKind;
+  count: number;
+  applicationIds: string[];
+  children: OutcomeNode[];
+}
+export const OutcomeNodeSchema: z.ZodType<OutcomeNode> = z.lazy(() =>
+  z.object({
+    id: text(200),
+    kind: OutcomeKindSchema,
+    count: z.number().int().nonnegative(),
+    applicationIds: z.array(z.uuid()).max(5000),
+    children: z.array(OutcomeNodeSchema).max(8),
+  }),
+);
+
+export const OutcomeFilterSchema = z
+  .object({
+    resumeVersionId: z.uuid().nullable(),
+    companyId: z.uuid().nullable(),
+    /** Matches part of the position title or title family. Empty for any. */
+    title: z.string().trim().max(160),
+    /** Applied on or after, and on or before. */
+    from: DateOnlySchema.nullable(),
+    to: DateOnlySchema.nullable(),
+  })
+  .strict();
+export type OutcomeFilter = z.infer<typeof OutcomeFilterSchema>;
+
+export const OutcomeTreeSchema = z.object({
+  /** Applications before filtering. */
+  total: z.number().int().nonnegative(),
+  root: OutcomeNodeSchema,
+  /** How every application in the tree stands now, largest first. */
+  totals: z.array(z.object({ kind: OutcomeKindSchema, count: z.number().int().nonnegative() })).max(8),
+});
+export type OutcomeTree = z.infer<typeof OutcomeTreeSchema>;
+
+export const FurthestStageSchema = z.enum(['applied', 'assessment', 'interview', 'offer']);
+export type FurthestStage = z.infer<typeof FurthestStageSchema>;
+
+/** How one resume version did across the applications a search matched (RR-37). */
+export const ProvenResumeSchema = z.object({
+  versionId: z.uuid(),
+  versionName: text(MAX_VERSION_NAME),
+  applications: z.number().int().positive(),
+  furthest: FurthestStageSchema,
+  reached: z.object({
+    assessment: z.number().int().nonnegative(),
+    interview: z.number().int().nonnegative(),
+    offer: z.number().int().nonnegative(),
+  }),
+  /** Each application it was used for, most recent first. */
+  uses: z
+    .array(
+      z.object({
+        applicationId: z.uuid(),
+        company: text(160),
+        position: text(160),
+        appliedOn: DateOnlySchema,
+        furthest: FurthestStageSchema,
+        status: StageSchema,
+      }),
+    )
+    .max(5000),
+});
+export type ProvenResume = z.infer<typeof ProvenResumeSchema>;
+
+export const ProvenResumesSchema = z.object({
+  query: text(160),
+  matched: z.number().int().nonnegative(),
+  /** Best first: furthest stage reached, then how often. */
+  resumes: z.array(ProvenResumeSchema).max(500),
+});
+export type ProvenResumes = z.infer<typeof ProvenResumesSchema>;
+
+/** Applications that have waited long enough to follow up on (RR-30). */
+export const FollowUpsSchema = z.object({
+  followUpAfterDays: z.number().int().positive(),
+  due: z
+    .array(
+      z.object({
+        application: ApplicationSchema,
+        /** The stage still waiting on an answer, and when it was recorded. */
+        waitingSince: DateOnlySchema,
+        daysWaiting: z.number().int().nonnegative(),
+        /** When it will count as ghosted if nothing changes. */
+        ghostsOn: DateOnlySchema,
+      }),
+    )
+    .max(5000),
+});
+export type FollowUps = z.infer<typeof FollowUpsSchema>;
+
+// ---- M1 Listing intake -------------------------------------------------------
+
+export const MAX_LISTING_TEXT = 40_000;
+export const MAX_BATCH_LISTINGS = 500;
+
+export const ListingOriginSchema = z.enum(['pasted', 'file', 'batch']);
+export type ListingOrigin = z.infer<typeof ListingOriginSchema>;
+
+/** What could be read from pasted text or a saved file, for the user to check. Nothing is stored yet. */
+export const ListingDraftSchema = z.object({
+  title: text(160),
+  company: text(160),
+  link: text(600),
+  location: text(160),
+  arrangement: ArrangementSchema.nullable(),
+  text: text(MAX_LISTING_TEXT),
+  origin: ListingOriginSchema,
+  sourceFileName: text(255),
+});
+export type ListingDraft = z.infer<typeof ListingDraftSchema>;
+
+export const ListingInputSchema = z
+  .object({
+    title: z.string().trim().min(2).max(160),
+    company: z.string().trim().min(1).max(160),
+    link: WebLink,
+    location: z.string().trim().max(160),
+    /** Null when the listing does not say. */
+    arrangement: ArrangementSchema.nullable(),
+    text: z.string().trim().max(MAX_LISTING_TEXT),
+    origin: ListingOriginSchema,
+    sourceFileName: z.string().max(255),
+  })
+  .strict();
+export type ListingInput = z.infer<typeof ListingInputSchema>;
+
+/** One job listing the user added (RR-9). */
+export const ListingSchema = z.object({
+  id: z.uuid(),
+  title: text(160),
+  company: text(160),
+  link: text(600),
+  location: text(160),
+  arrangement: ArrangementSchema.nullable(),
+  text: text(MAX_LISTING_TEXT),
+  origin: ListingOriginSchema,
+  sourceFileName: text(255),
+  addedAt: Timestamp,
+});
+export type Listing = z.infer<typeof ListingSchema>;
+
+export const ListingImportSchema = z.object({
+  added: z.array(ListingSchema).max(MAX_BATCH_LISTINGS),
+  /** Rows that matched a listing already held. */
+  duplicates: z.number().int().nonnegative(),
+  /** Rows that could not be used, with the row number in the file and why. */
+  skipped: z.array(z.object({ row: z.number().int().positive(), reason: text(200) })).max(MAX_BATCH_LISTINGS),
+});
+export type ListingImport = z.infer<typeof ListingImportSchema>;

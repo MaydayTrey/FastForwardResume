@@ -1,7 +1,16 @@
 import type { Handlers } from '@ffr/contract';
 import {
   acknowledgePrivacyNotice,
+  addListing,
   addStage,
+  deleteListing,
+  draftListingFromFile,
+  draftListingFromText,
+  findProvenResumes,
+  getFollowUps,
+  getOutcomeTree,
+  importListings,
+  listListings,
   chooseTitles,
   createVersion,
   deleteApplication,
@@ -37,6 +46,8 @@ import type {
   ApplicationRepository,
   Clock,
   CompanyRepository,
+  ListingDeps,
+  ListingRepository,
   PositionRepository,
   ResumeVersionRepository,
   SnapshotFiles,
@@ -72,6 +83,7 @@ export interface Dependencies {
   companies: CompanyRepository;
   positions: PositionRepository;
   applications: ApplicationRepository;
+  listings: ListingRepository;
   modelCalls: ModelCallRepository;
   provider: ModelProvider;
   extractor: TextExtractor;
@@ -113,6 +125,11 @@ export function createHandlers(deps: Dependencies): Handlers<RequestContext> {
     clock,
     newId: deps.newId,
   };
+  const listingDeps: ListingDeps = { listings: deps.listings, extractor: deps.extractor, clock, newId: deps.newId };
+  const fileOf = (input: { fileName: string; contentBase64: string }) => ({
+    fileName: input.fileName,
+    bytes: new Uint8Array(Buffer.from(input.contentBase64, 'base64')),
+  });
   const modelDeps: ModelDeps = {
     provider: deps.provider,
     calls: deps.modelCalls,
@@ -172,5 +189,19 @@ export function createHandlers(deps: Dependencies): Handlers<RequestContext> {
     mergeCompanies: async (input, { owner }) => ({ companies: await mergeCompanies(trackerDeps, owner.id, input) }),
     getTrackerSettings: (_input, { owner }) => getTrackerSettings(trackerDeps, owner.id),
     saveTrackerSettings: (input, { owner }) => saveTrackerSettings(trackerDeps, owner.id, input),
+
+    getOutcomeTree: (filter, { owner }) => getOutcomeTree(trackerDeps, owner.id, filter),
+    findProvenResumes: ({ query }, { owner }) => findProvenResumes(trackerDeps, owner.id, query),
+    getFollowUps: (_input, { owner }) => getFollowUps(trackerDeps, owner.id),
+
+    listListings: async (_input, { owner }) => ({ listings: await listListings(listingDeps, owner.id) }),
+    draftListingFromText: async ({ text }) => draftListingFromText(text),
+    draftListingFromFile: (input) => draftListingFromFile(listingDeps, fileOf(input)),
+    addListing: (input, { owner }) => addListing(listingDeps, owner.id, input),
+    importListings: (input, { owner }) => importListings(listingDeps, owner.id, fileOf(input)),
+    deleteListing: async ({ listingId }, { owner }) => {
+      await deleteListing(listingDeps, owner.id, listingId);
+      return { deleted: true as const };
+    },
   };
 }

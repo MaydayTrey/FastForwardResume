@@ -2,7 +2,7 @@
 
 A local application that tells a job seeker (most often someone seeking a first job) what to add to their resume to land a specific role, how long it will take, and which path gives the best return, based on active US listings. It also helps them find and apply to listings, and records which resume worked for which company and position.
 
-Status: spec at v0.7. Sprints 0 and 1 are accepted and merged to `main`. Sprint 2 (log applications) is built and pushed on `sprint-2`, awaiting the owner's review. Next is Sprint 3 (RR-29, RR-37, RR-9, RR-30: outcome tree, proven-resume search, follow-up reminders). `docs/PROGRESS.txt` has the running history.
+Status: spec at v0.7. Sprints 0 and 1 are accepted and merged to `main`. Sprint 2 is accepted and merged to `main`. Sprint 3 (RR-29, RR-37, RR-9, RR-30: outcome tree, proven-resume search, adding listings, follow-up reminders) is built and pushed on `sprint-3`, awaiting the owner's review. Next is Sprint 4 (know the market), which makes the first real model calls. `docs/PROGRESS.txt` has the running history.
 
 ## Where the spec is
 
@@ -32,6 +32,7 @@ Status: spec at v0.7. Sprints 0 and 1 are accepted and merged to `main`. Sprint 
 - Won't have in this release: shared multi-user resume repository; unattended application submission; applications for people who do not exist; collecting listings from sites that prohibit it; emulating a named ATS; non-US regions.
 - Listings come from employer ATS feeds, licensed APIs, pasted text and batch import.
 - Listing sources (RR-0, `docs/spikes/RR-0-listing-sources.md`): pasted and imported listings; Greenhouse, Lever and Ashby feeds; USAJOBS; Himalayas and Jobicy; Adzuna for discovery only.
+- Outcomes (Sprint 3): an application's tree path is the progress stages it reached (assessment, interview, offer, each once) then its current standing; computed on read in `tracker/outcomes.ts`. Follow-ups are due after `followUpAfterDays`, which must be less than `ghostAfterDays`. Listing intake uses no model yet: fields are guessed by rule and checked by the user; duplicates are matched on a key (`listings/intake.ts`).
 - The tracker's outcome flow is a node tree following `docs/spec/reference/outcome-flow-reference.webp` (spec 4.7, RR-29, Sprint 3).
 - Still open: app form (default: browser tab on localhost) and cost ceiling (default: estimate before long runs, $5 cap per roadmap run).
 
@@ -42,7 +43,7 @@ Status: spec at v0.7. Sprints 0 and 1 are accepted and merged to `main`. Sprint 
 - Small local Node HTTP server.
 - PGlite (embedded Postgres) through Drizzle.
 - Claude API with structured outputs, schemas in Zod.
-- A Sankey chart library for the tracker.
+- The outcome tree is hand-drawn SVG (`apps/web/src/pages/OutcomeTree.tsx`), not a chart library: the spec wants a tree with selectable nodes, not a merged Sankey.
 
 ## Commands
 
@@ -55,7 +56,7 @@ Status: spec at v0.7. Sprints 0 and 1 are accepted and merged to `main`. Sprint 
 ## Layout
 
 - `packages/records`: the typed records modules exchange (Zod schemas). Imports only `zod`.
-- `packages/core`: the core. Imports only `@ffr/records` and `zod`. Defines the ports that storage and shells implement. `model/` is the typed model-call layer; `resume/` is M2; `roles/` is M3; `tracker/` is M7 (resume versions, applications, stages, companies).
+- `packages/core`: the core. Imports only `@ffr/records` and `zod`. Defines the ports that storage and shells implement. `model/` is the typed model-call layer; `resume/` is M2; `roles/` is M3; `tracker/` is M7 (resume versions, applications, stages, companies, outcomes, follow-ups); `listings/` is M1 (paste, saved file, batch import).
 - `packages/contract`: the typed API contract and client. Imports only `@ffr/records` and `zod`.
 - `packages/storage`: the repository layer (Drizzle, PGlite, migrations). The only package that touches the database.
 - `apps/server`: the local shell. Maps contract routes to the core; keeps the API key in `data/secrets.json`, uploaded resumes in `data/uploads`, and the copy of each resume sent in `data/uploads/<owner>/sent`. `anthropicProvider.ts` is the only file that calls the Claude API.

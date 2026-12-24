@@ -10,6 +10,15 @@ import {
   ApplicationSchema,
   CompanySummarySchema,
   DateOnlySchema,
+  FollowUpsSchema,
+  ListingDraftSchema,
+  ListingImportSchema,
+  ListingInputSchema,
+  ListingSchema,
+  MAX_LISTING_TEXT,
+  OutcomeFilterSchema,
+  OutcomeTreeSchema,
+  ProvenResumesSchema,
   LaterStageSchema,
   MAX_RESUME_TEXT,
   MAX_VERSION_NAME,
@@ -46,6 +55,8 @@ function route<I extends z.ZodType, O extends z.ZodType>(
 
 const Timestamp = z.iso.datetime();
 const NoInput = z.object({}).strict();
+// A file travels as base64 inside JSON; 5 MB of file is under 7 million characters.
+const FileUpload = z.object({ fileName: z.string().min(1).max(255), contentBase64: z.string().min(1).max(7_000_000) }).strict();
 
 export const StatusSchema = z.object({
   appVersion: z.string().max(40),
@@ -188,11 +199,31 @@ export const contract = {
   ),
   getTrackerSettings: route('GET', '/api/tracker/settings', NoInput, TrackerSettingsSchema),
   saveTrackerSettings: route('PUT', '/api/tracker/settings', TrackerSettingsSchema, TrackerSettingsSchema),
+
+  // M7 Outcomes: what worked
+  getOutcomeTree: route('POST', '/api/outcomes/tree', OutcomeFilterSchema, OutcomeTreeSchema),
+  findProvenResumes: route('POST', '/api/outcomes/proven-resumes', z.object({ query: z.string().max(160) }).strict(), ProvenResumesSchema),
+  getFollowUps: route('GET', '/api/follow-ups', NoInput, FollowUpsSchema),
+
+  // M1 Listing intake
+  listListings: route('GET', '/api/listings', NoInput, z.object({ listings: z.array(ListingSchema).max(20000) })),
+  draftListingFromText: route(
+    'POST',
+    '/api/listings/draft-from-text',
+    z.object({ text: z.string().min(1).max(MAX_LISTING_TEXT + 20000) }).strict(),
+    ListingDraftSchema,
+  ),
+  draftListingFromFile: route('POST', '/api/listings/draft-from-file', FileUpload, ListingDraftSchema),
+  addListing: route('POST', '/api/listings', ListingInputSchema, ListingSchema),
+  importListings: route('POST', '/api/listings/import', FileUpload, ListingImportSchema),
+  deleteListing: route('DELETE', '/api/listings', z.object({ listingId: z.uuid() }).strict(), z.object({ deleted: z.literal(true) })),
 } as const;
 
 export type Contract = typeof contract;
 export type RouteName = keyof Contract;
 export type Input<K extends RouteName> = z.infer<Contract[K]['input']>;
+/** What a caller may send: fields with a default can be left out. */
+export type ClientInput<K extends RouteName> = z.input<Contract[K]['input']>;
 export type Output<K extends RouteName> = z.infer<Contract[K]['output']>;
 
 /** What a shell must implement to serve the contract. */
@@ -215,7 +246,7 @@ export class ApiError extends Error {
   }
 }
 
-export type Client = { [K in RouteName]: (input: Input<K>) => Promise<Output<K>> };
+export type Client = { [K in RouteName]: (input: ClientInput<K>) => Promise<Output<K>> };
 
 /** A typed client for the contract. Responses are validated before use. */
 export function createClient(baseUrl = '', fetchFn: typeof fetch = fetch): Client {

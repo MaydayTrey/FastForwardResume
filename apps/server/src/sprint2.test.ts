@@ -13,6 +13,7 @@ import { addDays, ensureLocalOwner, localDate } from '@ffr/core';
 import {
   createApplicationRepository,
   createCompanyRepository,
+  createListingRepository,
   createModelCallRepository,
   createOwnerRepository,
   createPositionRepository,
@@ -75,6 +76,7 @@ beforeAll(async () => {
       companies: createCompanyRepository(database.db),
       positions: createPositionRepository(database.db),
       applications: createApplicationRepository(database.db),
+      listings: createListingRepository(database.db),
       modelCalls: createModelCallRepository(database.db),
       provider: {
         complete: async () => {
@@ -203,14 +205,14 @@ describe('RR-28 stages', () => {
   });
 
   it('turns unanswered applications ghosted after the set number of days', async () => {
-    expect(await api.getTrackerSettings({})).toEqual({ ghostAfterDays: 30 });
+    expect(await api.getTrackerSettings({})).toEqual({ ghostAfterDays: 30, followUpAfterDays: 7 });
     const old = await api.logApplication(input({ companyName: 'Initech', appliedOn: daysAgo(45) }));
     expect(old).toMatchObject({ status: 'ghosted', statusSince: daysAgo(15) });
     expect(old.stages.at(-1)).toMatchObject({ id: null, automatic: true });
 
-    expect(await api.saveTrackerSettings({ ghostAfterDays: 60 })).toEqual({ ghostAfterDays: 60 });
+    expect(await api.saveTrackerSettings({ ghostAfterDays: 60 })).toEqual({ ghostAfterDays: 60, followUpAfterDays: 7 });
     expect((await api.listApplications({})).applications.find((a) => a.id === old.id)!.status).toBe('applied');
-    await api.saveTrackerSettings({ ghostAfterDays: 7 });
+    await api.saveTrackerSettings({ ghostAfterDays: 7, followUpAfterDays: 3 });
     const statuses = Object.fromEntries((await api.listApplications({})).applications.map((a) => [`${a.company.name}/${a.appliedOn}`, a.status]));
     expect(statuses[`Initech/${daysAgo(45)}`]).toBe('ghosted');
     expect(statuses[`Acme/${daysAgo(10)}`]).toBe('ghosted');

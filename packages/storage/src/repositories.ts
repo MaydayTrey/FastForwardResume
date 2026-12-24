@@ -2,6 +2,7 @@ import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import type {
   ApplicationRepository,
   CompanyRepository,
+  ListingRepository,
   ModelCallRepository,
   PositionRepository,
   ResumeVersionRepository,
@@ -15,13 +16,14 @@ import type {
   SettingsRepository,
   TargetRepository,
 } from '@ffr/core';
-import type { Resume, ResumeSnapshot, ResumeVersion } from '@ffr/records';
+import type { Listing, Resume, ResumeSnapshot, ResumeVersion } from '@ffr/records';
 import type { Db } from './database.ts';
 import {
   applications,
   applicationSnapshots,
   applicationStages,
   companies,
+  listings,
   modelCalls,
   owners,
   positions,
@@ -416,6 +418,36 @@ export function createApplicationRepository(db: Db): ApplicationRepository {
         .update(applications)
         .set({ positionId: toPositionId })
         .where(and(eq(applications.ownerId, ownerId), eq(applications.positionId, fromPositionId)));
+    },
+  };
+}
+
+// ---- Listings ------------------------------------------------------------------
+
+type ListingRow = typeof listings.$inferSelect;
+const toListing = ({ ownerId: _owner, dedupeKey: _key, addedAt, ...rest }: ListingRow): Listing => ({
+  ...rest,
+  addedAt: addedAt.toISOString(),
+});
+
+export function createListingRepository(db: Db): ListingRepository {
+  const one = async (where: ReturnType<typeof and>) => {
+    const rows = await db.select().from(listings).where(where).limit(1);
+    return rows[0] ? toListing(rows[0]) : undefined;
+  };
+  return {
+    async create(ownerId, listing, key) {
+      const { addedAt, ...rest } = listing;
+      await db.insert(listings).values({ ...rest, ownerId, dedupeKey: key, addedAt: new Date(addedAt) });
+    },
+    findByKey: (ownerId, key) => one(and(eq(listings.ownerId, ownerId), eq(listings.dedupeKey, key))),
+    get: (ownerId, id) => one(and(eq(listings.ownerId, ownerId), eq(listings.id, id))),
+    async list(ownerId) {
+      const rows = await db.select().from(listings).where(eq(listings.ownerId, ownerId)).orderBy(desc(listings.addedAt), asc(listings.title));
+      return rows.map(toListing);
+    },
+    async delete(ownerId, id) {
+      await db.delete(listings).where(and(eq(listings.ownerId, ownerId), eq(listings.id, id)));
     },
   };
 }

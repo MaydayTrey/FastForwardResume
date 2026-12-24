@@ -22,6 +22,13 @@
       "when": 1798142239166,
       "tag": "0002_thin_wiccan",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798143199146,
+      "tag": "0003_brainy_quentin_quire",
+      "breakpoints": true
     }
   ]
 }

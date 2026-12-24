@@ -227,3 +227,19 @@ export function memorySnapshotFiles(): SnapshotFiles & { kept: Set<string> } {
       void kept.delete(`memory/${ownerId}/snapshots/${applicationId}/${fileName}`),
   };
 }
+
+// ---- Sprint 3 stand-ins ------------------------------------------------------
+
+import type { Listing } from '@ffr/records';
+import type { ListingRepository } from './listings/ports.ts';
+
+export function memoryListings(): ListingRepository {
+  let rows: { ownerId: string; listing: Listing; key: string }[] = [];
+  return {
+    create: async (ownerId, listing, key) => void rows.push({ ownerId, listing, key }),
+    findByKey: async (ownerId, key) => rows.find((r) => r.ownerId === ownerId && r.key === key)?.listing,
+    get: async (ownerId, id) => rows.find((r) => r.ownerId === ownerId && r.listing.id === id)?.listing,
+    list: async (ownerId) => rows.filter((r) => r.ownerId === ownerId).map((r) => r.listing).reverse(),
+    delete: async (ownerId, id) => void (rows = rows.filter((r) => !(r.ownerId === ownerId && r.listing.id === id))),
+  };
+}

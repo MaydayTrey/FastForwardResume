@@ -39,3 +39,23 @@ export const TYPE_LABELS: Record<EmploymentType, string> = { full_time: 'Full-ti
 export const ARRANGEMENT_LABELS: Record<Arrangement, string> = { remote: 'Remote', hybrid: 'Hybrid', on_site: 'On-site' };
 
 export const entries = <K extends string>(labels: Record<K, string>) => Object.entries(labels) as [K, string][];
+
+import type { FurthestStage, OutcomeKind } from '@ffr/contract';
+
+export const OUTCOME_LABELS: Record<OutcomeKind, string> = {
+  applications: 'Applications',
+  assessment: 'Assessment',
+  interview: 'Interviews',
+  offer: 'Offers',
+  in_progress: 'In progress',
+  withdrawn: 'Withdrawn',
+  rejected: 'Rejected',
+  ghosted: 'Ghosted',
+};
+
+export const FURTHEST_LABELS: Record<FurthestStage, string> = {
+  applied: 'No response yet',
+  assessment: 'Assessment',
+  interview: 'Interview',
+  offer: 'Offer',
+};
