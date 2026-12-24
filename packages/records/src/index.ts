@@ -508,13 +508,14 @@ export type SourceKeyStatus = z.infer<typeof SourceKeyStatusSchema>;
 
 /** A ready-made list of employers the user can add in one step. */
 export const StarterListSchema = z.object({
+  id: text(40),
   name: text(120),
   /** Where the list came from and when each entry was checked. */
   note: text(600),
   /** Employers whose job board the app can read. */
   readable: z
     .array(z.object({ company: text(160), source: BoardSourceSchema, token: text(120), inFortune500: z.boolean(), added: z.boolean() }))
-    .max(200),
+    .max(300),
   /** Employers on the list whose jobs are on a system the app does not read; listings from these are pasted. */
   pasteOnly: z.array(z.object({ company: text(160), careersUrl: text(600) })).max(300),
 });
@@ -540,12 +541,40 @@ export const CollectionReportSchema = z.object({
   ranAt: Timestamp,
   /** The titles searched for. */
   titles: z.array(text(120)).max(20),
-  sources: z.array(SourceResultSchema).max(200),
+  sources: z.array(SourceResultSchema).max(400),
   added: z.number().int().nonnegative(),
   /** True when the run stopped at the limit on listings added in one run. */
   reachedLimit: z.boolean(),
+  /** True when the user stopped the run before every source was asked. */
+  stopped: z.boolean().default(false),
 });
 export type CollectionReport = z.infer<typeof CollectionReportSchema>;
+
+/** What the user chooses for one collection run. */
+export const CollectionOptionsSchema = z.object({
+  /** Keep only listings posted within this many days. Null keeps any date; a listing with no date is always kept. */
+  postedWithinDays: z.number().int().min(1).max(365).nullable().default(null),
+  /** Ask every source again now, instead of reusing an answer from the last day. Jobs already opened are still not opened again. */
+  refresh: z.boolean().default(false),
+});
+export type CollectionOptions = z.infer<typeof CollectionOptionsSchema>;
+
+/** A collection runs in the background; this is how far it has got. */
+export const CollectionProgressSchema = z.object({
+  state: z.enum(['idle', 'running', 'done', 'failed']),
+  startedAt: Timestamp.nullable(),
+  /** Sources finished and sources in all. */
+  done: z.number().int().nonnegative(),
+  total: z.number().int().nonnegative(),
+  /** The source being asked now. */
+  current: text(160),
+  added: z.number().int().nonnegative(),
+  /** Results so far while running, and the final report once done. */
+  sources: z.array(SourceResultSchema).max(400),
+  report: CollectionReportSchema.nullable(),
+  error: text(300),
+});
+export type CollectionProgress = z.infer<typeof CollectionProgressSchema>;
 
 // ---- M5 Requirements and patterns (RR-11, RR-12) ------------------------------
 

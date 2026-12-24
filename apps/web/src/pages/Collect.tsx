@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import type { Board, CollectionReport, KeyedSource, ListingSource, SourceKeyStatus, StarterList } from '@ffr/contract';
+import type { Board, CollectionProgress, KeyedSource, ListingSource, SourceKeyStatus, SourceResult, StarterList } from '@ffr/contract';
 import type { Go } from '../App.tsx';
 import { api } from '../api.ts';
 import { message, when } from '../util.ts';
@@ -23,24 +23,50 @@ const EXAMPLES = ['https://boards.greenhouse.io/stripe', 'https://jobs.lever.co/
 export function CollectCard({ go, onCollected }: { go: Go; onCollected: () => void }) {
   const [boards, setBoards] = useState<Board[]>([]);
   const [address, setAddress] = useState('');
-  const [report, setReport] = useState<CollectionReport>();
+  const [progress, setProgress] = useState<CollectionProgress>();
+  const [within, setWithin] = useState('');
+  const [refresh, setRefresh] = useState(false);
+  const timer = useRef<number | undefined>(undefined);
   const [hasTarget, setHasTarget] = useState(true);
-  const [starter, setStarter] = useState<StarterList>();
+  const [starters, setStarters] = useState<StarterList[]>([]);
   const [keys, setKeys] = useState<SourceKeyStatus>();
   const [notice, setNotice] = useState<string>();
   const [busy, setBusy] = useState<'add' | 'collect'>();
   const [error, setError] = useState<string>();
 
   const load = () =>
-    Promise.all([api.listBoards({}), api.getTarget({}), api.getStarterList({}), api.getSourceKeys({})])
+    Promise.all([api.listBoards({}), api.getTarget({}), api.getStarterLists({}), api.getSourceKeys({})])
       .then(([b, t, s, k]) => {
         setKeys(k);
         setBoards(b.boards);
-        setStarter(s);
+        setStarters(s.lists);
         setHasTarget(t.target !== null);
       })
       .catch((err) => setError(message(err)));
-  useEffect(() => void load(), []);
+  // A collection runs in the background on the server; the page asks how far it has got.
+  const watch = (p: CollectionProgress) => {
+    setProgress(p);
+    window.clearTimeout(timer.current);
+    if (p.state !== 'running') return;
+    timer.current = window.setTimeout(() => {
+      api
+        .getCollectionProgress({})
+        .then((next) => {
+          watch(next);
+          if (next.state !== 'running') {
+            void load();
+            onCollected();
+          }
+        })
+        .catch((err) => setError(message(err)));
+    }, 1500);
+  };
+  useEffect(() => {
+    void load();
+    // Pick up a run that was started before the page was opened.
+    api.getCollectionProgress({}).then((p) => p.state === 'running' && watch(p)).catch(() => undefined);
+    return () => window.clearTimeout(timer.current);
+  }, []);
 
   const run = async (kind: 'add' | 'collect', action: () => Promise<void>) => {
     setError(undefined);
@@ -68,20 +94,20 @@ export function CollectCard({ go, onCollected }: { go: Go; onCollected: () => vo
       await api.removeBoard({ boardId: board.id });
       await load();
     });
-  const addStarter = () =>
+  const addStarter = (list: StarterList) =>
     void run('add', async () => {
-      const result = await api.addStarterCompanies({});
-      setNotice(`Added ${result.added} ${result.added === 1 ? 'company' : 'companies'} from the starter list.`);
+      const result = await api.addStarterCompanies({ listId: list.id });
+      setNotice(`Added ${result.added} ${result.added === 1 ? 'company' : 'companies'} from “${list.name}”.`);
       await load();
     });
-  const starterLeft = starter ? starter.readable.filter((c) => !c.added).length : 0;
   const collect = () =>
     void run('collect', async () => {
-      setReport(undefined);
-      setReport(await api.collectListings({}));
-      await load();
-      onCollected();
+      watch(await api.startCollection({ postedWithinDays: within === '' ? null : Number(within), refresh }));
     });
+  const stop = () => void api.stopCollection({}).catch((err) => setError(message(err)));
+  const running = progress?.state === 'running';
+  const report = progress?.report ?? undefined;
+  const rows: SourceResult[] = progress ? (report?.sources ?? progress.sources) : [];
 
   return (
     <section className="card">
@@ -92,36 +118,42 @@ export function CollectCard({ go, onCollected }: { go: Go; onCollected: () => vo
         listings that match your target titles, level, employment type and work arrangement. LinkedIn and Indeed are never read.
       </p>
 
-      {starter && (
-        <div className="callout starter">
-          <div className="row spaced">
-            <div>
-              <strong>Starter list: {starter.name}</strong>
-              <p className="fine">
-                {starter.readable.length} of the {starter.readable.length + starter.pasteOnly.length} companies on it can be read:{' '}
-                {starter.readable.map((c) => c.company).join(', ')}.
-              </p>
+      {starters.map((starter) => {
+        const left = starter.readable.filter((c) => !c.added).length;
+        return (
+          <div key={starter.id} className="callout starter">
+            <div className="row spaced">
+              <div>
+                <strong>Starter list: {starter.name}</strong>
+                <p className="fine">
+                  {starter.readable.length} companies this app can read{starter.pasteOnly.length > 0 && `, of ${starter.readable.length + starter.pasteOnly.length} on the list`}. {starter.note}
+                </p>
+              </div>
+              <button type="button" disabled={busy !== undefined || left === 0} onClick={() => addStarter(starter)}>
+                {left === 0 ? 'All added' : `Add all ${left}`}
+              </button>
             </div>
-            <button type="button" disabled={busy !== undefined || starterLeft === 0} onClick={addStarter}>
-              {starterLeft === 0 ? 'All added' : `Add all ${starterLeft}`}
-            </button>
+            <details>
+              <summary>Which companies</summary>
+              <p className="fine">{starter.readable.map((c) => c.company).join(', ')}.</p>
+              {starter.pasteOnly.length > 0 && (
+                <>
+                  <p className="fine">
+                    Not readable: these post jobs on their own sites or on systems this app does not read, or their site could not be confirmed. Open the careers page, then paste or save the listings you want.
+                  </p>
+                  <ul className="columns">
+                    {starter.pasteOnly.map((c) => (
+                      <li key={c.company}>
+                        {c.careersUrl ? <a href={c.careersUrl} target="_blank" rel="noreferrer noopener">{c.company}</a> : c.company}
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+            </details>
           </div>
-          <details>
-            <summary>The other {starter.pasteOnly.length} companies, and why they are not included</summary>
-            <p className="fine">
-              These companies post jobs on their own sites or on systems this app does not read, or their site could not be confirmed. Open the careers page, then paste or save the listings you want.{' '}
-              {starter.note}
-            </p>
-            <ul className="columns">
-              {starter.pasteOnly.map((c) => (
-                <li key={c.company}>
-                  {c.careersUrl ? <a href={c.careersUrl} target="_blank" rel="noreferrer noopener">{c.company}</a> : c.company}
-                </li>
-              ))}
-            </ul>
-          </details>
-        </div>
-      )}
+        );
+      })}
       {notice && <p className="ok" role="status">{notice}</p>}
 
       <h3>Companies <span className="count">{boards.length}</span></h3>
@@ -164,33 +196,64 @@ export function CollectCard({ go, onCollected }: { go: Go; onCollected: () => vo
           Set your target role first, so the app knows which listings to keep. <button type="button" className="link" onClick={() => go('target')}>Go to Target role</button>
         </p>
       ) : (
-        <div className="row spaced">
+        <>
+          <div className="line options">
+            <label className="field">
+              <span>Posted</span>
+              <select value={within} onChange={(e) => setWithin(e.target.value)} disabled={running}>
+                <option value="">Any time</option>
+                <option value="3">Last 3 days</option>
+                <option value="7">Last 7 days</option>
+                <option value="14">Last 14 days</option>
+                <option value="30">Last 30 days</option>
+              </select>
+            </label>
+            <label className="check">
+              <input type="checkbox" checked={refresh} onChange={(e) => setRefresh(e.target.checked)} disabled={running} />
+              <span>Ask every source again now, to pick up jobs posted today</span>
+            </label>
+            {running ? (
+              <button type="button" className="secondary" onClick={stop}>Stop</button>
+            ) : (
+              <button type="button" disabled={busy !== undefined} onClick={collect}>Collect new listings</button>
+            )}
+          </div>
           <p className="fine">
-            Each answer is kept for a day, so nothing is asked twice in a day. Workday sites are asked slowly and may ask the app to wait; collect again later to pick up the rest.
+            The app remembers what it has read. A source's answer is reused for a day unless you tick the box, a job that was opened once is never opened again, and jobs you already hold are skipped.
+            Workday sites are asked slowly, so a first run over many companies takes several minutes; you can leave this page while it runs.
             Collecting sends the job titles searched for and, to USAJOBS only, the email address saved with its key.
           </p>
-          <button type="button" disabled={busy !== undefined} onClick={collect}>{busy === 'collect' ? 'Collecting…' : 'Collect listings'}</button>
-        </div>
+        </>
       )}
 
-      {report && (
-        <div className="callout" role="status">
-          <p>
-            <strong>{report.added} new {report.added === 1 ? 'listing' : 'listings'}</strong> for {report.titles.map((t) => `“${t}”`).join(', ')}.
-            {report.reachedLimit && ' The limit for one run was reached; collect again for more.'}
-          </p>
+      {running && progress && (
+        <p className="callout" role="status">
+          <strong>Collecting…</strong> {progress.done} of {progress.total} sources read{progress.current && `, now ${progress.current}`}. {progress.added} new so far.
+        </p>
+      )}
+      {progress?.state === 'failed' && <p className="error" role="alert">The collection stopped: {progress.error}</p>}
+
+      {rows.length > 0 && (
+        <div className="callout" role={report ? 'status' : undefined}>
+          {report && (
+            <p>
+              <strong>{report.added} new {report.added === 1 ? 'listing' : 'listings'}</strong> for {report.titles.map((t) => `“${t}”`).join(', ')}.
+              {report.reachedLimit && ' The limit for one run was reached; collect again for more.'}
+              {report.stopped && ' You stopped the run; the companies not reached go first next time.'}
+            </p>
+          )}
           <table className="data">
             <thead>
               <tr>
                 <th scope="col">Source</th>
-                <th scope="col" className="num">Listings there</th>
+                <th scope="col" className="num">Listings seen</th>
                 <th scope="col" className="num">Fit your target</th>
                 <th scope="col" className="num">Already held</th>
                 <th scope="col" className="num">Added</th>
               </tr>
             </thead>
             <tbody>
-              {report.sources.map((s, i) => (
+              {[...rows].sort((x, y) => y.added - x.added || y.matched - x.matched || Number(x.error !== '') - Number(y.error !== '')).map((s, i) => (
                 <tr key={`${s.source}-${s.label}-${i}`}>
                   <th scope="row">{s.label}{s.label !== SOURCE_LABELS[s.source] && <span className="fine"> · {SOURCE_LABELS[s.source]}</span>}</th>
                   {s.error ? (

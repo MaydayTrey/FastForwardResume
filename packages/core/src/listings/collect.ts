@@ -8,7 +8,7 @@ import { titlesToSearch } from '../roles/target.ts';
 import { companyKey } from '../tracker/naming.ts';
 import { fitsTarget, titleMatches, usStatus } from './classify.ts';
 import { getSourceKeyStatus } from './sourceKeys.ts';
-import { STARTER_LIST } from './starterCompanies.ts';
+import { STARTER_LISTS } from './starterCompanies.ts';
 import { listingKey } from './intake.ts';
 import type { BoardRepository, ListingRepository } from './ports.ts';
 import {
@@ -27,6 +27,7 @@ import {
   USAJOBS_PAGE,
   usajobsUrl,
   WORKDAY_PAGE,
+  workdayJobPage,
   workdayJobUrl,
   workdayListUrl,
   workdaySearch,
@@ -44,7 +45,7 @@ export interface CollectDeps {
   newId(): string;
 }
 
-export const MAX_BOARDS = 120;
+export const MAX_BOARDS = 300;
 /** The most listings one run adds, so a broad title cannot flood the collection or the cost of reading it. */
 export const MAX_ADDED_PER_RUN = 150;
 const MAX_SEARCH_TITLES = 4;
@@ -113,27 +114,30 @@ const obj = (value: unknown): Record<string, unknown> => (value !== null && type
 
 const sameBoard = (a: { source: string; token: string }, b: { source: string; token: string }) => a.source === b.source && a.token.toLowerCase() === b.token.toLowerCase();
 
-/** The starter list of employers, marked with the ones the user already has. */
-export async function getStarterList(deps: Pick<CollectDeps, 'boards'>, ownerId: OwnerId): Promise<StarterList> {
+/** The starter lists of employers, each marked with the companies the user already has. */
+export async function getStarterLists(deps: Pick<CollectDeps, 'boards'>, ownerId: OwnerId): Promise<StarterList[]> {
   const existing = await deps.boards.list(ownerId);
-  return {
-    name: STARTER_LIST.name,
-    note: STARTER_LIST.note,
-    readable: STARTER_LIST.readable.map((entry) => ({ ...entry, added: existing.some((b) => sameBoard(b, entry)) })),
-    pasteOnly: STARTER_LIST.pasteOnly,
-  };
+  return STARTER_LISTS.map((list) => ({
+    id: list.id,
+    name: list.name,
+    note: list.note,
+    readable: list.readable.map((entry) => ({ ...entry, added: existing.some((b) => sameBoard(b, entry)) })),
+    pasteOnly: list.pasteOnly,
+  }));
 }
 
 /**
- * Adds every readable employer on the starter list that the user does not
+ * Adds every readable employer on one starter list that the user does not
  * have yet. The boards were confirmed when the list was built, so none is
  * fetched here; a board that has since gone is reported by the next collection.
  */
-export async function addStarterCompanies(deps: Pick<CollectDeps, 'boards' | 'clock' | 'newId'>, ownerId: OwnerId): Promise<{ added: number; boards: Board[] }> {
+export async function addStarterCompanies(deps: Pick<CollectDeps, 'boards' | 'clock' | 'newId'>, ownerId: OwnerId, listId: string): Promise<{ added: number; boards: Board[] }> {
+  const list = STARTER_LISTS.find((l) => l.id === listId);
+  if (!list) throw new CoreError('not_found', 'That starter list was not found.');
   const existing = await deps.boards.list(ownerId);
-  const missing = STARTER_LIST.readable.filter((entry) => !existing.some((b) => sameBoard(b, entry)));
+  const missing = list.readable.filter((entry) => !existing.some((b) => sameBoard(b, entry)));
   if (existing.length + missing.length > MAX_BOARDS) {
-    throw new CoreError('invalid_board', `Adding the starter list would pass the limit of ${MAX_BOARDS} companies. Remove some first.`);
+    throw new CoreError('invalid_board', `Adding this list would pass the limit of ${MAX_BOARDS} companies. Remove some first.`);
   }
   const addedAt = deps.clock().toISOString();
   for (const entry of missing) {
@@ -144,26 +148,55 @@ export async function addStarterCompanies(deps: Pick<CollectDeps, 'boards' | 'cl
 
 const sameJob = (company: string, title: string) => `${companyKey(company)}|${title.toLowerCase().replace(/\s+/g, ' ').trim()}`;
 
+/** What a run reports while it is under way. */
+export interface CollectProgress {
+  done: number;
+  total: number;
+  current: string;
+  added: number;
+  sources: SourceResult[];
+}
+
+export interface CollectRun {
+  /** Keep only listings posted within this many days; a listing with no date is kept. */
+  postedWithinDays?: number | null;
+  /** Ask every source again now. Jobs already opened are still not opened again. */
+  refresh?: boolean;
+  onProgress?(progress: CollectProgress): void;
+  /** Asked between sources; true ends the run with what it has. */
+  shouldStop?(): boolean;
+}
+
 /**
  * RR-10: collect active listings for the target's titles from every source,
  * keep the ones that fit the target's level, employment type and arrangement,
  * and store each with its source, link and fetch date. A source that fails is
  * reported and does not stop the others.
+ *
+ * Nothing is asked twice without need: an answer from the last day is reused
+ * unless the run is a refresh, a Workday job that was opened once is kept for
+ * good, and a job already held is never opened again.
  */
-export async function collectListings(deps: CollectDeps, ownerId: OwnerId): Promise<CollectionReport> {
+export async function collectListings(deps: CollectDeps, ownerId: OwnerId, run: CollectRun = {}): Promise<CollectionReport> {
   const target = await deps.targets.get(ownerId);
   if (!target) throw new CoreError('target_missing', 'Set your target role first, so the app knows which listings to collect.');
   const titles = titlesToSearch(target);
-  const now = deps.clock().toISOString();
+  const started = deps.clock();
+  const now = started.toISOString();
+  const keep = run.refresh ? 'fresh' : 'day';
+  const oldest = run.postedWithinDays ? new Date(started.getTime() - run.postedWithinDays * 86_400_000).toISOString().slice(0, 10) : null;
   const held = await deps.listings.list(ownerId);
   const jobs = new Set(held.map((l) => sameJob(l.company, l.title)));
+  const links = new Set(held.map((l) => l.link).filter(Boolean));
   const sources: SourceResult[] = [];
   let added = 0;
+  let stopped = false;
 
   const take = async (rows: SourceListing[], result: SourceResult) => {
     result.fetched += rows.length;
     for (const row of rows) {
       if (!fitsTarget(row, target, titles)) continue;
+      if (oldest && row.postedOn !== null && row.postedOn < oldest) continue;
       result.matched += 1;
       const text = normaliseText(row.text).slice(0, MAX_LISTING_TEXT);
       const listing: Listing = {
@@ -193,41 +226,108 @@ export async function collectListings(deps: CollectDeps, ownerId: OwnerId): Prom
       if (added >= MAX_ADDED_PER_RUN) continue;
       await deps.listings.create(ownerId, listing, key);
       jobs.add(job);
+      links.add(listing.link);
       result.added += 1;
       added += 1;
     }
   };
 
-  // Employer boards first: they are the publisher's own copy.
-  for (const board of await deps.boards.list(ownerId)) {
-    const result: SourceResult = { source: board.source, label: board.company, fetched: 0, matched: 0, added: 0, duplicates: 0, error: '' };
-    try {
-      if (board.source === 'workday') {
-        // Workday is searched by title; only jobs whose name fits are opened for their full text.
-        const seen = new Set<string>();
-        const wanted: { path: string }[] = [];
+  const readWorkday = async (board: Board, result: SourceResult) => {
+    // Workday is searched by title; only jobs whose name fits, and that are not held yet, are opened for their full text.
+    const seen = new Set<string>();
+    const wanted: { path: string }[] = [];
+    for (const title of titles.slice(0, MAX_SEARCH_TITLES)) {
+      for (let page = 1; page <= WORKDAY_PAGES; page += 1) {
+        const { rows } = readWorkdayList(await deps.http.getJson(workdayListUrl(board.token), workdaySearch(title, page), keep));
+        for (const row of rows) {
+          if (seen.has(row.path)) continue;
+          seen.add(row.path);
+          result.fetched += 1;
+          if (!titleMatches(row.title, titles) || usStatus(row.location) === 'no') continue;
+          if (run.postedWithinDays && row.postedDaysAgo !== null && row.postedDaysAgo > run.postedWithinDays) continue;
+          if (links.has(workdayJobPage(board.token, row.path)) || jobs.has(sameJob(board.company, row.title))) {
+            result.matched += 1;
+            result.duplicates += 1;
+            continue;
+          }
+          wanted.push(row);
+        }
+        if (rows.length < WORKDAY_PAGE) break;
+      }
+    }
+    const opened: SourceListing[] = [];
+    for (const row of wanted.slice(0, MAX_WORKDAY_JOBS)) {
+      // A job's page is kept once read, so it is never asked for twice.
+      const job = readWorkdayJob(board.token, board.company, row.path, await deps.http.getJson(workdayJobUrl(board.token, row.path), undefined, 'long'));
+      if (job) opened.push(job);
+    }
+    result.fetched -= opened.length;
+    await take(opened, result);
+  };
+
+  const searches: { source: 'himalayas' | 'usajobs' | 'adzuna'; read(result: SourceResult): Promise<void> }[] = [];
+  // Himalayas covers remote roles only, so it is asked only when the target accepts remote work.
+  if (target.arrangements.includes('remote')) {
+    searches.push({
+      source: 'himalayas',
+      read: async (result) => {
         for (const title of titles.slice(0, MAX_SEARCH_TITLES)) {
-          for (let page = 1; page <= WORKDAY_PAGES; page += 1) {
-            const { rows } = readWorkdayList(await deps.http.getJson(workdayListUrl(board.token), workdaySearch(title, page)));
-            for (const row of rows) {
-              if (seen.has(row.path)) continue;
-              seen.add(row.path);
-              result.fetched += 1;
-              if (titleMatches(row.title, titles) && usStatus(row.location) !== 'no' && !jobs.has(sameJob(board.company, row.title))) wanted.push(row);
-            }
-            if (rows.length < WORKDAY_PAGE) break;
+          for (let page = 1; page <= HIMALAYAS_PAGES; page += 1) {
+            const rows = readHimalayas(await deps.http.getJson(himalayasUrl(title, target, page), undefined, keep));
+            await take(rows, result);
+            if (rows.length < 20) break;
           }
         }
-        const opened: SourceListing[] = [];
-        for (const row of wanted.slice(0, MAX_WORKDAY_JOBS)) {
-          const job = readWorkdayJob(board.token, board.company, row.path, await deps.http.getJson(workdayJobUrl(board.token, row.path)));
-          if (job) opened.push(job);
+      },
+    });
+  }
+  // USAJOBS and Adzuna are asked only when the user has saved a key for them.
+  const keys = await getSourceKeyStatus(deps.secrets, ownerId);
+  if (keys.usajobs.configured) {
+    searches.push({
+      source: 'usajobs',
+      read: async (result) => {
+        for (const title of titles.slice(0, MAX_SEARCH_TITLES)) {
+          for (let page = 1; page <= KEYED_PAGES; page += 1) {
+            const rows = readUsajobs(await deps.http.getJson(usajobsUrl(title, target, page), undefined, keep), target.employmentType === 'internship');
+            await take(rows, result);
+            if (rows.length < USAJOBS_PAGE) break;
+          }
         }
-        result.fetched -= opened.length;
-        await take(opened, result);
-      } else {
-        await take(readBoard(board.source, board.token, await deps.http.getJson(boardUrl(board.source, board.token))), result);
-      }
+      },
+    });
+  }
+  if (keys.adzuna.configured) {
+    searches.push({
+      source: 'adzuna',
+      read: async (result) => {
+        for (const title of titles.slice(0, MAX_SEARCH_TITLES)) {
+          for (let page = 1; page <= KEYED_PAGES; page += 1) {
+            const rows = readAdzuna(await deps.http.getJson(adzunaUrl(title, target, page), undefined, keep));
+            await take(rows, result);
+            if (rows.length < ADZUNA_PAGE) break;
+          }
+        }
+      },
+    });
+  }
+
+  // Companies not read for the longest go first, so a run that is stopped early still makes progress next time.
+  const boards = [...(await deps.boards.list(ownerId))].sort((a, b) => (a.lastFetchedAt ?? '').localeCompare(b.lastFetchedAt ?? ''));
+  const total = boards.length + searches.length;
+  const report = (current: string) => run.onProgress?.({ done: sources.length, total, current, added, sources: [...sources] });
+
+  // Employer boards first: they are the publisher's own copy.
+  for (const board of boards) {
+    if (run.shouldStop?.()) {
+      stopped = true;
+      break;
+    }
+    report(board.company);
+    const result: SourceResult = { source: board.source, label: board.company, fetched: 0, matched: 0, added: 0, duplicates: 0, error: '' };
+    try {
+      if (board.source === 'workday') await readWorkday(board, result);
+      else await take(readBoard(board.source, board.token, await deps.http.getJson(boardUrl(board.source, board.token), undefined, keep)), result);
       await deps.boards.markFetched(ownerId, board.id, now);
     } catch (err) {
       result.error = failure(err);
@@ -235,55 +335,21 @@ export async function collectListings(deps: CollectDeps, ownerId: OwnerId): Prom
     sources.push(result);
   }
 
-  // Himalayas covers remote roles only, so it is asked only when the target accepts remote work.
-  if (target.arrangements.includes('remote')) {
-    const result: SourceResult = { source: 'himalayas', label: SOURCE_NAMES.himalayas, fetched: 0, matched: 0, added: 0, duplicates: 0, error: '' };
+  for (const search of searches) {
+    if (stopped || run.shouldStop?.()) {
+      stopped = true;
+      break;
+    }
+    report(SOURCE_NAMES[search.source]);
+    const result: SourceResult = { source: search.source, label: SOURCE_NAMES[search.source], fetched: 0, matched: 0, added: 0, duplicates: 0, error: '' };
     try {
-      for (const title of titles.slice(0, MAX_SEARCH_TITLES)) {
-        for (let page = 1; page <= HIMALAYAS_PAGES; page += 1) {
-          const rows = readHimalayas(await deps.http.getJson(himalayasUrl(title, target, page)));
-          await take(rows, result);
-          if (rows.length < 20) break;
-        }
-      }
+      await search.read(result);
     } catch (err) {
       result.error = failure(err);
     }
     sources.push(result);
   }
+  report('');
 
-  // USAJOBS and Adzuna are asked only when the user has saved a key for them.
-  const keys = await getSourceKeyStatus(deps.secrets, ownerId);
-  if (keys.usajobs.configured) {
-    const result: SourceResult = { source: 'usajobs', label: SOURCE_NAMES.usajobs, fetched: 0, matched: 0, added: 0, duplicates: 0, error: '' };
-    try {
-      for (const title of titles.slice(0, MAX_SEARCH_TITLES)) {
-        for (let page = 1; page <= KEYED_PAGES; page += 1) {
-          const rows = readUsajobs(await deps.http.getJson(usajobsUrl(title, target, page)), target.employmentType === 'internship');
-          await take(rows, result);
-          if (rows.length < USAJOBS_PAGE) break;
-        }
-      }
-    } catch (err) {
-      result.error = failure(err);
-    }
-    sources.push(result);
-  }
-  if (keys.adzuna.configured) {
-    const result: SourceResult = { source: 'adzuna', label: SOURCE_NAMES.adzuna, fetched: 0, matched: 0, added: 0, duplicates: 0, error: '' };
-    try {
-      for (const title of titles.slice(0, MAX_SEARCH_TITLES)) {
-        for (let page = 1; page <= KEYED_PAGES; page += 1) {
-          const rows = readAdzuna(await deps.http.getJson(adzunaUrl(title, target, page)));
-          await take(rows, result);
-          if (rows.length < ADZUNA_PAGE) break;
-        }
-      }
-    } catch (err) {
-      result.error = failure(err);
-    }
-    sources.push(result);
-  }
-
-  return { ranAt: now, titles, sources, added, reachedLimit: added >= MAX_ADDED_PER_RUN };
+  return { ranAt: now, titles, sources, added, reachedLimit: added >= MAX_ADDED_PER_RUN, stopped };
 }

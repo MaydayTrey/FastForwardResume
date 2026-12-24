@@ -261,7 +261,7 @@ export function stubHttp(pages: Record<string, unknown>): HttpJson & { requests:
   const requests: string[] = [];
   return {
     requests,
-    async getJson(url, body) {
+    async getJson(url, body, _keep) {
       // A POST is looked up by its address followed by a space and its JSON body.
       const key = body === undefined ? url : `${url} ${JSON.stringify(body)}`;
       requests.push(key);

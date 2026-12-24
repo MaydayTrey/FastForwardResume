@@ -15,7 +15,12 @@ import { guessArrangement, htmlToText } from './parse.ts';
  * `body` the request is a POST of that JSON.
  */
 export interface HttpJson {
-  getJson(url: string, body?: unknown): Promise<unknown>;
+  /**
+   * `keep` says how long an earlier answer may be reused: 'day' (the default),
+   * 'long' for a page that does not change, such as one job's description,
+   * or 'fresh' to ask again now.
+   */
+  getJson(url: string, body?: unknown, keep?: 'day' | 'long' | 'fresh'): Promise<unknown>;
 }
 
 export interface SourceListing {
@@ -277,12 +282,27 @@ export interface WorkdayRow {
   title: string;
   path: string;
   location: string;
+  /** Workday says only roughly when: "Posted 14 Days Ago". Null when it does not say. */
+  postedDaysAgo: number | null;
+}
+
+function daysAgo(text: string): number | null {
+  if (/today|just posted/i.test(text)) return 0;
+  if (/yesterday/i.test(text)) return 1;
+  const match = /(\d+)\+?\s*days?\s*ago/i.exec(text);
+  return match ? Number(match[1]) : null;
+}
+
+/** The address of a Workday job as a person would open it. */
+export function workdayJobPage(token: string, path: string): string {
+  const w = workdayParts(token);
+  return `https://${w.host}/${w.site}${path}`;
 }
 
 export function readWorkdayList(json: unknown): { total: number; rows: WorkdayRow[] } {
   const rows = arr(obj(json).jobPostings)
     .map(obj)
-    .map((job) => ({ title: str(job.title), path: str(job.externalPath), location: str(job.locationsText) }))
+    .map((job) => ({ title: str(job.title), path: str(job.externalPath), location: str(job.locationsText), postedDaysAgo: daysAgo(str(job.postedOn)) }))
     .filter((row) => row.title !== '' && /^\/job\/[A-Za-z0-9_.~%\/-]+$/.test(row.path) && !row.path.includes('..'));
   const total = obj(json).total;
   return { total: typeof total === 'number' ? total : rows.length, rows };
@@ -307,7 +327,8 @@ export function readWorkdayJob(token: string, company: string, path: string, jso
     sourceListingId: str(job.jobReqId) || path,
     title,
     company,
-    link: webLink(job.externalUrl) || `https://${w.host}/${w.site}${path}`,
+    // Built from the search result, so a job already held is recognised before it is opened again.
+    link: `https://${w.host}/${w.site}${path}`,
     applyLink: '',
     location,
     us: country === 'US' ? 'yes' : country !== '' ? 'no' : countryName !== '' ? (usStatus(countryName) === 'yes' ? 'yes' : 'no') : usStatus(location),

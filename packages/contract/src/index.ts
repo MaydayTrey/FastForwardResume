@@ -18,6 +18,8 @@ import {
   MAX_EXTRACTION_BATCH,
   PatternReportSchema,
   StarterListSchema,
+  CollectionOptionsSchema,
+  CollectionProgressSchema,
   KeyedSourceSchema,
   SourceKeyStatusSchema,
   FollowUpsSchema,
@@ -229,16 +231,19 @@ export const contract = {
   deleteListing: route('DELETE', '/api/listings', z.object({ listingId: z.uuid() }).strict(), z.object({ deleted: z.literal(true) })),
 
   // M1 Collecting listings from sources
-  listBoards: route('GET', '/api/boards', NoInput, z.object({ boards: z.array(BoardSchema).max(200) })),
+  listBoards: route('GET', '/api/boards', NoInput, z.object({ boards: z.array(BoardSchema).max(400) })),
   addBoard: route('POST', '/api/boards', z.object({ url: z.string().trim().min(4).max(600) }).strict(), BoardSchema),
   removeBoard: route('DELETE', '/api/boards', z.object({ boardId: z.uuid() }).strict(), z.object({ deleted: z.literal(true) })),
   getSourceKeys: route('GET', '/api/settings/source-keys', NoInput, SourceKeyStatusSchema),
   setUsajobsKey: route('POST', '/api/settings/source-keys/usajobs', z.object({ email: z.string().min(3).max(200), key: z.string().min(1).max(200) }).strict(), SourceKeyStatusSchema),
   setAdzunaKey: route('POST', '/api/settings/source-keys/adzuna', z.object({ appId: z.string().min(1).max(80), appKey: z.string().min(1).max(200) }).strict(), SourceKeyStatusSchema),
   removeSourceKey: route('DELETE', '/api/settings/source-keys', z.object({ source: KeyedSourceSchema }).strict(), SourceKeyStatusSchema),
-  getStarterList: route('GET', '/api/boards/starter', NoInput, StarterListSchema),
-  addStarterCompanies: route('POST', '/api/boards/starter', NoInput, z.object({ added: z.number().int().nonnegative(), boards: z.array(BoardSchema).max(200) })),
-  collectListings: route('POST', '/api/listings/collect', NoInput, CollectionReportSchema),
+  getStarterLists: route('GET', '/api/boards/starter', NoInput, z.object({ lists: z.array(StarterListSchema).max(10) })),
+  addStarterCompanies: route('POST', '/api/boards/starter', z.object({ listId: z.string().min(1).max(40) }).strict(), z.object({ added: z.number().int().nonnegative(), boards: z.array(BoardSchema).max(400) })),
+  startCollection: route('POST', '/api/listings/collect/start', CollectionOptionsSchema, CollectionProgressSchema),
+  getCollectionProgress: route('GET', '/api/listings/collect/progress', NoInput, CollectionProgressSchema),
+  stopCollection: route('POST', '/api/listings/collect/stop', NoInput, CollectionProgressSchema),
+  collectListings: route('POST', '/api/listings/collect', CollectionOptionsSchema, CollectionReportSchema),
 
   // M5 Requirements and patterns
   getExtractionStatus: route('GET', '/api/requirements/status', NoInput, ExtractionStatusSchema),

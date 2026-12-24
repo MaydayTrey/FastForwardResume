@@ -20,6 +20,8 @@ const USER_AGENT = 'FastForwardResume/0.1 (local job-search app)';
 const TIMEOUT_MS = 30_000;
 const MAX_BYTES = 40 * 1024 * 1024;
 const DAY_MS = 24 * 60 * 60 * 1000;
+// A page that does not change, such as one job's description, is kept this long.
+const LONG_MS = 60 * DAY_MS;
 const GAP_MS = 1000;
 // Every company's Workday site sits behind one service, so they are paced as
 // one host and more slowly than the rest.
@@ -32,7 +34,7 @@ const WORKDAY_RETRY_MS = 5000;
 const WORKDAY_TRIES = 3;
 const WORKDAY_REST_MS = 10 * 60 * 1000;
 
-export function createHttpJson(cacheDirectory: string, options: { ttlMs?: number; fetch?: typeof fetch; credentials?: () => Promise<SourceCredentials>; workdayGapMs?: number; workdayRetryMs?: number } = {}): HttpJson {
+export function createHttpJson(cacheDirectory: string, options: { ttlMs?: number; fetch?: typeof fetch; credentials?: () => Promise<SourceCredentials>; gapMs?: number; workdayGapMs?: number; workdayRetryMs?: number } = {}): HttpJson {
   const ttl = options.ttlMs ?? DAY_MS;
   const doFetch = options.fetch ?? fetch;
   const nextFree = new Map<string, number>();
@@ -48,7 +50,7 @@ export function createHttpJson(cacheDirectory: string, options: { ttlMs?: number
   };
 
   return {
-    async getJson(address, body) {
+    async getJson(address, body, keep = 'day') {
       const url = new URL(address);
       if (url.protocol !== 'https:' || !allowed(url.hostname)) throw new Error('That address is not one of the listing sources.');
       const payload = body === undefined ? undefined : JSON.stringify(body);
@@ -56,7 +58,8 @@ export function createHttpJson(cacheDirectory: string, options: { ttlMs?: number
       // The cache is keyed by the request as the core wrote it, before any key is added.
       const file = join(cacheDirectory, `${createHash('sha256').update(payload === undefined ? address : `${address}\n${payload}`).digest('hex')}.json`);
       try {
-        if (Date.now() - (await stat(file)).mtimeMs < ttl) return JSON.parse(await readFile(file, 'utf8')) as unknown;
+        const maxAge = keep === 'fresh' ? 0 : keep === 'long' ? Math.max(ttl, LONG_MS) : ttl;
+        if (Date.now() - (await stat(file)).mtimeMs < maxAge) return JSON.parse(await readFile(file, 'utf8')) as unknown;
       } catch {
         // Not cached, or the cached copy is unreadable: fetch it.
       }
@@ -81,7 +84,7 @@ export function createHttpJson(cacheDirectory: string, options: { ttlMs?: number
       if (workday && Date.now() < (restsUntil.get(url.hostname) ?? 0)) throw new Error('This Workday site asked the app to wait a few minutes ago, so it was not asked again yet. Collect again later.');
       let response: Response;
       for (let attempt = 1; ; attempt += 1) {
-        await (workday ? pace('workday', workdayGap) : pace(url.hostname, GAP_MS));
+        await (workday ? pace('workday', workdayGap) : pace(url.hostname, options.gapMs ?? GAP_MS));
         try {
           response = await doFetch(url, { method: payload === undefined ? 'GET' : 'POST', body: payload, headers, redirect: 'error', signal: AbortSignal.timeout(TIMEOUT_MS) });
         } catch (err) {

@@ -17,6 +17,8 @@ export function ListingsPage({ go }: { go: Go }) {
   const [draft, setDraft] = useState<ListingDraft>();
   const [imported, setImported] = useState<ListingImport & { fileName: string }>();
   const [open, setOpen] = useState<string>();
+  const [order, setOrder] = useState<'added' | 'posted'>('added');
+  const [within, setWithin] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const [notice, setNotice] = useState<string>();
@@ -81,6 +83,11 @@ export function ListingsPage({ go }: { go: Go }) {
     });
   };
   const edit = <K extends keyof ListingDraft>(key: K, value: ListingDraft[K]) => setDraft((d) => (d ? { ...d, [key]: value } : d));
+
+  const oldest = within === '' ? '' : new Date(Date.now() - Number(within) * 86_400_000).toISOString().slice(0, 10);
+  const shown = (listings ?? [])
+    .filter((l) => oldest === '' || (l.postedOn !== null && l.postedOn >= oldest))
+    .sort((a, b) => (order === 'posted' ? (b.postedOn ?? '').localeCompare(a.postedOn ?? '') : 0));
 
   return (
     <>
@@ -182,6 +189,27 @@ export function ListingsPage({ go }: { go: Go }) {
         <h2>Your listings <span className="count">{listings?.length ?? 0}</span></h2>
         {listings && listings.length === 0 && <p className="fine">None yet.</p>}
         {listings && listings.length > 0 && (
+          <div className="line options">
+            <label className="field">
+              <span>Order</span>
+              <select value={order} onChange={(e) => setOrder(e.target.value as 'added' | 'posted')}>
+                <option value="added">Newest added first</option>
+                <option value="posted">Newest posted first</option>
+              </select>
+            </label>
+            <label className="field">
+              <span>Posted</span>
+              <select value={within} onChange={(e) => setWithin(e.target.value)}>
+                <option value="">Any time</option>
+                <option value="7">Last 7 days</option>
+                <option value="14">Last 14 days</option>
+                <option value="30">Last 30 days</option>
+              </select>
+            </label>
+            <span className="fine">{within !== '' && `Showing ${shown.length} of ${listings.length}; listings with no posted date are hidden.`}</span>
+          </div>
+        )}
+        {listings && listings.length > 0 && (
           <table className="data">
             <thead>
               <tr>
@@ -193,7 +221,7 @@ export function ListingsPage({ go }: { go: Go }) {
               </tr>
             </thead>
             <tbody>
-              {listings.map((l) => (
+              {shown.map((l) => (
                 <ListingRows key={l.id} listing={l} open={open === l.id} onToggle={() => setOpen(open === l.id ? undefined : l.id)} onDelete={() => remove(l)} />
               ))}
             </tbody>

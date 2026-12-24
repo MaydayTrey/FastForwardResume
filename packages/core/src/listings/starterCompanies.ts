@@ -29,12 +29,16 @@ export interface StarterEntry {
   inFortune500: boolean;
 }
 
-export const STARTER_LIST: {
+export interface StarterListData {
+  id: string;
   name: string;
   note: string;
   readable: StarterEntry[];
   pasteOnly: { company: string; careersUrl: string }[];
-} = {
+}
+
+const LARGE_EMPLOYERS: StarterListData = {
+  id: 'large-tech',
   name: 'Large US technology employers (Fortune 500 and just below)',
   note: 'Checked on 24 December 2026. Fortune 500 membership is estimated from reported revenue, not taken from the published list.',
   readable: [
@@ -118,3 +122,5 @@ export const STARTER_LIST: {
     { company: 'Workday', careersUrl: 'https://www.workday.com/en-us/company/careers/overview.html' },
   ],
 };
+
+export const STARTER_LISTS: StarterListData[] = [LARGE_EMPLOYERS];

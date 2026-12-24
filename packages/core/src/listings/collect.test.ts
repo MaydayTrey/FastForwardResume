@@ -246,28 +246,33 @@ describe('collecting listings (RR-10)', () => {
 
 describe('the starter list of employers', () => {
   it('is well formed: every readable entry has a board name the app accepts, and no company appears twice', async () => {
-    const { STARTER_LIST } = await import('./starterCompanies.ts');
+    const { STARTER_LISTS } = await import('./starterCompanies.ts');
+    expect(new Set(STARTER_LISTS.map((l) => l.id)).size).toBe(STARTER_LISTS.length);
+    for (const STARTER_LIST of STARTER_LISTS) {
     const { boardPage } = await import('./sources.ts');
     expect(STARTER_LIST.readable.length).toBeGreaterThanOrEqual(10);
     for (const entry of STARTER_LIST.readable) expect(parseBoardUrl(boardPage(entry.source, entry.token)), entry.company).toEqual({ source: entry.source, token: entry.token });
     const names = [...STARTER_LIST.readable, ...STARTER_LIST.pasteOnly].map((c) => c.company);
     expect(new Set(names).size).toBe(names.length);
     for (const c of STARTER_LIST.pasteOnly) expect(c.careersUrl === '' || /^https:\/\/\S+$/.test(c.careersUrl), c.company).toBe(true);
+    }
   });
 
   it('adds every readable company in one step, without fetching, and only once', async () => {
-    const { addStarterCompanies, getStarterList } = await import('./collect.ts');
+    const { addStarterCompanies, getStarterLists } = await import('./collect.ts');
     const { deps, http } = setup();
+    const getStarterList = async (d: typeof deps, o: string) => (await getStarterLists(d, o))[0]!;
+    const listId = (await getStarterLists(deps, OWNER))[0]!.id;
     await addBoard(deps, OWNER, 'boards.greenhouse.io/globex');
     const before = await getStarterList(deps, OWNER);
     expect(before.readable.every((c) => !c.added)).toBe(true);
     const requests = http.requests.length;
-    const result = await addStarterCompanies(deps, OWNER);
+    const result = await addStarterCompanies(deps, OWNER, listId);
     expect(result.added).toBe(before.readable.length);
     expect(result.boards).toHaveLength(before.readable.length + 1);
     expect(http.requests.length).toBe(requests);
     expect((await getStarterList(deps, OWNER)).readable.every((c) => c.added)).toBe(true);
-    expect((await addStarterCompanies(deps, OWNER)).added).toBe(0);
+    expect((await addStarterCompanies(deps, OWNER, listId)).added).toBe(0);
     expect(await listBoards(deps, 'someone-else')).toEqual([]);
   });
 });
@@ -318,6 +323,56 @@ describe('Workday, USAJOBS and Adzuna', () => {
     expect(report.sources.map((r) => [r.source, r.fetched, r.matched, r.added, r.error])).toEqual([['workday', 3, 1, 1, '']]);
     expect(http.requests.filter((r) => r.includes('/job/'))).toEqual([s.workdayJobUrl(TOKEN, '/job/Austin/Data-Analyst_R1')]);
     expect((await deps.listings.list(OWNER))[0]).toMatchObject({ source: 'workday', company: 'Acme', title: 'Data Analyst', postedOn: '2026-12-03' });
+  });
+
+  it('never opens a job it already holds, keeps old jobs out by date, and asks again only on a refresh', async () => {
+    const s = await import('./sources.ts');
+    const list = s.workdayListUrl(TOKEN);
+    const keeps: (string | undefined)[] = [];
+    const { deps, targets, http } = setup({
+      [post(list, s.workdaySearch('', 1))]: { jobPostings: [] },
+      [post(list, s.workdaySearch('Data Analyst', 1))]: {
+        jobPostings: [
+          { title: 'Data Analyst', externalPath: '/job/Austin/Data-Analyst_R1', locationsText: 'Austin, TX', postedOn: 'Posted 3 Days Ago' },
+          { title: 'Data Analyst II', externalPath: '/job/Austin/Data-Analyst_R9', locationsText: 'Austin, TX', postedOn: 'Posted 30+ Days Ago' },
+        ],
+      },
+      [post(list, s.workdaySearch('Business Intelligence Analyst', 1))]: { jobPostings: [] },
+      [s.workdayJobUrl(TOKEN, '/job/Austin/Data-Analyst_R1')]: job('Data Analyst', { startDate: '2026-12-21' }),
+    });
+    const plain = http.getJson.bind(http);
+    http.getJson = (url, body, keep) => {
+      keeps.push(keep);
+      return plain(url, body, keep);
+    };
+    await targets.save(OWNER, { ...TARGET, arrangements: ['on_site'] });
+    await addBoard(deps, OWNER, 'acme.wd5.myworkdayjobs.com/Careers');
+    keeps.length = 0;
+
+    const progress: string[] = [];
+    const first = await collectListings(deps, OWNER, { postedWithinDays: 14, onProgress: (p) => progress.push(`${p.done}/${p.total} ${p.current}`) });
+    expect(first.sources.map((r) => [r.fetched, r.matched, r.added, r.duplicates])).toEqual([[2, 1, 1, 0]]);
+    expect(progress).toEqual(['0/1 Acme', '1/1 ']);
+    // The searches may reuse a day-old answer; the job's own page is kept for good.
+    expect(keeps).toEqual(['day', 'day', 'long']);
+    expect((await deps.listings.list(OWNER))[0]!.link).toBe('https://acme.wd5.myworkdayjobs.com/Careers/job/Austin/Data-Analyst_R1');
+
+    const opened = http.requests.filter((r) => r.includes('/job/')).length;
+    keeps.length = 0;
+    const again = await collectListings(deps, OWNER, { postedWithinDays: 14, refresh: true });
+    expect(again.sources.map((r) => [r.matched, r.added, r.duplicates])).toEqual([[1, 0, 1]]);
+    expect(http.requests.filter((r) => r.includes('/job/')).length).toBe(opened);
+    expect(keeps).toEqual(['fresh', 'fresh']);
+  });
+
+  it('stops between sources when asked', async () => {
+    const { deps, targets } = setup();
+    await targets.save(OWNER, TARGET);
+    for (const url of ['boards.greenhouse.io/globex', 'jobs.lever.co/initech']) await addBoard(deps, OWNER, url);
+    let asked = 0;
+    const report = await collectListings(deps, OWNER, { shouldStop: () => ++asked > 1 });
+    expect(report.stopped).toBe(true);
+    expect(report.sources).toHaveLength(1);
   });
 
   it('reports a Workday site that refuses and carries on', async () => {

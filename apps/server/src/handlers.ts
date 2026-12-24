@@ -1,4 +1,4 @@
-import type { Handlers } from '@ffr/contract';
+import type { CollectionProgress, Handlers } from '@ffr/contract';
 import {
   acknowledgePrivacyNotice,
   addBoard,
@@ -8,7 +8,7 @@ import {
   removeSourceKey,
   setAdzunaKey,
   setUsajobsKey,
-  getStarterList,
+  getStarterLists,
   collectListings,
   extractRequirements,
   getExtractionStatus,
@@ -149,6 +149,9 @@ export function createHandlers(deps: Dependencies): Handlers<RequestContext> {
     newId: deps.newId,
   };
   const listingDeps: ListingDeps = { listings: deps.listings, extractor: deps.extractor, clock, newId: deps.newId };
+  // One collection at a time for each owner, kept in memory: a restart ends it, and what it had stored stays.
+  const collections = new Map<string, { progress: CollectionProgress; stop: boolean }>();
+  const IDLE: CollectionProgress = { state: 'idle', startedAt: null, done: 0, total: 0, current: '', added: 0, sources: [], report: null, error: '' };
   const collectDeps: CollectDeps = { listings: deps.listings, boards: deps.boards, targets: deps.targets, http: deps.http, secrets, clock, newId: deps.newId };
   const requirementsDeps: RequirementsDeps = { listings: deps.listings, requirements: deps.requirements };
   const fileOf = (input: { fileName: string; contentBase64: string }) => ({
@@ -239,9 +242,40 @@ export function createHandlers(deps: Dependencies): Handlers<RequestContext> {
     setUsajobsKey: (input, { owner }) => setUsajobsKey(secrets, clock, owner.id, input),
     setAdzunaKey: (input, { owner }) => setAdzunaKey(secrets, clock, owner.id, input),
     removeSourceKey: ({ source }, { owner }) => removeSourceKey(secrets, owner.id, source),
-    getStarterList: (_input, { owner }) => getStarterList(collectDeps, owner.id),
-    addStarterCompanies: (_input, { owner }) => addStarterCompanies(collectDeps, owner.id),
-    collectListings: (_input, { owner }) => collectListings(collectDeps, owner.id),
+    getStarterLists: async (_input, { owner }) => ({ lists: await getStarterLists(collectDeps, owner.id) }),
+    addStarterCompanies: ({ listId }, { owner }) => addStarterCompanies(collectDeps, owner.id, listId),
+    collectListings: (input, { owner }) => collectListings(collectDeps, owner.id, input),
+    startCollection: async (input, { owner }) => {
+      const running = collections.get(owner.id);
+      if (running?.progress.state === 'running') return running.progress;
+      const job: { progress: CollectionProgress; stop: boolean } = {
+        progress: { state: 'running', startedAt: clock().toISOString(), done: 0, total: 0, current: '', added: 0, sources: [], report: null, error: '' },
+        stop: false,
+      };
+      collections.set(owner.id, job);
+      // The run carries on after this request has answered; the page asks for progress.
+      void collectListings(collectDeps, owner.id, {
+        ...input,
+        shouldStop: () => job.stop,
+        onProgress: (p) => {
+          job.progress = { ...job.progress, done: p.done, total: p.total, current: p.current, added: p.added, sources: p.sources };
+        },
+      }).then(
+        (report) => {
+          job.progress = { ...job.progress, state: 'done', current: '', done: report.sources.length, added: report.added, sources: report.sources, report };
+        },
+        (err: unknown) => {
+          job.progress = { ...job.progress, state: 'failed', current: '', error: (err instanceof Error ? err.message : 'The collection failed.').slice(0, 300) };
+        },
+      );
+      return job.progress;
+    },
+    getCollectionProgress: async (_input, { owner }) => collections.get(owner.id)?.progress ?? IDLE,
+    stopCollection: async (_input, { owner }) => {
+      const job = collections.get(owner.id);
+      if (job) job.stop = true;
+      return job?.progress ?? IDLE;
+    },
 
     getExtractionStatus: (_input, { owner }) => getExtractionStatus(requirementsDeps, modelDeps, owner.id),
     extractRequirements: (input, { owner }) => extractRequirements(requirementsDeps, modelDeps, owner.id, input),

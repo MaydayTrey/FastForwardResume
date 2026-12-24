@@ -84,7 +84,7 @@ beforeAll(async () => {
       listings: createListingRepository(database.db),
       boards: createBoardRepository(database.db),
       requirements: createRequirementsRepository(database.db),
-      http: createHttpJson(join(dir, 'cache'), { fetch: fakeFetch }),
+      http: createHttpJson(join(dir, 'cache'), { fetch: fakeFetch, gapMs: 0, workdayGapMs: 0, workdayRetryMs: 0 }),
       modelCalls: createModelCallRepository(database.db),
       provider: {
         complete: async (request) => {
@@ -260,15 +260,15 @@ describe('RR-12 patterns', () => {
 
 describe('starter list of employers', () => {
   it('adds every readable company in one request', async () => {
-    const list = await api.getStarterList({});
+    const list = (await api.getStarterLists({})).lists[0]!;
     expect(list.readable.length).toBeGreaterThanOrEqual(10);
     expect(list.pasteOnly.length).toBeGreaterThan(30);
     const before = (await api.listBoards({})).boards.length;
-    const result = await api.addStarterCompanies({});
+    const result = await api.addStarterCompanies({ listId: list.id });
     expect(result.added).toBe(list.readable.length);
     expect(result.boards).toHaveLength(before + list.readable.length);
-    expect((await api.getStarterList({})).readable.every((c) => c.added)).toBe(true);
-    expect((await api.addStarterCompanies({})).added).toBe(0);
+    expect((await api.getStarterLists({})).lists[0]!.readable.every((c) => c.added)).toBe(true);
+    expect((await api.addStarterCompanies({ listId: list.id })).added).toBe(0);
   });
 });
 
@@ -281,4 +281,20 @@ describe('keys for search sites', () => {
     expect(JSON.stringify(saved)).not.toContain('ffff');
     expect((await api.removeSourceKey({ source: 'adzuna' })).adzuna.configured).toBe(false);
   });
+});
+
+describe('collecting in the background', () => {
+  it('starts a run, reports progress and finishes with the report', async () => {
+    expect((await api.getCollectionProgress({})).state === 'idle' || (await api.getCollectionProgress({})).state === 'done').toBe(true);
+    const started = await api.startCollection({ postedWithinDays: 30 });
+    expect(started.state).toBe('running');
+    let progress = started;
+    for (let i = 0; i < 200 && progress.state === 'running'; i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      progress = await api.getCollectionProgress({});
+    }
+    expect(progress.state).toBe('done');
+    expect(progress.report?.sources.length).toBe(progress.total);
+    expect((await api.stopCollection({})).state).toBe('done');
+  }, 60_000);
 });
