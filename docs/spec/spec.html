@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>FastForwardResume: Product Specification</title>
+<style>
+  @page { size: Letter; margin: 0.8in 0.75in; }
+  * { box-sizing: border-box; }
+  body { font-family: "Segoe UI", Helvetica, Arial, sans-serif; font-size: 10.5pt; line-height: 1.45; color: #1c2430; margin: 0; }
+  h1 { font-size: 26pt; margin: 0 0 4pt; letter-spacing: -0.5px; }
+  h2 { font-size: 15pt; margin: 22pt 0 8pt; padding-bottom: 4pt; border-bottom: 2px solid #2f5d8a; color: #1c2430; break-after: avoid; }
+  h3 { font-size: 11.5pt; margin: 14pt 0 5pt; color: #2f5d8a; break-after: avoid; }
+  p { margin: 0 0 7pt; }
+  ul, ol { margin: 0 0 8pt; padding-left: 18pt; }
+  li { margin-bottom: 3pt; }
+  .cover { padding-top: 1.6in; break-after: page; }
+  .cover .sub { font-size: 13pt; color: #55606e; margin-bottom: 28pt; }
+  .meta { border-collapse: collapse; margin-top: 18pt; width: auto; }
+  .meta td { padding: 3pt 14pt 3pt 0; border: 0; font-size: 10.5pt; }
+  .meta td:first-child { color: #55606e; }
+  .vision { margin-top: 34pt; padding: 12pt 14pt; background: #f1f5f9; border-left: 4px solid #2f5d8a; font-size: 11.5pt; }
+  table { width: 100%; border-collapse: collapse; margin: 6pt 0 10pt; font-size: 9.3pt; }
+  th { text-align: left; background: #2f5d8a; color: #fff; padding: 5pt 6pt; font-weight: 600; }
+  td { padding: 5pt 6pt; border-bottom: 1px solid #d5dbe3; vertical-align: top; }
+  tr { break-inside: avoid; }
+  thead { display: table-header-group; }
+  .id { white-space: nowrap; font-weight: 600; color: #2f5d8a; }
+  .num { text-align: right; white-space: nowrap; }
+  .nw { white-space: nowrap; }
+  .tag { display: inline-block; padding: 0 5pt; border-radius: 3px; font-size: 8.3pt; font-weight: 600; white-space: nowrap; }
+  .must { background: #dbe9f6; color: #1f4468; }
+  .should { background: #fdebd2; color: #7a4a0c; }
+  .could { background: #e6e9ee; color: #4a5462; }
+  .wont { background: #f6dede; color: #7a1f1f; }
+  .flow { display: flex; gap: 5pt; margin: 8pt 0 12pt; }
+  .flow div { flex: 1; border: 1px solid #b9c4d1; border-radius: 4px; padding: 6pt 6pt; font-size: 8.6pt; background: #f8fafc; }
+  .flow b { display: block; color: #2f5d8a; font-size: 9pt; margin-bottom: 2pt; }
+  .note { font-size: 9.3pt; color: #55606e; }
+  .epic td { background: #eef2f7; font-weight: 600; color: #1c2430; }
+  .pb { break-before: page; }
+</style>
+</head>
+<body>
+
+<div class="cover">
+  <h1>FastForwardResume</h1>
+  <div class="sub">Product specification and prioritised backlog</div>
+  <table class="meta">
+    <tr><td>Version</td><td>0.6 draft for review</td></tr>
+    <tr><td>Date</td><td>24 December 2026</td></tr>
+    <tr><td>Process</td><td>Scrum with MoSCoW prioritisation; two-week sprints; every backlog item names its sprint</td></tr>
+    <tr><td>Changes</td><td>0.5: built to scale to a web application or browser extension; typed model calls. 0.4: logical modules; company and role profiles; education options; variant count. 0.3: embedded Postgres chosen; shared repository deferred; listing capture and batch import added. 0.2: tracker first; outcomes repository; find and apply; Won't-have list.</td></tr>
+    <tr><td>Status</td><td>Not started. Section 11 lists the two decisions still open.</td></tr>
+  </table>
+  <div class="vision">
+    <b>Product vision.</b> A local application that tells a job seeker, most often someone
+    seeking a first job, what they need to add to their resume to land a specific role,
+    how long that will take, and which path gives the best return, based on what active
+    listings ask for. It helps them find and apply to those listings, and records which
+    resume worked for which company and position.
+  </div>
+</div>
+
+<h2>1. Goals and scope</h2>
+<h3>Goals</h3>
+<ul>
+  <li>The first release runs entirely on the user's machine. Nothing is hosted and there is no account.</li>
+  <li><b>Built to grow.</b> The local application is the first form, not the final one. The design keeps open the decision to become a hosted web application, a browser extension, or both, without rewriting the core.</li>
+  <li><b>Maintainable.</b> Each module can be understood, tested and replaced on its own.</li>
+  <li>Turns a resume and a target job into an evidence-based, time-boxed roadmap.</li>
+  <li>Shows several interpretations of a resume, not a single score.</li>
+  <li>Grounds every recommendation in recurring patterns from active US listings.</li>
+  <li>Finds matching listings and helps the user apply with the information already extracted.</li>
+  <li>Records every real application against its company and position, so the user builds a repository of resumes proven to earn an assessment, interview or follow-up.</li>
+</ul>
+<h3>Won't have in this release</h3>
+<table>
+  <thead><tr><th>Item</th><th>Reason</th></tr></thead>
+  <tbody>
+    <tr><td><span class="tag wont">Won't</span> Shared repository of other people's resumes and outcomes</td><td>Needs a hosted back end, accounts, consent and anonymisation of personal data, and moderation of self-reported outcomes. It conflicts with "nothing hosted". The local repository (E8) uses the same data model so it can feed a shared one in a later release.</td></tr>
+    <tr><td><span class="tag wont">Won't</span> Unattended submission of applications</td><td>The user reviews and submits every application. Bulk automated submission breaches most application sites' terms and triggers bot defences.</td></tr>
+    <tr><td><span class="tag wont">Won't</span> Applications for people who do not exist</td><td>Only the user's real resume versions are sent.</td></tr>
+    <tr><td><span class="tag wont">Won't</span> Collecting listings from sites that prohibit it</td><td>Sources are limited to those whose terms allow collection, plus listings the user adds.</td></tr>
+    <tr><td><span class="tag wont">Won't</span> Emulating a named ATS product's internals</td><td>Not public. Labelled lenses are used instead (section 4.1).</td></tr>
+    <tr><td><span class="tag wont">Won't</span> Regions outside the USA; mobile app; cloud sync</td><td>Out of scope for the first release.</td></tr>
+  </tbody>
+</table>
+
+<h2>2. Primary user</h2>
+<p><b>The first-job seeker in the USA.</b> A student or recent graduate with little or no
+relevant work history who wants a specific entry-level role or internship. They can invest
+months, or in some cases years, in skills, projects and education. Telling them to "get an
+internship first" defeats the purpose, so work experience is not assumed to change unless
+they switch that on. A secondary user has a longer-term goal and wants to see which jobs
+to hold, and for how long, to reach it.</p>
+
+<h2>3. User flow</h2>
+<div class="flow">
+  <div><b>1. Intake</b>Upload resume. Set title, level, employment type, and remote, hybrid or on-site.</div>
+  <div><b>2. Role discovery</b>See the other titles this job goes by, with descriptions. Choose which to include.</div>
+  <div><b>3. Benchmark</b>Active listings are collected and mined for recurring requirements.</div>
+  <div><b>4. Analysis</b>The resume is read through several lenses against the benchmark.</div>
+  <div><b>5. Roadmap</b>Set timeframe and adjustable fields. Get ranked variants and a plan.</div>
+  <div><b>6. Find and apply</b>Browse matched listings. Apply with prepared answers.</div>
+  <div><b>7. Track</b>Stages logged per company, position and resume. See the flow and what worked.</div>
+</div>
+
+<h3>Logical modules</h3>
+<p>The product is built as seven modules with clear inputs and outputs, so each can be
+built, tested and replaced on its own.</p>
+<table>
+  <thead><tr><th>Module</th><th>Takes in</th><th>Produces</th><th>Stories</th></tr></thead>
+  <tbody>
+    <tr><td class="id">M1 Listing intake</td><td>Sources, pasted text, batch files</td><td>Normalised listings with company, position, arrangement, source and date</td><td>RR-0, RR-9, RR-10, RR-13</td></tr>
+    <tr><td class="id">M2 Resume review</td><td>Resume file</td><td>Extracted text, structured profile, parser view</td><td>RR-2, RR-3, RR-14</td></tr>
+    <tr><td class="id">M3 Role discovery</td><td>Target title, level, type</td><td>Alternate titles with descriptions; the chosen set</td><td>RR-4, RR-6, RR-7, RR-8</td></tr>
+    <tr><td class="id">M4 Listing search</td><td>Chosen titles and filters, run through M1</td><td>The listings that match this user</td><td>RR-10, RR-40</td></tr>
+    <tr><td class="id">M5 Analysis</td><td>Matched listings, profile, outcomes repository</td><td>Recurring requirements at three levels (market, company, company and role), with proven resumes where they exist; multi-lens reading of the resume</td><td>RR-11, RR-12, RR-15, RR-16, RR-37, RR-46, RR-47</td></tr>
+    <tr><td class="id">M6 Variants</td><td>Gaps from M5, timeframe, toggles</td><td>Ranked target resumes and a plan</td><td>RR-19 to RR-25, RR-35</td></tr>
+    <tr><td class="id">M7 Apply and track</td><td>Listings, resume versions</td><td>Applications, stages, flow diagram, outcomes repository</td><td>RR-26 to RR-32, RR-36, RR-38, RR-41 to RR-45</td></tr>
+  </tbody>
+</table>
+<p class="note">M1 is the collection machinery; M4 is running it for one user's chosen titles. M5 reads the
+outcomes repository that M7 fills, so proven-resume evidence is thin until applications have been logged.</p>
+
+<h2 class="pb">4. Key design decisions</h2>
+<h3>4.1 Resume interpretations</h3>
+<p>Applicant tracking systems mostly parse a resume into fields and let recruiters search,
+filter and apply knockout questions; their ranking logic is not public. The application
+provides distinct lenses, each labelled with what it is modelled on: <b>parse fidelity</b>
+(what survives text extraction), <b>keyword and knockout match</b>, <b>recruiter skim</b>,
+and <b>hiring manager</b>. Per-vendor profiles follow later, only where behaviour is
+documented.</p>
+<h3>4.2 Listings</h3>
+<p>US listings only. Candidate sources, confirmed by a spike in Sprint 0: public job-board
+feeds that employers publish through their ATS vendor, job aggregator APIs offering
+developer keys, and listings the user adds. The user can add listings three ways: pasting one, importing a batch file (for example, results gathered with their own browsing agent), and, later, saving the listing on the page they are viewing. Each listing keeps its source, link, fetch date
+and work arrangement. The same collection serves the benchmark and the listing finder.</p>
+<h3>4.3 Roadmap variants</h3>
+<ul>
+  <li>A variant is the user's current resume plus planned additions. Existing history is never altered.</li>
+  <li>The effort budget is a timeframe in months or years multiplied by hours per week.</li>
+  <li>Adjustable fields are toggles: <b>Skills, Education, Projects, Work experience</b>.</li>
+  <li><b>Education has its own options</b>, each switched separately: certification, bachelor's degree, master's degree. For a degree the user names the college, and its real duration counts against the timeframe.</li>
+  <li><b>Number of variants:</b> six by default, adjustable from three to ten. Each variant is scored against every listing, so cost grows with the count; variants are chosen to differ, not to be numerous.</li>
+  <li><b>Work experience is off by default.</b> When off, no variant proposes a new job or internship. When on, variants may include roles to hold and for how long, for users working toward a more distant position.</li>
+  <li>Each addition carries an effort estimate, prerequisites and its listing evidence.</li>
+  <li>Planned additions stay marked as planned, including in exports, until recorded complete; then they become real resume lines and a new resume version.</li>
+</ul>
+<h3>4.4 Outcomes repository</h3>
+<p>Every application links to a company record and a position record, and stores a snapshot
+of the exact resume sent. The user can search by company or position and see which resume
+versions reached an assessment, interview, follow-up or offer. This is the user's own data,
+held locally. Comparisons show counts and uncertainty, and say "not enough data" below a
+threshold, since a typical search yields few interviews (for example 15 from 139 applications).</p>
+<h3>4.5 Find and apply</h3>
+<p>The first release provides an <b>application kit</b>: for a chosen listing, copy-ready
+answers drawn from the user's profile, the resume version to attach, and a link that opens
+the employer's form. Confirming "applied" logs the application in one step. <b>Assisted
+fill</b>, where the application fills the form in a visible browser and the user reviews
+and submits, follows after a spike comparing approaches (section 5.3).</p>
+<h3>4.6 Privacy</h3>
+<p>All data is stored locally. Resume and listing text is sent to the language-model
+provider for analysis using the user's own API key; a setup screen states this plainly.
+Nothing else leaves the machine.</p>
+
+<h2 class="pb">5. Technology</h2>
+<h3>5.1 Proposed stack</h3>
+<table>
+  <thead><tr><th>Layer</th><th>Choice</th><th>Why</th></tr></thead>
+  <tbody>
+    <tr><td class="nw">Language</td><td>TypeScript throughout</td><td>One language for interface, server and data model.</td></tr>
+    <tr><td class="nw">Interface</td><td>React, built with Vite, in a browser tab on localhost</td><td>Reusable components; the same interface can later be served as a web application. A desktop wrapper can be added without rewriting.</td></tr>
+    <tr><td class="nw">Server</td><td>Small local HTTP server (Node)</td><td>Holds the API key, reads files, runs analysis jobs.</td></tr>
+    <tr><td class="nw">Database</td><td>Embedded Postgres (PGlite) through the Drizzle data layer</td><td>Decided. No server to install now; the schema and data transfer to a hosted Postgres later. See 5.2.</td></tr>
+    <tr><td class="nw">Analysis</td><td>Claude API with structured outputs</td><td>Model configurable; cost estimate shown before long runs.</td></tr>
+    <tr><td class="nw">Charts</td><td>Sankey diagram library</td><td>The outcome flow view.</td></tr>
+    <tr><td class="nw">Documents</td><td>PDF and DOCX text extraction libraries</td><td>Resume upload.</td></tr>
+  </tbody>
+</table>
+<p><b>Not needed for this release:</b> hosting, user accounts, containers, a separately
+installed database server, a desktop wrapper, and any browser-automation product. The last
+is evaluated only in the assisted-fill spike.</p>
+
+<h3>5.2 Database options</h3>
+<table>
+  <thead><tr><th>Option</th><th>Strengths</th><th>Costs</th><th>Fits when</th></tr></thead>
+  <tbody>
+    <tr><td class="id">SQLite</td><td>A single file; nothing to install; very mature and fast for one user; trivial backup.</td><td>One writer at a time; no built-in network access or user roles; moving to Postgres later means rewriting the schema and some queries.</td><td>The product stays local and single-user.</td></tr>
+    <tr><td class="id">PostgreSQL server</td><td>Many concurrent users; roles and row-level security; rich search and JSON features; the standard for hosted back ends.</td><td>A server process to install, run and upgrade on each user's machine. Heavy for a local tool.</td><td>The product is hosted and multi-user.</td></tr>
+    <tr><td class="id">Embedded Postgres (PGlite)</td><td>Runs in-process like SQLite, stores to a local folder, but speaks the Postgres dialect, so the schema moves to a hosted Postgres unchanged.</td><td>Younger than SQLite; slower to start; one connection.</td><td>Local now, with a hosted shared repository likely later. <b>Chosen.</b></td></tr>
+    <tr><td class="id">Hosted Postgres service</td><td>Managed database with accounts and access rules included.</td><td>It is hosting; ongoing cost; personal data leaves the machine.</td><td>The shared repository release.</td></tr>
+    <tr><td class="id">Files (JSON)</td><td>Simplest possible; readable by hand.</td><td>No queries, relations or integrity. The company and position relations need all three.</td><td>Not suitable.</td></tr>
+  </tbody>
+</table>
+
+<h3>5.3 Approaches to assisted form filling</h3>
+<table>
+  <thead><tr><th>Approach</th><th>Strengths</th><th>Costs</th></tr></thead>
+  <tbody>
+    <tr><td class="id">Application kit (copy and paste)</td><td>Works on every site; nothing to break; no terms concerns.</td><td>Manual effort per application.</td></tr>
+    <tr><td class="id">Browser extension autofill</td><td>Runs in the user's own browser and sessions; fast; the user sees every field.</td><td>A second codebase; field mapping per application system; breaks when forms change.</td></tr>
+    <tr><td class="id">Scripted browser driven by the app</td><td>No extension to install; full control of the flow.</td><td>Often blocked by bot defences; separate browser profile, so the user must sign in again.</td></tr>
+    <tr><td class="id">AI browser agent (for example Skydive or Skyvern)</td><td>Handles unfamiliar forms without per-site code.</td><td>Model cost per application; slow; can mis-enter data, so review is essential; an extra dependency.</td></tr>
+  </tbody>
+</table>
+
+<h3>5.4 Architecture for maintainability and scale</h3>
+<ul>
+  <li><b>One core, several shells.</b> Modules M1 to M7 live in a plain TypeScript core with no knowledge of the server or the interface. The local server is a thin shell around it. A hosted API or a browser extension would be further shells around the same core.</li>
+  <li><b>One typed contract.</b> The interface reaches the core only through a typed API contract. A hosted version serves the same contract, so the interface does not change.</li>
+  <li><b>Storage behind an interface.</b> The core asks a repository layer for data and never writes SQL directly. Embedded Postgres today, hosted Postgres later.</li>
+  <li><b>Owner on every record from day one.</b> Each stored record carries an owner identifier even while there is one user, so multi-user support is an addition, not a migration.</li>
+  <li><b>Typed boundaries between modules.</b> Each module declares the shape of what it takes in and produces. Modules exchange records, never prose.</li>
+</ul>
+<h3>5.5 Typed model calls</h3>
+<p>Model output is treated as data, not text, so context does not pile up between steps.</p>
+<ul>
+  <li><b>Schema on every call.</b> Each model call declares the exact shape of its answer and is validated against it. Output that fails is rejected and retried, never passed on.</li>
+  <li><b>Extract once.</b> A resume or listing is read by the model once and stored as a structured record. Later steps use the record, not the original text.</li>
+  <li><b>Stateless calls.</b> No call carries a conversation history. Each receives only the fields it needs, for example a listing's requirement list and a profile's skills, not both full documents.</li>
+  <li><b>Stored, not repeated.</b> Results are saved and keyed by their inputs, so an unchanged resume or listing is never analysed twice.</li>
+  <li><b>Bounded outputs.</b> Free-text fields such as reasons have length limits in the schema.</li>
+  <li><b>Versioned.</b> Prompts and schemas carry versions, so stored results can be traced and re-run when either changes.</li>
+</ul>
+<p class="note">This uses the model provider's structured-output feature with schemas defined in TypeScript. No extra framework is required.</p>
+
+<h2 class="pb">6. Epics</h2>
+<table>
+  <thead><tr><th>Epic</th><th>Outcome</th><th class="num">Points</th></tr></thead>
+  <tbody>
+    <tr><td class="id">E1 Foundation and intake</td><td>The app runs locally on a skeleton that can grow; a resume and target are captured and structured.</td><td class="num">29</td></tr>
+    <tr><td class="id">E2 Role discovery</td><td>The user sees and chooses the titles their target job goes by.</td><td class="num">9</td></tr>
+    <tr><td class="id">E3 Market benchmark</td><td>Active listings are collected and summarised into recurring requirements.</td><td class="num">24</td></tr>
+    <tr><td class="id">E4 Resume analysis</td><td>The resume is interpreted through several lenses; company and role profiles.</td><td class="num">36</td></tr>
+    <tr><td class="id">E5 Roadmap variants</td><td>Ranked, achievable target resumes and a time-phased plan.</td><td class="num">45</td></tr>
+    <tr><td class="id">E6 Application tracker</td><td>Real applications tracked by stage, with a flow diagram.</td><td class="num">32</td></tr>
+    <tr><td class="id">E7 Calibration</td><td>Predictions are checked against real outcomes and outside feedback.</td><td class="num">8</td></tr>
+    <tr><td class="id">E8 Outcomes repository</td><td>Proven resumes searchable by company and position.</td><td class="num">18</td></tr>
+    <tr><td class="id">E9 Find and apply</td><td>Matched listings, prepared answers, assisted filling.</td><td class="num">28</td></tr>
+  </tbody>
+</table>
+<p class="note">Totals: 229 points. Must 150, Should 55, Could 24. Points are relative size on a Fibonacci scale, not days.</p>
+
+<h2>7. Product backlog</h2>
+<p>Priority follows MoSCoW: <span class="tag must">Must</span> is required for the first
+full release, <span class="tag should">Should</span> is important but not blocking,
+<span class="tag could">Could</span> is included if capacity allows, and
+<span class="tag wont">Won't</span> items are listed in section 1. The Sprint column
+shows the build each item belongs to; "Later" items are ordered at sprint planning.</p>
+<table>
+  <thead><tr><th>ID</th><th>User story</th><th>Acceptance criteria</th><th>Priority</th><th>Sprint</th><th class="num">Pts</th></tr></thead>
+  <tbody>
+    <tr class="epic"><td colspan="6">E1 Foundation and intake</td></tr>
+    <tr><td class="id">RR-0</td><td>Spike: evaluate US listing sources.</td><td>Written comparison of candidate sources: terms of use, coverage of entry-level and internship roles, limits. A recommended set is chosen.</td><td><span class="tag must">Must</span></td><td>0</td><td class="num">3</td></tr>
+    <tr><td class="id">RR-1</td><td>As a user, I start the app with one command and use it in my browser.</td><td>Opens at a localhost address; data persists locally between runs; no account or hosting.</td><td><span class="tag must">Must</span></td><td>0</td><td class="num">5</td></tr>
+    <tr><td class="id">RR-5</td><td>As a user, I set my API key and understand what leaves my machine.</td><td>Key stored locally only; a notice lists what is sent to the model provider.</td><td><span class="tag must">Must</span></td><td>0</td><td class="num">2</td></tr>
+    <tr><td class="id">RR-48</td><td>Project skeleton that can grow.</td><td>Core package separate from server and interface; typed API contract; storage behind a repository layer; owner identifier on every table.</td><td><span class="tag must">Must</span></td><td>0</td><td class="num">3</td></tr>
+    <tr><td class="id">RR-49</td><td>Typed model-call layer.</td><td>One wrapper for all model calls: schema-validated output, retry on invalid output, results stored and keyed by inputs, prompt and schema versions recorded.</td><td><span class="tag must">Must</span></td><td>1</td><td class="num">3</td></tr>
+    <tr><td class="id">RR-2</td><td>As a user, I upload my resume as a file.</td><td>Accepts PDF, DOCX and plain text; shows the extracted text for confirmation; keeps the original locally.</td><td><span class="tag must">Must</span></td><td>1</td><td class="num">5</td></tr>
+    <tr><td class="id">RR-3</td><td>As a user, I see my resume as a structured profile and can correct it.</td><td>Education, experience, projects and skills are separated; edits are saved.</td><td><span class="tag must">Must</span></td><td>1</td><td class="num">5</td></tr>
+    <tr><td class="id">RR-4</td><td>As a user, I specify the job I want.</td><td>Title, experience level, and full-time, part-time or internship are required. Work arrangement is any of remote, hybrid, on-site. US location optional.</td><td><span class="tag must">Must</span></td><td>1</td><td class="num">3</td></tr>
+
+    <tr class="epic"><td colspan="6">E2 Role discovery</td></tr>
+    <tr><td class="id">RR-6</td><td>As a user, I see the other titles my target job goes by.</td><td>A list of alternate titles, each with a description, typical seniority, and how it differs from my target.</td><td><span class="tag must">Must</span></td><td>1</td><td class="num">5</td></tr>
+    <tr><td class="id">RR-7</td><td>As a user, I choose which titles to pursue.</td><td>Selected titles are saved to the target and drive the listing search.</td><td><span class="tag must">Must</span></td><td>1</td><td class="num">2</td></tr>
+    <tr><td class="id">RR-8</td><td>As a user, I read a plain summary of the role.</td><td>Describes day-to-day work and typical requirements at my chosen level.</td><td><span class="tag should">Should</span></td><td>Later</td><td class="num">2</td></tr>
+
+    <tr class="epic"><td colspan="6">E6 Application tracker</td></tr>
+    <tr><td class="id">RR-26</td><td>As a user, I keep named versions of my real resume.</td><td>Versions can be created, named and viewed; each is tied to its source file or milestone.</td><td><span class="tag must">Must</span></td><td>2</td><td class="num">3</td></tr>
+    <tr><td class="id">RR-27</td><td>As a user, I log an application.</td><td>Company, position, link, date, source and the resume version used are recorded.</td><td><span class="tag must">Must</span></td><td>2</td><td class="num">5</td></tr>
+    <tr><td class="id">RR-28</td><td>As a user, I track each application's stages.</td><td>Applied, assessment, interview, follow-up, offer, rejected, ghosted, withdrawn, each dated; unanswered applications become ghosted after a set number of days.</td><td><span class="tag must">Must</span></td><td>2</td><td class="num">5</td></tr>
+    <tr><td class="id">RR-29</td><td>As a user, I see my outcomes as a flow diagram.</td><td>Sankey diagram from applications through each stage to final outcome, with counts and an overall totals row; filter by resume version, company, title and date range.</td><td><span class="tag must">Must</span></td><td>3</td><td class="num">8</td></tr>
+    <tr><td class="id">RR-30</td><td>As a user, I am reminded to follow up.</td><td>A list of applications due a follow-up, with the follow-up logged when done.</td><td><span class="tag should">Should</span></td><td>3</td><td class="num">3</td></tr>
+    <tr><td class="id">RR-31</td><td>As a user, I compare resume versions.</td><td>Response rate per version with counts and uncertainty; "not enough data" below a threshold.</td><td><span class="tag should">Should</span></td><td>Later</td><td class="num">5</td></tr>
+    <tr><td class="id">RR-32</td><td>As a user, I import and export my tracker.</td><td>CSV import and export of applications and stages.</td><td><span class="tag could">Could</span></td><td>Later</td><td class="num">3</td></tr>
+
+    <tr class="epic"><td colspan="6">E8 Outcomes repository</td></tr>
+    <tr><td class="id">RR-36</td><td>As a user, my applications are organised by company and position.</td><td>Each application links to one company record and one position record (title family, level, employment type, arrangement); duplicates of the same company are merged.</td><td><span class="tag must">Must</span></td><td>2</td><td class="num">5</td></tr>
+    <tr><td class="id">RR-38</td><td>As a user, the exact resume I sent is kept.</td><td>A snapshot of the resume file and text is stored with each application and does not change when the version is edited later.</td><td><span class="tag must">Must</span></td><td>2</td><td class="num">3</td></tr>
+    <tr><td class="id">RR-37</td><td>As a user, I find the resumes that worked for a company or position.</td><td>Search by company or position; results show each resume used and the furthest stage it reached, with counts.</td><td><span class="tag must">Must</span></td><td>3</td><td class="num">5</td></tr>
+    <tr><td class="id">RR-39</td><td>As a user, I export an outcome record without personal details.</td><td>Contact details and names removed; company, position, stage and resume content kept. Groundwork for a shared repository.</td><td><span class="tag could">Could</span></td><td>Later</td><td class="num">5</td></tr>
+
+    <tr class="epic"><td colspan="6">E3 Market benchmark</td></tr>
+    <tr><td class="id">RR-9</td><td>As a user, I add listings by pasting or saving them.</td><td>Pasted text, a saved file, or a batch file of many listings becomes listings with title, company and link.</td><td><span class="tag must">Must</span></td><td>3</td><td class="num">3</td></tr>
+    <tr><td class="id">RR-10</td><td>As a user, active listings for my chosen titles are collected for me.</td><td>Fetched from the sources chosen in RR-0; filtered by level, employment type and arrangement; source, link and fetch date stored.</td><td><span class="tag must">Must</span></td><td>4</td><td class="num">8</td></tr>
+    <tr><td class="id">RR-11</td><td>As a user, each listing is broken into its requirements.</td><td>Required and preferred skills, education, years of experience, certifications, project signals and knockout conditions are extracted.</td><td><span class="tag must">Must</span></td><td>4</td><td class="num">5</td></tr>
+    <tr><td class="id">RR-12</td><td>As a user, I see the recurring patterns across listings.</td><td>Each requirement shows the share of listings asking for it, split by required and preferred, with the sample size.</td><td><span class="tag must">Must</span></td><td>4</td><td class="num">5</td></tr>
+    <tr><td class="id">RR-13</td><td>As a user, I refresh the benchmark.</td><td>Re-fetch removes duplicates and flags listings older than a set age.</td><td><span class="tag should">Should</span></td><td>Later</td><td class="num">3</td></tr>
+
+    <tr class="epic"><td colspan="6">E9 Find and apply</td></tr>
+    <tr><td class="id">RR-40</td><td>As a user, I browse listings that match my target.</td><td>List of collected listings with filters for title, arrangement, location and date; each opens the original posting.</td><td><span class="tag must">Must</span></td><td>5</td><td class="num">5</td></tr>
+    <tr><td class="id">RR-41</td><td>As a user, I get prepared answers for an application.</td><td>For a chosen listing: copy-ready contact details, education, work history, links and answers to common questions, plus the resume version to attach.</td><td><span class="tag must">Must</span></td><td>5</td><td class="num">5</td></tr>
+    <tr><td class="id">RR-42</td><td>As a user, applying logs itself.</td><td>Confirming "applied" creates the application with company, position and resume snapshot filled in.</td><td><span class="tag must">Must</span></td><td>5</td><td class="num">2</td></tr>
+    <tr><td class="id">RR-43</td><td>Spike: assisted form filling.</td><td>The approaches in section 5.3 compared on terms of use, reliability and cost; one chosen. Covers saving the listing on the page being viewed.</td><td><span class="tag should">Should</span></td><td>Later</td><td class="num">3</td></tr>
+    <tr><td class="id">RR-44</td><td>As a user, the application form is filled for me to review.</td><td>Fields filled in a visible browser from my profile; nothing is submitted until I submit it.</td><td><span class="tag should">Should</span></td><td>Later</td><td class="num">8</td></tr>
+    <tr><td class="id">RR-45</td><td>As a user, I tailor my resume to a listing.</td><td>A truthful reordering and re-emphasis for one listing, saved as a resume version.</td><td><span class="tag could">Could</span></td><td>Later</td><td class="num">5</td></tr>
+
+    <tr class="epic"><td colspan="6">E4 Resume analysis</td></tr>
+    <tr><td class="id">RR-14</td><td>As a user, I see what a parser recovers from my resume.</td><td>Shows detected sections, dates and contact details; lists layout problems and fixes.</td><td><span class="tag must">Must</span></td><td>5</td><td class="num">5</td></tr>
+    <tr><td class="id">RR-15</td><td>As a user, I see how my resume matches the benchmark.</td><td>Coverage per requirement (exact, near, missing); unmet knockout conditions listed.</td><td><span class="tag must">Must</span></td><td>6</td><td class="num">5</td></tr>
+    <tr><td class="id">RR-16</td><td>As a user, I see a recruiter's and a hiring manager's reading.</td><td>Each gives an advance or reject verdict with specific reasons.</td><td><span class="tag must">Must</span></td><td>6</td><td class="num">5</td></tr>
+    <tr><td class="id">RR-17</td><td>As a user, I see results per ATS family.</td><td>Differences shown only where documented; every claim marked documented or inferred.</td><td><span class="tag should">Should</span></td><td>Later</td><td class="num">8</td></tr>
+    <tr><td class="id">RR-18</td><td>As a user, I compare the lenses side by side.</td><td>Disagreements between lenses are highlighted.</td><td><span class="tag should">Should</span></td><td>Later</td><td class="num">3</td></tr>
+
+    <tr><td class="id">RR-46</td><td>As a user, I see what a company generally looks for.</td><td>Requirements aggregated across all of one company's collected listings, with the number of listings shown.</td><td><span class="tag should">Should</span></td><td>Later</td><td class="num">5</td></tr>
+    <tr><td class="id">RR-47</td><td>As a user, I see what a specific role at a company looks for and what has worked.</td><td>That role's listing requirements beside the resumes in the repository that reached a follow-up there, with counts; states plainly when there are none.</td><td><span class="tag should">Should</span></td><td>Later</td><td class="num">5</td></tr>
+
+    <tr class="epic"><td colspan="6">E5 Roadmap variants</td></tr>
+    <tr><td class="id">RR-19</td><td>As a user, I set how much I will invest and what may change.</td><td>Timeframe in months or years; hours per week; toggles for Skills, Education (certification, bachelor's, master's, with a named college), Projects and Work experience, with Work experience off by default; number of variants from three to ten, default six.</td><td><span class="tag must">Must</span></td><td>5</td><td class="num">3</td></tr>
+    <tr><td class="id">RR-20</td><td>As a user, I see the additions worth considering.</td><td>Each addition has a field type, effort estimate, prerequisites and listing evidence; only enabled fields appear.</td><td><span class="tag must">Must</span></td><td>6</td><td class="num">8</td></tr>
+    <tr><td class="id">RR-21</td><td>As a user, I get several distinct target resumes.</td><td>Each fits the effort budget and toggles; existing history unchanged; planned items marked; variants differ meaningfully.</td><td><span class="tag must">Must</span></td><td>7</td><td class="num">8</td></tr>
+    <tr><td class="id">RR-22</td><td>As a user, I see which variant performs best.</td><td>Each variant and my current resume are scored through the E4 lenses against the listings; pass rate, uncertainty and lift over current are shown.</td><td><span class="tag must">Must</span></td><td>7</td><td class="num">8</td></tr>
+    <tr><td class="id">RR-23</td><td>As a user, I turn a variant into a plan.</td><td>Ranked list of variants; the chosen one becomes milestones laid out across the timeframe.</td><td><span class="tag must">Must</span></td><td>7</td><td class="num">5</td></tr>
+    <tr><td class="id">RR-35</td><td>As a user with a distant goal, I see the jobs that lead to it.</td><td>With Work experience on, variants may include roles to hold and for how long; with it off, none appear.</td><td><span class="tag should">Should</span></td><td>Later</td><td class="num">5</td></tr>
+    <tr><td class="id">RR-24</td><td>As a user, I record progress.</td><td>Marking a milestone complete converts it to a real resume line and creates a resume version.</td><td><span class="tag should">Should</span></td><td>Later</td><td class="num">5</td></tr>
+    <tr><td class="id">RR-25</td><td>As a user, I export a variant or plan.</td><td>PDF or Markdown export; planned items carry a visible "planned" mark.</td><td><span class="tag could">Could</span></td><td>Later</td><td class="num">3</td></tr>
+
+    <tr class="epic"><td colspan="6">E7 Calibration</td></tr>
+    <tr><td class="id">RR-33</td><td>As a user, I see whether predictions matched reality.</td><td>Predicted pass rates compared with real outcomes once enough applications exist.</td><td><span class="tag could">Could</span></td><td>Later</td><td class="num">5</td></tr>
+    <tr><td class="id">RR-34</td><td>As a user, I ask a mentor or recruiter for feedback.</td><td>Export of top variants, clearly labelled hypothetical, for outside review.</td><td><span class="tag could">Could</span></td><td>Later</td><td class="num">3</td></tr>
+  </tbody>
+</table>
+
+<h2 class="pb">8. Sprint plan and deliverables</h2>
+<p>Two-week sprints with an assumed capacity of about 20 points, recalibrated from actual
+velocity after Sprint 1. Every sprint ends with a working build that can be demonstrated.
+The tracker is built first so that logging starts early and data accumulates while the
+rest is built.</p>
+<table>
+  <thead><tr><th>Sprint</th><th>Sprint goal</th><th>Stories</th><th class="num">Pts</th><th>Deliverable</th></tr></thead>
+  <tbody>
+    <tr><td class="id">0</td><td>Prove the foundation</td><td>RR-0, RR-1, RR-5, RR-48</td><td class="num">13</td><td>App starts locally; listing sources chosen; stack confirmed.</td></tr>
+    <tr><td class="id">1</td><td>Capture the user and the role</td><td>RR-2, RR-3, RR-4, RR-6, RR-7, RR-49</td><td class="num">23</td><td>Upload a resume, set a target, choose alternate titles.</td></tr>
+    <tr><td class="id">2</td><td>Log applications</td><td>RR-26, RR-27, RR-28, RR-36, RR-38</td><td class="num">21</td><td>Applications logged by company, position and resume, with stages.</td></tr>
+    <tr><td class="id">3</td><td>See what worked</td><td>RR-29, RR-37, RR-9, RR-30</td><td class="num">19</td><td>Flow diagram and proven-resume search. <b>Milestone M1: tracker usable.</b></td></tr>
+    <tr><td class="id">4</td><td>Know the market</td><td>RR-10, RR-11, RR-12</td><td class="num">18</td><td>Pattern report from active US listings. <b>Milestone M2.</b></td></tr>
+    <tr><td class="id">5</td><td>Find and apply</td><td>RR-40, RR-41, RR-42, RR-14, RR-19</td><td class="num">20</td><td>Listing finder and application kit; parser view. <b>Milestone M3.</b></td></tr>
+    <tr><td class="id">6</td><td>Know the gaps</td><td>RR-15, RR-16, RR-20</td><td class="num">18</td><td>Multi-lens analysis and the list of worthwhile additions.</td></tr>
+    <tr><td class="id">7</td><td>Roadmap</td><td>RR-21, RR-22, RR-23</td><td class="num">21</td><td>Ranked variants and a time-phased plan. <b>Milestone M4: first full release.</b></td></tr>
+    <tr><td class="id">Later</td><td>Depth and polish</td><td>Should: RR-8, RR-13, RR-17, RR-18, RR-24, RR-31, RR-35, RR-43, RR-44, RR-46, RR-47. Could: RR-25, RR-32, RR-33, RR-34, RR-39, RR-45.</td><td class="num">76</td><td>Ordered at each sprint planning from what use reveals.</td></tr>
+  </tbody>
+</table>
+
+<h3>Definition of done</h3>
+<ul>
+  <li>Acceptance criteria met and demonstrated in the running app.</li>
+  <li>Automated tests cover the story's logic; model calls are tested with recorded or stubbed responses.</li>
+  <li>Works from a clean start with an empty database.</li>
+  <li>Core logic has no dependence on the server or interface, and every model output is schema-validated.</li>
+  <li>No personal data leaves the machine other than what section 4.6 describes.</li>
+</ul>
+
+<h2>9. Risks</h2>
+<table>
+  <thead><tr><th>Risk</th><th>Effect</th><th>Response</th></tr></thead>
+  <tbody>
+    <tr><td>Listing sources cover entry-level and internship roles poorly.</td><td>Thin benchmark and a short listing finder.</td><td>RR-0 spike first; manual adding always available; sample size always shown.</td></tr>
+    <tr><td>Simulated screening differs from real screening.</td><td>Roadmap ranks the wrong path.</td><td>Lenses labelled as models; listing evidence beside every score; calibration against real outcomes.</td></tr>
+    <tr><td>One user's outcomes are too few to prove a resume.</td><td>"Proven" overstated.</td><td>Counts shown with every result; threshold before any comparison is stated.</td></tr>
+    <tr><td>Assisted fill enters wrong data or is blocked.</td><td>Bad applications or wasted effort.</td><td>Application kit always available; user reviews and submits; spike before building.</td></tr>
+    <tr><td>Effort estimates for additions are wrong.</td><td>Plans that do not fit the timeframe.</td><td>Estimates editable; plan recomputed on change.</td></tr>
+    <tr><td>Model cost of scoring many variants against many listings.</td><td>Unexpected spend.</td><td>Estimate before each long run; a spending cap per run; configurable model and sample size.</td></tr>
+    <tr><td>A planned resume is sent as if it were real.</td><td>User misrepresents themselves.</td><td>Planned items marked in the app and exports until recorded complete.</td></tr>
+  </tbody>
+</table>
+
+<h2>10. Decisions made</h2>
+<ul>
+  <li>Hours per week is part of the investment setting.</li>
+  <li>Work experience is a toggle, off by default; when on, roles and durations toward a distant goal may be proposed.</li>
+  <li>The tracker and outcomes repository are built before the roadmap.</li>
+  <li>Region is the USA. Work arrangement (remote, hybrid, on-site) is a user option.</li>
+  <li>Prioritisation follows MoSCoW, with Won't-have items listed.</li>
+  <li>The product is divided into seven modules (section 3).</li>
+  <li>The local application is the first form; the architecture keeps a web application or browser extension open (section 5.4).</li>
+  <li>All model calls are typed and stateless (section 5.5).</li>
+  <li>The database is embedded Postgres (PGlite), so data can transfer to a hosted Postgres.</li>
+  <li>The repository is local first; the shared, multi-user repository is a later release.</li>
+  <li>Listings are not scraped from sites that prohibit it. Sources are employer feeds, licensed APIs, and listings the user adds or imports.</li>
+</ul>
+
+<h2>11. Open decisions</h2>
+<ol>
+  <li><b>Form.</b> Proposed default: a browser tab on localhost, with a desktop wrapper possible later.</li>
+  <li><b>Cost ceiling.</b> Proposed default: an estimate before every long run and a cap of 5 US dollars per roadmap run, adjustable in settings.</li>
+</ol>
+
+</body>
+</html>
