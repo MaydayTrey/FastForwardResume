@@ -242,3 +242,31 @@ describe('collecting listings (RR-10)', () => {
     expect(report.sources.map((s) => [s.label, s.added, s.error])).toEqual([['Globex', 0, 'The source did not answer in time.'], ['Initech', 1, ''], ['Himalayas', 0, '']]);
   });
 });
+
+describe('the starter list of employers', () => {
+  it('is well formed: every readable entry has a board name the app accepts, and no company appears twice', async () => {
+    const { STARTER_LIST } = await import('./starterCompanies.ts');
+    const { boardPage } = await import('./sources.ts');
+    expect(STARTER_LIST.readable.length).toBeGreaterThanOrEqual(10);
+    for (const entry of STARTER_LIST.readable) expect(parseBoardUrl(boardPage(entry.source, entry.token)), entry.company).toEqual({ source: entry.source, token: entry.token });
+    const names = [...STARTER_LIST.readable, ...STARTER_LIST.pasteOnly].map((c) => c.company);
+    expect(new Set(names).size).toBe(names.length);
+    for (const c of STARTER_LIST.pasteOnly) expect(c.careersUrl === '' || /^https:\/\/\S+$/.test(c.careersUrl), c.company).toBe(true);
+  });
+
+  it('adds every readable company in one step, without fetching, and only once', async () => {
+    const { addStarterCompanies, getStarterList } = await import('./collect.ts');
+    const { deps, http } = setup();
+    await addBoard(deps, OWNER, 'boards.greenhouse.io/globex');
+    const before = await getStarterList(deps, OWNER);
+    expect(before.readable.every((c) => !c.added)).toBe(true);
+    const requests = http.requests.length;
+    const result = await addStarterCompanies(deps, OWNER);
+    expect(result.added).toBe(before.readable.length);
+    expect(result.boards).toHaveLength(before.readable.length + 1);
+    expect(http.requests.length).toBe(requests);
+    expect((await getStarterList(deps, OWNER)).readable.every((c) => c.added)).toBe(true);
+    expect((await addStarterCompanies(deps, OWNER)).added).toBe(0);
+    expect(await listBoards(deps, 'someone-else')).toEqual([]);
+  });
+});

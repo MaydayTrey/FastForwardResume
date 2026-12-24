@@ -17,6 +17,7 @@ import {
   ListingRequirementsSchema,
   MAX_EXTRACTION_BATCH,
   PatternReportSchema,
+  StarterListSchema,
   FollowUpsSchema,
   ListingDraftSchema,
   ListingImportSchema,
@@ -229,6 +230,8 @@ export const contract = {
   listBoards: route('GET', '/api/boards', NoInput, z.object({ boards: z.array(BoardSchema).max(200) })),
   addBoard: route('POST', '/api/boards', z.object({ url: z.string().trim().min(4).max(600) }).strict(), BoardSchema),
   removeBoard: route('DELETE', '/api/boards', z.object({ boardId: z.uuid() }).strict(), z.object({ deleted: z.literal(true) })),
+  getStarterList: route('GET', '/api/boards/starter', NoInput, StarterListSchema),
+  addStarterCompanies: route('POST', '/api/boards/starter', NoInput, z.object({ added: z.number().int().nonnegative(), boards: z.array(BoardSchema).max(200) })),
   collectListings: route('POST', '/api/listings/collect', NoInput, CollectionReportSchema),
 
   // M5 Requirements and patterns

@@ -257,3 +257,17 @@ describe('RR-12 patterns', () => {
     expect((await api.getPatternReport({ title: '' })).patterns.find((p) => p.name === 'Excel')).toBeUndefined();
   });
 });
+
+describe('starter list of employers', () => {
+  it('adds every readable company in one request', async () => {
+    const list = await api.getStarterList({});
+    expect(list.readable.length).toBeGreaterThanOrEqual(10);
+    expect(list.pasteOnly.length).toBeGreaterThan(30);
+    const before = (await api.listBoards({})).boards.length;
+    const result = await api.addStarterCompanies({});
+    expect(result.added).toBe(list.readable.length);
+    expect(result.boards).toHaveLength(before + list.readable.length);
+    expect((await api.getStarterList({})).readable.every((c) => c.added)).toBe(true);
+    expect((await api.addStarterCompanies({})).added).toBe(0);
+  });
+});

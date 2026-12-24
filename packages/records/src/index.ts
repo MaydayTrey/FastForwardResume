@@ -496,6 +496,20 @@ export const BoardSchema = z.object({
 });
 export type Board = z.infer<typeof BoardSchema>;
 
+/** A ready-made list of employers the user can add in one step. */
+export const StarterListSchema = z.object({
+  name: text(120),
+  /** Where the list came from and when each entry was checked. */
+  note: text(600),
+  /** Employers whose job board the app can read. */
+  readable: z
+    .array(z.object({ company: text(160), source: BoardSourceSchema, token: text(120), inFortune500: z.boolean(), added: z.boolean() }))
+    .max(200),
+  /** Employers on the list whose jobs are on a system the app does not read; listings from these are pasted. */
+  pasteOnly: z.array(z.object({ company: text(160), careersUrl: text(600) })).max(300),
+});
+export type StarterList = z.infer<typeof StarterListSchema>;
+
 /** What one source returned during a collection run. */
 export const SourceResultSchema = z.object({
   source: ListingSourceSchema,

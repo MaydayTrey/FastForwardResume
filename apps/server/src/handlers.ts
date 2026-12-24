@@ -3,6 +3,8 @@ import {
   acknowledgePrivacyNotice,
   addBoard,
   addListing,
+  addStarterCompanies,
+  getStarterList,
   collectListings,
   extractRequirements,
   getExtractionStatus,
@@ -229,6 +231,8 @@ export function createHandlers(deps: Dependencies): Handlers<RequestContext> {
       await removeBoard(collectDeps, owner.id, boardId);
       return { deleted: true as const };
     },
+    getStarterList: (_input, { owner }) => getStarterList(collectDeps, owner.id),
+    addStarterCompanies: (_input, { owner }) => addStarterCompanies(collectDeps, owner.id),
     collectListings: (_input, { owner }) => collectListings(collectDeps, owner.id),
 
     getExtractionStatus: (_input, { owner }) => getExtractionStatus(requirementsDeps, modelDeps, owner.id),

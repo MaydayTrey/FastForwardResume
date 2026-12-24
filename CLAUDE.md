@@ -2,7 +2,7 @@
 
 A local application that tells a job seeker (most often someone seeking a first job) what to add to their resume to land a specific role, how long it will take, and which path gives the best return, based on active US listings. It also helps them find and apply to listings, and records which resume worked for which company and position.
 
-Status: spec at v0.7. Sprints 0 and 1 are accepted and merged to `main`. Sprints 2 and 3 are accepted and merged to `main`. Sprint 4 (RR-10, RR-11, RR-12: collect listings, extract requirements, pattern report) is built and pushed on `sprint-4`, awaiting the owner's review. Next is Sprint 5 (find and apply). No real model call has been made yet. `docs/PROGRESS.txt` has the running history.
+Status: spec at v0.7. Sprints 0 and 1 are accepted and merged to `main`. Sprints 2 and 3 are accepted and merged to `main`. Sprint 4 (RR-10, RR-11, RR-12: collect listings, extract requirements, pattern report) is built and pushed on `sprint-4`, awaiting the owner's review. Next is Sprint 5 (find and apply). The owner made the first real model calls on 24 December 2026. `docs/PROGRESS.txt` has the running history.
 
 ## Where the spec is
 
@@ -33,7 +33,7 @@ Status: spec at v0.7. Sprints 0 and 1 are accepted and merged to `main`. Sprints
 - Listings come from employer ATS feeds, licensed APIs, pasted text and batch import.
 - Listing sources (RR-0, `docs/spikes/RR-0-listing-sources.md`): pasted and imported listings; Greenhouse, Lever and Ashby feeds; USAJOBS; Himalayas and Jobicy; Adzuna for discovery only.
 - Outcomes (Sprint 3): an application's tree path is the progress stages it reached (assessment, interview, offer, each once) then its current standing; computed on read in `tracker/outcomes.ts`. Follow-ups are due after `followUpAfterDays`, which must be less than `ghostAfterDays`. Listing intake uses no model yet: fields are guessed by rule and checked by the user; duplicates are matched on a key (`listings/intake.ts`).
-- Listings (Sprint 4): sources built are Greenhouse, Lever, Ashby (boards the user adds by URL) and Himalayas; USAJOBS, Jobicy and Adzuna are not built. Core adapters are pure (`listings/sources.ts`); the shell's `httpJson.ts` is the only file that fetches feeds (allow-listed hosts, one request a second, one-day disk cache in `data/cache`). Level, type and US location are classified by rule (`listings/classify.ts`). Requirements are read once per listing by `listings.extractRequirements` and aggregated on read (`listings/requirements.ts`).
+- Listings (Sprint 4): sources built are Greenhouse, Lever, Ashby (boards the user adds by URL) and Himalayas; USAJOBS, Jobicy and Adzuna are not built. Core adapters are pure (`listings/sources.ts`); the shell's `httpJson.ts` is the only file that fetches feeds (allow-listed hosts, one request a second, one-day disk cache in `data/cache`). Level, type and US location are classified by rule (`listings/classify.ts`). A starter list of large US tech employers lives in `listings/starterCompanies.ts`; add an entry only after confirming the board answers and names that company. Requirements are read once per listing by `listings.extractRequirements` and aggregated on read (`listings/requirements.ts`).
 - The tracker's outcome flow is a node tree following `docs/spec/reference/outcome-flow-reference.webp` (spec 4.7, RR-29, Sprint 3).
 - Still open: app form (default: browser tab on localhost) and cost ceiling (default: estimate before long runs, $5 cap per roadmap run).
 

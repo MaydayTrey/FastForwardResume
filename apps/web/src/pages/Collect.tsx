@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
-import type { Board, CollectionReport, ListingSource } from '@ffr/contract';
+import type { Board, CollectionReport, ListingSource, StarterList } from '@ffr/contract';
 import type { Go } from '../App.tsx';
 import { api } from '../api.ts';
 import { message, when } from '../util.ts';
@@ -22,13 +22,16 @@ export function CollectCard({ go, onCollected }: { go: Go; onCollected: () => vo
   const [address, setAddress] = useState('');
   const [report, setReport] = useState<CollectionReport>();
   const [hasTarget, setHasTarget] = useState(true);
+  const [starter, setStarter] = useState<StarterList>();
+  const [notice, setNotice] = useState<string>();
   const [busy, setBusy] = useState<'add' | 'collect'>();
   const [error, setError] = useState<string>();
 
   const load = () =>
-    Promise.all([api.listBoards({}), api.getTarget({})])
-      .then(([b, t]) => {
+    Promise.all([api.listBoards({}), api.getTarget({}), api.getStarterList({})])
+      .then(([b, t, s]) => {
         setBoards(b.boards);
+        setStarter(s);
         setHasTarget(t.target !== null);
       })
       .catch((err) => setError(message(err)));
@@ -36,6 +39,7 @@ export function CollectCard({ go, onCollected }: { go: Go; onCollected: () => vo
 
   const run = async (kind: 'add' | 'collect', action: () => Promise<void>) => {
     setError(undefined);
+    setNotice(undefined);
     setBusy(kind);
     try {
       await action();
@@ -59,6 +63,13 @@ export function CollectCard({ go, onCollected }: { go: Go; onCollected: () => vo
       await api.removeBoard({ boardId: board.id });
       await load();
     });
+  const addStarter = () =>
+    void run('add', async () => {
+      const result = await api.addStarterCompanies({});
+      setNotice(`Added ${result.added} ${result.added === 1 ? 'company' : 'companies'} from the starter list.`);
+      await load();
+    });
+  const starterLeft = starter ? starter.readable.filter((c) => !c.added).length : 0;
   const collect = () =>
     void run('collect', async () => {
       setReport(undefined);
@@ -76,7 +87,40 @@ export function CollectCard({ go, onCollected }: { go: Go; onCollected: () => vo
         employment type and work arrangement. Sites that prohibit collection, such as LinkedIn and Indeed, are never read: paste those listings instead.
       </p>
 
-      <h3>Companies</h3>
+      {starter && (
+        <div className="callout starter">
+          <div className="row spaced">
+            <div>
+              <strong>Starter list: {starter.name}</strong>
+              <p className="fine">
+                {starter.readable.length} of the {starter.readable.length + starter.pasteOnly.length} companies on it publish their jobs on a board this app can read:{' '}
+                {starter.readable.filter((c) => c.inFortune500).map((c) => c.company).join(', ')}; and, just below the Fortune 500,{' '}
+                {starter.readable.filter((c) => !c.inFortune500).map((c) => c.company).join(', ')}.
+              </p>
+            </div>
+            <button type="button" disabled={busy !== undefined || starterLeft === 0} onClick={addStarter}>
+              {starterLeft === 0 ? 'All added' : `Add all ${starterLeft}`}
+            </button>
+          </div>
+          <details>
+            <summary>The other {starter.pasteOnly.length} companies, and why they are not included</summary>
+            <p className="fine">
+              These companies post jobs on their own sites or on systems such as Workday, which this app does not read. Open the careers page, then paste or save the listings you want.{' '}
+              {starter.note}
+            </p>
+            <ul className="columns">
+              {starter.pasteOnly.map((c) => (
+                <li key={c.company}>
+                  {c.careersUrl ? <a href={c.careersUrl} target="_blank" rel="noreferrer noopener">{c.company}</a> : c.company}
+                </li>
+              ))}
+            </ul>
+          </details>
+        </div>
+      )}
+      {notice && <p className="ok" role="status">{notice}</p>}
+
+      <h3>Companies <span className="count">{boards.length}</span></h3>
       {boards.length === 0 && <p className="fine">None yet. Without companies, only remote roles from Himalayas are collected.</p>}
       {boards.length > 0 && (
         <ul className="plain boards">

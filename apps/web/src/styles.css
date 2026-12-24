@@ -1082,3 +1082,29 @@ table.patterns td.bar-cell {
 .top > :last-child {
   white-space: nowrap;
 }
+
+.starter {
+  margin: 0.75rem 0;
+}
+
+.starter details {
+  margin-top: 0.5rem;
+}
+
+.starter summary {
+  cursor: pointer;
+  font-size: 0.9rem;
+  color: var(--accent-dark);
+}
+
+ul.columns {
+  columns: 3 11rem;
+  padding-left: 1.1rem;
+  margin: 0.5rem 0 0;
+  font-size: 0.9rem;
+}
+
+ul.columns li {
+  margin: 0 0 0.2rem;
+  break-inside: avoid;
+}

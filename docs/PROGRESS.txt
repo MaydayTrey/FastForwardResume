@@ -27,9 +27,10 @@ Milestones: M1 tracker usable (end of Sprint 3), M2 pattern report (Sprint 4),
 M3 listing finder and application kit (Sprint 5), M4 first full release
 (Sprint 7).
 
-Not yet verified anywhere: a real call to the Claude API. Profile building,
-alternate-title discovery and requirement extraction are tested against a
-stubbed model only, because no
+A real call to the Claude API was first made on 24 December 2026 by the
+owner (title discovery and reading one listing). The quality of requirement
+extraction over many real listings has not been reviewed. Automated tests
+still use a stubbed model only, because no
 API key has been available during development.
 
 
@@ -198,6 +199,39 @@ API key has been available during development.
     owner's review and a first real model run.
 
 
+24 Dec 2026 - Sprint 4 review: first real model run, starter company list
+  - The owner saved an API key and read a listing with the real model. This
+    is the first real call to the Claude API; it worked.
+  - The owner found the biggest gap: getting listings. Collecting for their
+    target (Sales Engineer internship, six titles) added nothing.
+  - The owner asked for a starter list of the technology companies in the
+    Fortune 500, added in one click. Built: a "Starter list" panel on the
+    Listings page with "Add all", and a list of the companies that cannot
+    be read, each linked to its careers page for pasting.
+  - How the list was made: about 100 large US technology companies were
+    tried on Greenhouse, Lever and Ashby at one request a second. 15
+    answered; 3 were other organisations under a similar name and were
+    discarded. 12 are readable: HP, Airbnb, Block, Insight Enterprises,
+    DoorDash and Carvana (judged to be in the Fortune 500), and Coinbase,
+    Lyft, Robinhood, Toast, GoDaddy and Snowflake (judged to be just below
+    it, kept because so few Fortune 500 companies are readable). 62 more
+    are listed as paste-only; most use Workday or their own sites.
+  - Fortune 500 membership was estimated from revenue against the 2026
+    cutoff of 7.5 billion dollars. Fortune's own sector list (53 technology
+    companies) could not be read, so the list is not that list.
+  - What it yields, measured on 15 boards (the 12 plus Stripe, Palantir and
+    Ramp): 4,820 listings, 3,819 in the US or with no country stated, 103
+    internships, 34 with a title matching the owner's six titles. Of those
+    34, 21 are senior and 9 mid level. None is an internship; 4 fit an
+    entry-level full-time target.
+  - Conclusion: the starter list makes collection work for common
+    technology titles, but it does not close the gap for a narrow target.
+    Sales-engineer roles at these employers are mostly senior, and in late
+    December few internships are posted at all.
+  - Checks: 209 tests pass, typecheck clean; the panel and button were
+    exercised in a browser on the sample copy.
+
+
 3. How the concepts have developed
 ----------------------------------
 
@@ -356,8 +390,9 @@ Requirement names are matched across listings (Sprint 4)
   - Listing sources: whether to add USAJOBS and Adzuna (each needs a key you
     request), and whether to ask Simplify and the board vendors for
     permission, as the spike suggested.
-  - Whether to ship a starter list of companies. Today the user adds each
-    company themselves, so coverage depends on what they add.
+  - How to get listings for narrow targets, where the starter list finds
+    little: widen title and level matching, add USAJOBS, or rely on pasting
+    and batch files.
   - A first real API call has still to be made with the owner's key.
 
 

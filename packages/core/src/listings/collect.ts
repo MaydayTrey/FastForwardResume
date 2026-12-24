@@ -1,5 +1,5 @@
 import { MAX_LISTING_TEXT } from '@ffr/records';
-import type { Board, CollectionReport, Listing, SourceResult } from '@ffr/records';
+import type { Board, CollectionReport, Listing, SourceResult, StarterList } from '@ffr/records';
 import { CoreError } from '../errors.ts';
 import type { Clock, OwnerId } from '../ports.ts';
 import { normaliseText } from '../resume/resume.ts';
@@ -7,6 +7,7 @@ import type { TargetRepository } from '../roles/ports.ts';
 import { titlesToSearch } from '../roles/target.ts';
 import { companyKey } from '../tracker/naming.ts';
 import { fitsTarget } from './classify.ts';
+import { STARTER_LIST } from './starterCompanies.ts';
 import { listingKey } from './intake.ts';
 import type { BoardRepository, ListingRepository } from './ports.ts';
 import { boardUrl, himalayasUrl, parseBoardUrl, readBoard, readHimalayas, SOURCE_NAMES } from './sources.ts';
@@ -21,7 +22,7 @@ export interface CollectDeps {
   newId(): string;
 }
 
-export const MAX_BOARDS = 40;
+export const MAX_BOARDS = 60;
 /** The most listings one run adds, so a broad title cannot flood the collection or the cost of reading it. */
 export const MAX_ADDED_PER_RUN = 150;
 const MAX_SEARCH_TITLES = 4;
@@ -71,6 +72,37 @@ export async function addBoard(deps: CollectDeps, ownerId: OwnerId, address: str
 export async function removeBoard(deps: Pick<CollectDeps, 'boards'>, ownerId: OwnerId, boardId: string): Promise<void> {
   if (!(await deps.boards.get(ownerId, boardId))) throw new CoreError('not_found', 'That company was not found.');
   await deps.boards.delete(ownerId, boardId);
+}
+
+const sameBoard = (a: { source: string; token: string }, b: { source: string; token: string }) => a.source === b.source && a.token.toLowerCase() === b.token.toLowerCase();
+
+/** The starter list of employers, marked with the ones the user already has. */
+export async function getStarterList(deps: Pick<CollectDeps, 'boards'>, ownerId: OwnerId): Promise<StarterList> {
+  const existing = await deps.boards.list(ownerId);
+  return {
+    name: STARTER_LIST.name,
+    note: STARTER_LIST.note,
+    readable: STARTER_LIST.readable.map((entry) => ({ ...entry, added: existing.some((b) => sameBoard(b, entry)) })),
+    pasteOnly: STARTER_LIST.pasteOnly,
+  };
+}
+
+/**
+ * Adds every readable employer on the starter list that the user does not
+ * have yet. The boards were confirmed when the list was built, so none is
+ * fetched here; a board that has since gone is reported by the next collection.
+ */
+export async function addStarterCompanies(deps: Pick<CollectDeps, 'boards' | 'clock' | 'newId'>, ownerId: OwnerId): Promise<{ added: number; boards: Board[] }> {
+  const existing = await deps.boards.list(ownerId);
+  const missing = STARTER_LIST.readable.filter((entry) => !existing.some((b) => sameBoard(b, entry)));
+  if (existing.length + missing.length > MAX_BOARDS) {
+    throw new CoreError('invalid_board', `Adding the starter list would pass the limit of ${MAX_BOARDS} companies. Remove some first.`);
+  }
+  const addedAt = deps.clock().toISOString();
+  for (const entry of missing) {
+    await deps.boards.create(ownerId, { id: deps.newId(), source: entry.source, token: entry.token, company: entry.company, addedAt, lastFetchedAt: null });
+  }
+  return { added: missing.length, boards: await deps.boards.list(ownerId) };
 }
 
 const sameJob = (company: string, title: string) => `${companyKey(company)}|${title.toLowerCase().replace(/\s+/g, ' ').trim()}`;
