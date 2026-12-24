@@ -13,6 +13,7 @@
   "dependencies": {
     "@electric-sql/pglite": "^0.6.4",
     "@ffr/core": "^0.1.0",
+    "@ffr/records": "^0.1.0",
     "drizzle-orm": "^0.45.4"
   },
   "devDependencies": {

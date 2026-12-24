@@ -1,13 +1,41 @@
 import type { Handlers } from '@ffr/contract';
 import {
   acknowledgePrivacyNotice,
+  chooseTitles,
+  confirmResumeText,
+  discoverTitles,
+  extractProfile,
   getApiKeyStatus,
+  getCurrentResume,
   getLaunchCount,
   getPrivacyNotice,
+  getProfile,
+  getTarget,
+  readApiKey,
   removeApiKey,
+  saveProfile,
+  saveTarget,
   setApiKey,
+  uploadResume,
 } from '@ffr/core';
-import type { ApiKeyStatus, Clock, Owner, PrivacyNotice, SecretStore, SettingsRepository } from '@ffr/core';
+import type {
+  ApiKeyStatus,
+  Clock,
+  FileStore,
+  ModelCallRepository,
+  ModelDeps,
+  ModelProvider,
+  Owner,
+  PrivacyNotice,
+  ProfileRepository,
+  ResumeDeps,
+  ResumeRepository,
+  SecretStore,
+  SettingsRepository,
+  TargetDeps,
+  TargetRepository,
+  TextExtractor,
+} from '@ffr/core';
 
 export interface RequestContext {
   owner: Owner;
@@ -16,9 +44,18 @@ export interface RequestContext {
 export interface Dependencies {
   settings: SettingsRepository;
   secrets: SecretStore;
+  resumes: ResumeRepository;
+  profiles: ProfileRepository;
+  targets: TargetRepository;
+  modelCalls: ModelCallRepository;
+  provider: ModelProvider;
+  extractor: TextExtractor;
+  files: FileStore;
   clock: Clock;
+  newId(): string;
   /** The value of ANTHROPIC_API_KEY, if set. Overrides a saved key. */
   environmentKey: () => string | undefined;
+  model: string;
   appVersion: string;
   dataDirectory: string;
 }
@@ -31,18 +68,55 @@ const notice = (n: PrivacyNotice) => ({ ...n, acknowledgedAt: iso(n.acknowledged
 /** Maps each contract route onto the core. No logic lives here. */
 export function createHandlers(deps: Dependencies): Handlers<RequestContext> {
   const { settings, secrets, clock, environmentKey } = deps;
+  const resumeDeps: ResumeDeps = {
+    resumes: deps.resumes,
+    profiles: deps.profiles,
+    extractor: deps.extractor,
+    files: deps.files,
+    clock,
+    newId: deps.newId,
+  };
+  const targetDeps: TargetDeps = { targets: deps.targets, clock };
+  const modelDeps: ModelDeps = {
+    provider: deps.provider,
+    calls: deps.modelCalls,
+    consent: async (ownerId) => (await getPrivacyNotice(settings, ownerId)).acknowledgedAt !== null,
+    apiKey: (ownerId) => readApiKey(secrets, ownerId, environmentKey()),
+    clock,
+    newId: deps.newId,
+    model: deps.model,
+  };
+
   return {
     getStatus: async (_input, { owner }) => ({
       appVersion: deps.appVersion,
       dataCreatedAt: owner.createdAt.toISOString(),
       dataDirectory: deps.dataDirectory,
       launchCount: await getLaunchCount(settings, owner.id),
+      model: deps.model,
     }),
     getPrivacyNotice: async (_input, { owner }) => notice(await getPrivacyNotice(settings, owner.id)),
     acknowledgePrivacyNotice: async ({ version }, { owner }) =>
       notice(await acknowledgePrivacyNotice(settings, clock, owner.id, version)),
     getApiKeyStatus: async (_input, { owner }) => keyStatus(await getApiKeyStatus(secrets, owner.id, environmentKey())),
-    setApiKey: async ({ apiKey }, { owner }) => keyStatus(await setApiKey(secrets, clock, owner.id, apiKey, environmentKey())),
+    setApiKey: async ({ apiKey }, { owner }) =>
+      keyStatus(await setApiKey(secrets, clock, owner.id, apiKey, environmentKey())),
     removeApiKey: async (_input, { owner }) => keyStatus(await removeApiKey(secrets, owner.id, environmentKey())),
+
+    uploadResume: ({ fileName, contentBase64 }, { owner }) =>
+      uploadResume(resumeDeps, owner.id, { fileName, bytes: new Uint8Array(Buffer.from(contentBase64, 'base64')) }),
+    getResume: async (_input, { owner }) => ({ resume: (await getCurrentResume(resumeDeps, owner.id)) ?? null }),
+    confirmResumeText: ({ resumeId, text }, { owner }) => confirmResumeText(resumeDeps, owner.id, resumeId, text),
+    getProfile: async (_input, { owner }) => {
+      const resume = await getCurrentResume(resumeDeps, owner.id);
+      return { profile: resume ? ((await getProfile(resumeDeps, owner.id, resume.id)) ?? null) : null };
+    },
+    extractProfile: ({ resumeId }, { owner }) => extractProfile(resumeDeps, modelDeps, owner.id, resumeId),
+    saveProfile: ({ resumeId, data }, { owner }) => saveProfile(resumeDeps, owner.id, resumeId, data),
+
+    getTarget: async (_input, { owner }) => ({ target: (await getTarget(targetDeps, owner.id)) ?? null }),
+    saveTarget: (input, { owner }) => saveTarget(targetDeps, owner.id, input),
+    discoverTitles: (_input, { owner }) => discoverTitles(targetDeps, modelDeps, owner.id),
+    chooseTitles: ({ titles }, { owner }) => chooseTitles(targetDeps, owner.id, titles),
   };
 }

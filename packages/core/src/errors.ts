@@ -1,4 +1,22 @@
-export type CoreErrorCode = 'invalid_api_key' | 'stale_notice_version';
+export type CoreErrorCode =
+  | 'invalid_api_key'
+  | 'stale_notice_version'
+  | 'not_found'
+  | 'unsupported_file'
+  | 'file_too_large'
+  | 'no_text_found'
+  | 'text_too_long'
+  | 'text_not_confirmed'
+  | 'no_target'
+  | 'unknown_title'
+  | 'notice_not_acknowledged'
+  | 'api_key_missing'
+  | 'api_key_rejected'
+  | 'model_out_of_credit'
+  | 'model_rate_limited'
+  | 'model_unavailable'
+  | 'model_refused'
+  | 'model_output_invalid';
 
 /** An expected failure the user can act on. Shells map these to their own error form. */
 export class CoreError extends Error {

@@ -35,13 +35,14 @@ const dependencies = (folder: string) =>
 
 describe('architecture', () => {
   it('core is plain TypeScript: no server, interface, database or Node imports', () => {
-    expect(imports('packages/core/src')).toEqual(['zod']);
-    expect(dependencies('packages/core')).toEqual(['zod']);
+    expect(imports('packages/core/src')).toEqual(['@ffr/records', 'zod']);
+    expect(dependencies('packages/core')).toEqual(['@ffr/records', 'zod']);
   });
 
   it('the contract stands alone', () => {
-    expect(imports('packages/contract/src')).toEqual(['zod']);
-    expect(dependencies('packages/contract')).toEqual(['zod']);
+    expect(imports('packages/contract/src')).toEqual(['@ffr/records', 'zod']);
+    expect(dependencies('packages/contract')).toEqual(['@ffr/records', 'zod']);
+    expect(imports('packages/records/src')).toEqual(['zod']);
   });
 
   it('the interface reaches the application only through the contract', () => {
@@ -52,8 +53,14 @@ describe('architecture', () => {
   });
 
   it('only the storage package talks to the database', () => {
-    for (const folder of ['packages/core/src', 'packages/contract/src', 'apps/server/src', 'apps/web/src']) {
+    for (const folder of ['packages/core/src', 'packages/records/src', 'packages/contract/src', 'apps/server/src', 'apps/web/src']) {
       expect(imports(folder).filter((name) => /drizzle|pglite/.test(name))).toEqual([]);
+    }
+  });
+
+  it('only the server shell talks to the model provider', () => {
+    for (const folder of ['packages/core/src', 'packages/records/src', 'packages/contract/src', 'packages/storage/src', 'apps/web/src']) {
+      expect(imports(folder).filter((name) => name.includes('anthropic'))).toEqual([]);
     }
   });
 });

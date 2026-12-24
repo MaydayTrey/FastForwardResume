@@ -8,6 +8,13 @@
       "when": 1798140236076,
       "tag": "0000_stiff_blink",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798141104991,
+      "tag": "0001_misty_ego",
+      "breakpoints": true
     }
   ]
 }

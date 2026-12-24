@@ -10,8 +10,16 @@
     "typecheck": "tsc --noEmit -p ."
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
     "@ffr/contract": "^0.1.0",
     "@ffr/core": "^0.1.0",
-    "@ffr/storage": "^0.1.0"
+    "@ffr/records": "^0.1.0",
+    "@ffr/storage": "^0.1.0",
+    "mammoth": "^1.13.1",
+    "unpdf": "^3.1.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "jszip": "^3.10.2"
   }
 }

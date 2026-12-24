@@ -7,7 +7,7 @@ import type { Clock, OwnerId, SettingsRepository } from './ports.ts';
  * Raise NOTICE_VERSION whenever what leaves the machine changes; the user is
  * then asked to read it again.
  */
-export const NOTICE_VERSION = 1;
+export const NOTICE_VERSION = 2;
 
 export interface NoticeItem {
   what: string;
@@ -31,7 +31,7 @@ const NOTICE: Omit<PrivacyNotice, 'acknowledgedAt'> = {
     {
       what: 'Your resume text',
       detail:
-        'The text extracted from the resume you upload, including any name and contact details in it, so it can be read into a structured profile and analysed.',
+        'The text you confirm on the Resume page, including any name and contact details in it, so it can be read into a structured profile and analysed. Sent when you choose "Build profile from resume".',
     },
     {
       what: 'Job listing text',
@@ -40,7 +40,7 @@ const NOTICE: Omit<PrivacyNotice, 'acknowledgedAt'> = {
     {
       what: 'Your target and plan settings',
       detail:
-        'The job title, level, employment type and work arrangement you choose, and the timeframe and options you set for a roadmap.',
+        'The job title, level and employment type you choose are sent when you choose "Find alternate titles". Later builds also send your work arrangement and the timeframe and options you set for a roadmap.',
     },
     {
       what: 'Your API key',
@@ -61,7 +61,7 @@ const NOTICE: Omit<PrivacyNotice, 'acknowledgedAt'> = {
     'Everything else in the local database',
   ],
   currentBuild:
-    'This build makes no model calls and collects no listings, so nothing is sent anywhere yet. The list above describes what later builds will send.',
+    'This build sends two things, each only when you press its button: your confirmed resume text, and your target title, level and employment type. It collects no listings yet. The provider keeps requests for a limited period under its own policy; the app stores each answer locally and does not send unchanged text twice.',
 };
 
 const ACK_KEY = 'privacyNoticeAcknowledgement';

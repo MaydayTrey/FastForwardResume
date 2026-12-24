@@ -4,6 +4,10 @@
  * hosted API or a browser extension later) serves these same routes.
  */
 import { z } from 'zod';
+import { MAX_RESUME_TEXT, ProfileRecordSchema, ProfileSchema, ResumeSchema, TargetInputSchema, TargetSchema } from '@ffr/records';
+
+// The interface gets its record types from here, never from the core.
+export * from '@ffr/records';
 
 export type Method = 'GET' | 'POST' | 'PUT' | 'DELETE';
 
@@ -33,6 +37,8 @@ export const StatusSchema = z.object({
   dataDirectory: z.string().max(1000),
   /** How many times the app has been started against this data. */
   launchCount: z.number().int().nonnegative(),
+  /** The model used for analysis. */
+  model: z.string().max(80),
 });
 export type Status = z.infer<typeof StatusSchema>;
 
@@ -82,6 +88,36 @@ export const contract = {
     ApiKeyStatusSchema,
   ),
   removeApiKey: route('DELETE', '/api/settings/api-key', NoInput, ApiKeyStatusSchema),
+
+  // M2 Resume review
+  uploadResume: route(
+    'POST',
+    '/api/resumes',
+    // The file travels as base64 inside JSON; 5 MB of file is under 7 million characters.
+    z.object({ fileName: z.string().min(1).max(255), contentBase64: z.string().min(1).max(7_000_000) }).strict(),
+    ResumeSchema,
+  ),
+  getResume: route('GET', '/api/resume', NoInput, z.object({ resume: ResumeSchema.nullable() })),
+  confirmResumeText: route(
+    'POST',
+    '/api/resume/confirmation',
+    z.object({ resumeId: z.uuid(), text: z.string().max(MAX_RESUME_TEXT + 5000) }).strict(),
+    ResumeSchema,
+  ),
+  getProfile: route('GET', '/api/profile', NoInput, z.object({ profile: ProfileRecordSchema.nullable() })),
+  extractProfile: route('POST', '/api/profile/extraction', z.object({ resumeId: z.uuid() }).strict(), ProfileRecordSchema),
+  saveProfile: route('PUT', '/api/profile', z.object({ resumeId: z.uuid(), data: ProfileSchema }).strict(), ProfileRecordSchema),
+
+  // M3 Role discovery
+  getTarget: route('GET', '/api/target', NoInput, z.object({ target: TargetSchema.nullable() })),
+  saveTarget: route('PUT', '/api/target', TargetInputSchema, TargetSchema),
+  discoverTitles: route('POST', '/api/target/title-discovery', NoInput, TargetSchema),
+  chooseTitles: route(
+    'PUT',
+    '/api/target/chosen-titles',
+    z.object({ titles: z.array(z.string().max(120)).max(12) }).strict(),
+    TargetSchema,
+  ),
 } as const;
 
 export type Contract = typeof contract;

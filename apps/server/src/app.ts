@@ -6,7 +6,7 @@ import { contract } from '@ffr/contract';
 import type { Handlers, Method } from '@ffr/contract';
 import { CoreError } from '@ffr/core';
 
-const MAX_BODY_BYTES = 1_000_000;
+const MAX_BODY_BYTES = 8_000_000; // room for a 5 MB resume sent as base64
 
 const CONTENT_TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -135,7 +135,7 @@ export function createApp<Ctx>(options: AppOptions<Ctx>) {
       } else if (err instanceof HttpError) {
         sendJson(res, err.status, { error: { code: err.code, message: err.message } });
       } else if (err instanceof CoreError) {
-        sendJson(res, 422, { error: { code: err.code, message: err.message } });
+        sendJson(res, err.code === 'not_found' ? 404 : 422, { error: { code: err.code, message: err.message } });
       } else {
         console.error(err);
         sendJson(res, 500, { error: { code: 'internal_error', message: 'Something went wrong.' } });

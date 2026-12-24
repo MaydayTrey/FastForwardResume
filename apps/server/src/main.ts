@@ -6,10 +6,21 @@ import { createServer } from 'node:http';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ensureLocalOwner, recordLaunch } from '@ffr/core';
-import { createOwnerRepository, createSettingsRepository, openDatabase } from '@ffr/storage';
+import {
+  createModelCallRepository,
+  createOwnerRepository,
+  createProfileRepository,
+  createResumeRepository,
+  createSettingsRepository,
+  createTargetRepository,
+  openDatabase,
+} from '@ffr/storage';
+import { createAnthropicProvider } from './anthropicProvider.ts';
 import { createApp } from './app.ts';
 import { createFileSecretStore } from './fileSecretStore.ts';
 import { createHandlers } from './handlers.ts';
+import { createLocalFileStore } from './localFileStore.ts';
+import { createTextExtractor } from './textExtractor.ts';
 
 const ROOT = fileURLToPath(new URL('../../..', import.meta.url));
 const HOST = '127.0.0.1'; // Never listen on the network.
@@ -17,6 +28,7 @@ const PORT = Number(process.env.FFR_PORT ?? 4310);
 const DATA_DIRECTORY = resolve(process.env.FFR_DATA_DIR ?? join(ROOT, 'data'));
 const STATIC_DIRECTORY = join(ROOT, 'apps', 'web', 'dist');
 const URL_TO_OPEN = `http://localhost:${PORT}`;
+const DEFAULT_MODEL = 'claude-opus-5-6';
 
 // Developers may keep ANTHROPIC_API_KEY in a .env file at the project root (ignored by git).
 const ENV_FILE = join(ROOT, '.env');
@@ -65,8 +77,17 @@ async function main(): Promise<void> {
     handlers: createHandlers({
       settings,
       secrets: createFileSecretStore(join(DATA_DIRECTORY, 'secrets.json')),
+      resumes: createResumeRepository(database.db),
+      profiles: createProfileRepository(database.db),
+      targets: createTargetRepository(database.db),
+      modelCalls: createModelCallRepository(database.db),
+      provider: createAnthropicProvider(),
+      extractor: createTextExtractor(),
+      files: createLocalFileStore(join(DATA_DIRECTORY, 'uploads')),
       clock,
+      newId: randomUUID,
       environmentKey: () => process.env.ANTHROPIC_API_KEY,
+      model: process.env.FFR_MODEL || DEFAULT_MODEL,
       appVersion: version,
       dataDirectory: DATA_DIRECTORY,
     }),

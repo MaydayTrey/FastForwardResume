@@ -7,12 +7,23 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ApiError, createClient } from '@ffr/contract';
 import type { Client } from '@ffr/contract';
-import { ensureLocalOwner } from '@ffr/core';
-import { createOwnerRepository, createSettingsRepository, openDatabase } from '@ffr/storage';
+import { ensureLocalOwner, ModelFailure } from '@ffr/core';
+import type { ModelRequest } from '@ffr/core';
+import {
+  createModelCallRepository,
+  createOwnerRepository,
+  createProfileRepository,
+  createResumeRepository,
+  createSettingsRepository,
+  createTargetRepository,
+  openDatabase,
+} from '@ffr/storage';
 import type { Database } from '@ffr/storage';
 import { createApp } from './app.ts';
 import { createFileSecretStore } from './fileSecretStore.ts';
 import { createHandlers } from './handlers.ts';
+import { createLocalFileStore } from './localFileStore.ts';
+import { createTextExtractor } from './textExtractor.ts';
 
 const KEY = 'sk-ant-api03-abcdefghijklmnopqrstuvwxyz-WXYZ';
 
@@ -23,6 +34,9 @@ let api: Client;
 let dir: string;
 let secretsFile: string;
 let environmentKey: string | undefined;
+/** What the stubbed model returns next; a ModelFailure is thrown. */
+let modelReply: unknown;
+const modelRequests: ModelRequest[] = [];
 
 beforeAll(async () => {
   dir = mkdtempSync(join(tmpdir(), 'ffr-server-'));
@@ -35,8 +49,23 @@ beforeAll(async () => {
     handlers: createHandlers({
       settings: createSettingsRepository(database.db),
       secrets: createFileSecretStore(secretsFile),
+      resumes: createResumeRepository(database.db),
+      profiles: createProfileRepository(database.db),
+      targets: createTargetRepository(database.db),
+      modelCalls: createModelCallRepository(database.db),
+      provider: {
+        complete: async (request) => {
+          modelRequests.push(request);
+          if (modelReply instanceof ModelFailure) throw modelReply;
+          return { output: modelReply, model: request.model, inputTokens: 10, outputTokens: 5 };
+        },
+      },
+      extractor: createTextExtractor(),
+      files: createLocalFileStore(join(dir, 'uploads')),
       clock,
+      newId: () => crypto.randomUUID(),
       environmentKey: () => environmentKey,
+      model: 'stub-model',
       appVersion: 'test',
       dataDirectory: dir,
     }),

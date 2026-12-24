@@ -26,3 +26,90 @@ export function memorySecrets(): SecretStore {
     location: () => 'memory',
   };
 }
+
+// ---- Sprint 1 stand-ins ------------------------------------------------------
+
+import type { ProfileRecord, Resume, Target } from '@ffr/records';
+import { ModelFailure } from './model/ports.ts';
+import type { ModelCallRecord, ModelCallRepository, ModelProvider, ModelRequest } from './model/ports.ts';
+import type { FileStore, ProfileRepository, ResumeRepository, TextExtractor } from './resume/ports.ts';
+import type { TargetRepository } from './roles/ports.ts';
+
+export function memoryModelCalls(): ModelCallRepository & { records: ModelCallRecord[] } {
+  const records: ModelCallRecord[] = [];
+  const stored = new Map<string, ModelCallRecord>();
+  const id = (ownerId: string, k: { task: string; promptVersion: number; schemaVersion: number; model: string; inputHash: string }) =>
+    [ownerId, k.task, k.promptVersion, k.schemaVersion, k.model, k.inputHash].join('|');
+  return {
+    records,
+    find: async (ownerId, key) => stored.get(id(ownerId, key)),
+    save: async (ownerId, record) => {
+      stored.set(id(ownerId, record), record);
+      records.push(record);
+    },
+  };
+}
+
+/**
+ * A scripted model. Each call takes the next reply: a value is returned as the
+ * model's output, a ModelFailure is thrown. The last reply repeats.
+ */
+export function scriptedProvider(...replies: unknown[]): ModelProvider & { requests: ModelRequest[] } {
+  const requests: ModelRequest[] = [];
+  return {
+    requests,
+    async complete(request) {
+      requests.push(request);
+      const reply = replies[Math.min(requests.length - 1, replies.length - 1)];
+      if (reply instanceof ModelFailure) throw reply;
+      return { output: reply, model: request.model, inputTokens: 100, outputTokens: 50 };
+    },
+  };
+}
+
+export function memoryResumes(): ResumeRepository {
+  const rows: { ownerId: string; resume: Resume }[] = [];
+  const find = (ownerId: string, id: string) => rows.find((r) => r.ownerId === ownerId && r.resume.id === id);
+  return {
+    create: async (ownerId, resume) => void rows.push({ ownerId, resume }),
+    get: async (ownerId, id) => find(ownerId, id)?.resume,
+    latest: async (ownerId) => rows.filter((r) => r.ownerId === ownerId).at(-1)?.resume,
+    updateText: async (ownerId, id, text, confirmedAt) => {
+      const row = find(ownerId, id);
+      if (row) row.resume = { ...row.resume, extractedText: text, textConfirmedAt: confirmedAt };
+    },
+  };
+}
+
+export function memoryProfiles(): ProfileRepository {
+  const rows = new Map<string, ProfileRecord>();
+  return {
+    get: async (ownerId, resumeId) => rows.get(`${ownerId}/${resumeId}`),
+    save: async (ownerId, record) => void rows.set(`${ownerId}/${record.resumeId}`, record),
+  };
+}
+
+export function memoryTargets(): TargetRepository {
+  const rows = new Map<string, Target>();
+  return {
+    get: async (ownerId) => rows.get(ownerId),
+    save: async (ownerId, target) => void rows.set(ownerId, target),
+  };
+}
+
+export function memoryFiles(): FileStore & { saved: string[] } {
+  const saved: string[] = [];
+  return {
+    saved,
+    save: async (ownerId, id, fileName) => {
+      const path = `memory/${ownerId}/${id}/${fileName}`;
+      saved.push(path);
+      return path;
+    },
+  };
+}
+
+/** Treats every file as UTF-8 text. */
+export const plainTextExtractor: TextExtractor = {
+  extract: async (_kind, bytes) => new TextDecoder().decode(bytes),
+};

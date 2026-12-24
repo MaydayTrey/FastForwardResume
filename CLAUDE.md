@@ -2,7 +2,7 @@
 
 A local application that tells a job seeker (most often someone seeking a first job) what to add to their resume to land a specific role, how long it will take, and which path gives the best return, based on active US listings. It also helps them find and apply to listings, and records which resume worked for which company and position.
 
-Status: spec at v0.7. Sprint 0 is built on branch `sprint-0` and awaiting the owner's review. Sprint 1 starts only after that review.
+Status: spec at v0.7. Sprint 0 accepted and pushed (`sprint-0`). Sprint 1 is built and pushed on `sprint-1`, awaiting the owner's review. Next is Sprint 2 (RR-26, RR-27, RR-28, RR-36, RR-38: log applications).
 
 ## Where the spec is
 
@@ -48,14 +48,15 @@ Status: spec at v0.7. Sprint 0 is built on branch `sprint-0` and awaiting the ow
 - `npm test`: all tests (Vitest). `npm run typecheck`: all workspaces.
 - `npm run dev:server` and `npm run dev:web`: server with reload, and Vite on its own port proxying `/api`.
 - `npm run db:generate`: write a migration after changing `packages/storage/src/schema.ts`.
-- Environment: `ANTHROPIC_API_KEY` (optional; overrides the key saved in the app; may live in a git-ignored `.env`), `FFR_PORT`, `FFR_DATA_DIR` (default `./data`, not in git), `FFR_NO_OPEN=1` to skip opening the browser.
+- Environment: `ANTHROPIC_API_KEY` (optional; overrides the key saved in the app; may live in a git-ignored `.env`), `FFR_MODEL`, `FFR_PORT`, `FFR_DATA_DIR` (default `./data`, not in git), `FFR_NO_OPEN=1` to skip opening the browser.
 
 ## Layout
 
-- `packages/core`: the core. Imports only `zod`. Defines the ports (`ports.ts`) that storage and shells implement.
-- `packages/contract`: the typed API contract and client. Imports only `zod`.
+- `packages/records`: the typed records modules exchange (Zod schemas). Imports only `zod`.
+- `packages/core`: the core. Imports only `@ffr/records` and `zod`. Defines the ports that storage and shells implement. `model/` is the typed model-call layer; `resume/` is M2; `roles/` is M3.
+- `packages/contract`: the typed API contract and client. Imports only `@ffr/records` and `zod`.
 - `packages/storage`: the repository layer (Drizzle, PGlite, migrations). The only package that touches the database.
-- `apps/server`: the local shell. Maps contract routes to the core; keeps the API key in `data/secrets.json`.
+- `apps/server`: the local shell. Maps contract routes to the core; keeps the API key in `data/secrets.json` and uploaded resumes in `data/uploads`. `anthropicProvider.ts` is the only file that calls the Claude API.
 - `apps/web`: the React interface. Imports `@ffr/contract` only.
 - Node runs the TypeScript directly, so use `.ts` in relative imports and erasable syntax only (no enums or parameter properties).
 - `packages/core/src/architecture.test.ts` and the schema test in storage enforce the rules below.
@@ -75,6 +76,9 @@ Status: spec at v0.7. Sprint 0 is built on branch `sprint-0` and awaiting the ow
 - Calls are stateless and receive only the fields they need.
 - Results are stored and keyed by their inputs. Prompts and schemas are versioned.
 - Free-text fields have length limits.
+- All calls go through `runModelTask` in `packages/core/src/model`. A task is a `ModelTask` object (name, versions, input and output schema, prompt); see `resume/extractProfileTask.ts`. Raise `promptVersion` or `schemaVersion` when either changes.
+- Default model `claude-opus-5-6` (override with `FFR_MODEL`), requested with refusal fallbacks. Tests stub the provider; never call the real API from tests.
+- When what leaves the machine changes, update `privacyNotice.ts` and raise `NOTICE_VERSION`.
 
 ## Modules
 
