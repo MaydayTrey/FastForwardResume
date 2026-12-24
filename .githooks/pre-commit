@@ -1,0 +1,3 @@
+#!/bin/sh
+# Refuses a commit that contains an API key or a local data file.
+exec node scripts/check-secrets.mjs --staged

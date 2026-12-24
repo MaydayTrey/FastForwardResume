@@ -1,0 +1,136 @@
+/**
+ * The typed API contract. This is the only thing the interface knows about the
+ * application: it never imports the core. Any shell (the local server today, a
+ * hosted API or a browser extension later) serves these same routes.
+ */
+import { z } from 'zod';
+
+export type Method = 'GET' | 'POST' | 'PUT' | 'DELETE';
+
+export interface Route<I extends z.ZodType, O extends z.ZodType> {
+  method: Method;
+  path: string;
+  input: I;
+  output: O;
+}
+
+function route<I extends z.ZodType, O extends z.ZodType>(
+  method: Method,
+  path: string,
+  input: I,
+  output: O,
+): Route<I, O> {
+  return { method, path, input, output };
+}
+
+const Timestamp = z.iso.datetime();
+const NoInput = z.object({}).strict();
+
+export const StatusSchema = z.object({
+  appVersion: z.string().max(40),
+  /** When this machine's local data was first created. */
+  dataCreatedAt: Timestamp,
+  dataDirectory: z.string().max(1000),
+  /** How many times the app has been started against this data. */
+  launchCount: z.number().int().nonnegative(),
+});
+export type Status = z.infer<typeof StatusSchema>;
+
+export const NoticeItemSchema = z.object({
+  what: z.string().max(120),
+  detail: z.string().max(400),
+});
+
+export const PrivacyNoticeSchema = z.object({
+  version: z.number().int().positive(),
+  provider: z.string().max(120),
+  sentToProvider: z.array(NoticeItemSchema).max(20),
+  otherOutbound: z.array(NoticeItemSchema).max(20),
+  staysLocal: z.array(z.string().max(200)).max(20),
+  /** What this build actually sends today. */
+  currentBuild: z.string().max(400),
+  acknowledgedAt: Timestamp.nullable(),
+});
+export type PrivacyNotice = z.infer<typeof PrivacyNoticeSchema>;
+
+export const ApiKeyStatusSchema = z.object({
+  configured: z.boolean(),
+  /** "environment" when ANTHROPIC_API_KEY is set, which overrides a saved key. */
+  source: z.enum(['environment', 'saved']).nullable(),
+  /** A masked hint such as "sk-ant-…a1B2". The key itself is never returned. */
+  hint: z.string().max(40).nullable(),
+  savedAt: Timestamp.nullable(),
+  /** The local file the key is kept in. */
+  storedIn: z.string().max(1000),
+});
+export type ApiKeyStatus = z.infer<typeof ApiKeyStatusSchema>;
+
+export const contract = {
+  getStatus: route('GET', '/api/status', NoInput, StatusSchema),
+  getPrivacyNotice: route('GET', '/api/privacy-notice', NoInput, PrivacyNoticeSchema),
+  acknowledgePrivacyNotice: route(
+    'POST',
+    '/api/privacy-notice/acknowledgement',
+    z.object({ version: z.number().int().positive() }).strict(),
+    PrivacyNoticeSchema,
+  ),
+  getApiKeyStatus: route('GET', '/api/settings/api-key', NoInput, ApiKeyStatusSchema),
+  setApiKey: route(
+    'PUT',
+    '/api/settings/api-key',
+    z.object({ apiKey: z.string().min(1).max(400) }).strict(),
+    ApiKeyStatusSchema,
+  ),
+  removeApiKey: route('DELETE', '/api/settings/api-key', NoInput, ApiKeyStatusSchema),
+} as const;
+
+export type Contract = typeof contract;
+export type RouteName = keyof Contract;
+export type Input<K extends RouteName> = z.infer<Contract[K]['input']>;
+export type Output<K extends RouteName> = z.infer<Contract[K]['output']>;
+
+/** What a shell must implement to serve the contract. */
+export type Handlers<Ctx> = {
+  [K in RouteName]: (input: Input<K>, ctx: Ctx) => Promise<Output<K>>;
+};
+
+export const ApiErrorSchema = z.object({
+  error: z.object({ code: z.string().max(60), message: z.string().max(500) }),
+});
+
+export class ApiError extends Error {
+  readonly code: string;
+  readonly status: number;
+  constructor(code: string, message: string, status: number) {
+    super(message);
+    this.name = 'ApiError';
+    this.code = code;
+    this.status = status;
+  }
+}
+
+export type Client = { [K in RouteName]: (input: Input<K>) => Promise<Output<K>> };
+
+/** A typed client for the contract. Responses are validated before use. */
+export function createClient(baseUrl = '', fetchFn: typeof fetch = fetch): Client {
+  const client: Record<string, unknown> = {};
+  for (const [name, r] of Object.entries(contract)) {
+    client[name] = async (input: unknown) => {
+      const hasBody = r.method !== 'GET';
+      const res = await fetchFn(baseUrl + r.path, {
+        method: r.method,
+        headers: hasBody ? { 'content-type': 'application/json' } : undefined,
+        body: hasBody ? JSON.stringify(input ?? {}) : undefined,
+      });
+      const body: unknown = await res.json().catch(() => null);
+      if (!res.ok) {
+        const parsed = ApiErrorSchema.safeParse(body);
+        throw parsed.success
+          ? new ApiError(parsed.data.error.code, parsed.data.error.message, res.status)
+          : new ApiError('unexpected_response', `Request failed (${res.status}).`, res.status);
+      }
+      return r.output.parse(body);
+    };
+  }
+  return client as Client;
+}

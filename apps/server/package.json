@@ -1,0 +1,17 @@
+{
+  "name": "@ffr/server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "@ffr/contract": "^0.1.0",
+    "@ffr/core": "^0.1.0",
+    "@ffr/storage": "^0.1.0"
+  }
+}

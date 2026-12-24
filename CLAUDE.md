@@ -2,7 +2,7 @@
 
 A local application that tells a job seeker (most often someone seeking a first job) what to add to their resume to land a specific role, how long it will take, and which path gives the best return, based on active US listings. It also helps them find and apply to listings, and records which resume worked for which company and position.
 
-Status: spec agreed at v0.6. No application code yet. Next step is Sprint 0.
+Status: spec at v0.7. Sprint 0 is built on branch `sprint-0` and awaiting the owner's review. Sprint 1 starts only after that review.
 
 ## Where the spec is
 
@@ -15,7 +15,9 @@ Status: spec agreed at v0.6. No application code yet. Next step is Sprint 0.
 - Agree scope before writing code. Propose, then build.
 - Keep context small. Load large skills (such as the Claude API reference) only when writing the code that needs them. Sprint 0 has no model calls.
 - Scrum with MoSCoW. Work the stories of the current sprint only; each story has acceptance criteria in the spec.
-- Commit and push only when asked.
+- Commit and push at the end of each sprint, on a branch named `sprint-N` (the owner asked for this on 24 December 2026). Otherwise commit and push only when asked.
+- Never commit a key. `scripts/check-secrets.mjs` runs as a pre-commit hook (`.githooks`) and in the test suite; keep it passing and never bypass the hook.
+- At the end of each sprint: check every story against its acceptance criteria and the definition of done (spec section 8), demo the running app to the owner, and wait for their review before starting the next sprint.
 
 ## Decisions
 
@@ -27,6 +29,8 @@ Status: spec agreed at v0.6. No application code yet. Next step is Sprint 0.
 - Planned resume additions stay marked as planned until recorded complete.
 - Won't have in this release: shared multi-user resume repository; unattended application submission; applications for people who do not exist; collecting listings from sites that prohibit it; emulating a named ATS; non-US regions.
 - Listings come from employer ATS feeds, licensed APIs, pasted text and batch import.
+- Listing sources (RR-0, `docs/spikes/RR-0-listing-sources.md`): pasted and imported listings; Greenhouse, Lever and Ashby feeds; USAJOBS; Himalayas and Jobicy; Adzuna for discovery only.
+- The tracker's outcome flow is a node tree following `docs/spec/reference/outcome-flow-reference.webp` (spec 4.7, RR-29, Sprint 3).
 - Still open: app form (default: browser tab on localhost) and cost ceiling (default: estimate before long runs, $5 cap per roadmap run).
 
 ## Stack
@@ -37,6 +41,24 @@ Status: spec agreed at v0.6. No application code yet. Next step is Sprint 0.
 - PGlite (embedded Postgres) through Drizzle.
 - Claude API with structured outputs, schemas in Zod.
 - A Sankey chart library for the tracker.
+
+## Commands
+
+- `npm start`: install on first run, build the interface, start the server, open the browser at http://localhost:4310.
+- `npm test`: all tests (Vitest). `npm run typecheck`: all workspaces.
+- `npm run dev:server` and `npm run dev:web`: server with reload, and Vite on its own port proxying `/api`.
+- `npm run db:generate`: write a migration after changing `packages/storage/src/schema.ts`.
+- Environment: `ANTHROPIC_API_KEY` (optional; overrides the key saved in the app; may live in a git-ignored `.env`), `FFR_PORT`, `FFR_DATA_DIR` (default `./data`, not in git), `FFR_NO_OPEN=1` to skip opening the browser.
+
+## Layout
+
+- `packages/core`: the core. Imports only `zod`. Defines the ports (`ports.ts`) that storage and shells implement.
+- `packages/contract`: the typed API contract and client. Imports only `zod`.
+- `packages/storage`: the repository layer (Drizzle, PGlite, migrations). The only package that touches the database.
+- `apps/server`: the local shell. Maps contract routes to the core; keeps the API key in `data/secrets.json`.
+- `apps/web`: the React interface. Imports `@ffr/contract` only.
+- Node runs the TypeScript directly, so use `.ts` in relative imports and erasable syntax only (no enums or parameter properties).
+- `packages/core/src/architecture.test.ts` and the schema test in storage enforce the rules below.
 
 ## Architecture rules
 

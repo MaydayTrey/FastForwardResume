@@ -1,0 +1,141 @@
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { createServer } from 'node:http';
+import type { Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { ApiError, createClient } from '@ffr/contract';
+import type { Client } from '@ffr/contract';
+import { ensureLocalOwner } from '@ffr/core';
+import { createOwnerRepository, createSettingsRepository, openDatabase } from '@ffr/storage';
+import type { Database } from '@ffr/storage';
+import { createApp } from './app.ts';
+import { createFileSecretStore } from './fileSecretStore.ts';
+import { createHandlers } from './handlers.ts';
+
+const KEY = 'sk-ant-api03-abcdefghijklmnopqrstuvwxyz-WXYZ';
+
+let server: Server;
+let database: Database;
+let base: string;
+let api: Client;
+let dir: string;
+let secretsFile: string;
+let environmentKey: string | undefined;
+
+beforeAll(async () => {
+  dir = mkdtempSync(join(tmpdir(), 'ffr-server-'));
+  secretsFile = join(dir, 'secrets.json');
+  database = await openDatabase();
+  const clock = () => new Date();
+  const owner = await ensureLocalOwner(createOwnerRepository(database.db), clock, () => crypto.randomUUID());
+  let port = 0;
+  const app = createApp({
+    handlers: createHandlers({
+      settings: createSettingsRepository(database.db),
+      secrets: createFileSecretStore(secretsFile),
+      clock,
+      environmentKey: () => environmentKey,
+      appVersion: 'test',
+      dataDirectory: dir,
+    }),
+    context: async () => ({ owner }),
+    allowedHosts: () => [`127.0.0.1:${port}`],
+  });
+  server = createServer((req, res) => void app(req, res));
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  port = (server.address() as AddressInfo).port;
+  base = `http://127.0.0.1:${port}`;
+  api = createClient(base);
+});
+
+afterAll(async () => {
+  server.close();
+  await database.close();
+  rmSync(dir, { recursive: true, force: true });
+});
+
+describe('API through the typed contract', () => {
+  it('reports status', async () => {
+    const status = await api.getStatus({});
+    expect(status.appVersion).toBe('test');
+    expect(status.launchCount).toBe(0);
+  });
+
+  it('acknowledges the privacy notice', async () => {
+    const before = await api.getPrivacyNotice({});
+    expect(before.acknowledgedAt).toBeNull();
+    const after = await api.acknowledgePrivacyNotice({ version: before.version });
+    expect(after.acknowledgedAt).not.toBeNull();
+  });
+
+  it('saves the API key to the local file and never returns it', async () => {
+    const saved = await api.setApiKey({ apiKey: KEY });
+    expect(saved).toMatchObject({ configured: true, source: 'saved', hint: 'sk-ant-…WXYZ', storedIn: secretsFile });
+    expect(readFileSync(secretsFile, 'utf8')).toContain(KEY);
+
+    for (const path of ['/api/status', '/api/privacy-notice', '/api/settings/api-key']) {
+      expect(await (await fetch(base + path)).text()).not.toContain(KEY);
+    }
+
+    expect((await api.removeApiKey({})).configured).toBe(false);
+    expect(readFileSync(secretsFile, 'utf8')).not.toContain(KEY);
+  });
+
+  it('prefers ANTHROPIC_API_KEY from the environment and never returns it', async () => {
+    environmentKey = 'sk-ant-api03-environmentKEYenvironmentKEY-ENVV';
+    try {
+      const status = await api.getApiKeyStatus({});
+      expect(status).toMatchObject({ configured: true, source: 'environment', hint: 'sk-ant-…ENVV' });
+      expect(JSON.stringify(status)).not.toContain(environmentKey);
+    } finally {
+      environmentKey = undefined;
+    }
+    expect((await api.getApiKeyStatus({})).source).toBeNull();
+  });
+
+  it('turns a rejected key into a readable error', async () => {
+    const error = await api.setApiKey({ apiKey: 'nope' }).catch((err: unknown) => err);
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error).toMatchObject({ status: 422, code: 'invalid_api_key' });
+  });
+});
+
+describe('request checks', () => {
+  const put = (headers: Record<string, string>, body: string) =>
+    fetch(`${base}/api/settings/api-key`, { method: 'PUT', headers, body });
+
+  it('rejects input that does not match the contract', async () => {
+    const res = await put({ 'content-type': 'application/json' }, JSON.stringify({ apiKey: KEY, extra: true }));
+    expect(res.status).toBe(400);
+  });
+
+  it('rejects changes sent from another website', async () => {
+    const res = await put(
+      { 'content-type': 'application/json', origin: 'https://example.com' },
+      JSON.stringify({ apiKey: KEY }),
+    );
+    expect(res.status).toBe(403);
+    expect((await api.getApiKeyStatus({})).configured).toBe(false);
+  });
+
+  it('rejects non-JSON bodies, which browsers can send across sites without a preflight', async () => {
+    const res = await put({ 'content-type': 'text/plain' }, JSON.stringify({ apiKey: KEY }));
+    expect(res.status).toBe(415);
+  });
+
+  it('rejects requests addressed to another host name', async () => {
+    const { request } = await import('node:http');
+    const status = await new Promise<number>((resolve, reject) => {
+      request(`${base}/api/status`, { headers: { host: 'evil.example' } }, (res) => resolve(res.statusCode ?? 0))
+        .on('error', reject)
+        .end();
+    });
+    expect(status).toBe(403);
+  });
+
+  it('answers unknown API routes with 404', async () => {
+    expect((await fetch(`${base}/api/nope`)).status).toBe(404);
+  });
+});

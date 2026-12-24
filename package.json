@@ -1,0 +1,28 @@
+{
+  "name": "fastforwardresume",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "start": "node scripts/start.mjs",
+    "prepare": "git config core.hooksPath .githooks",
+    "check:secrets": "node scripts/check-secrets.mjs",
+    "dev:server": "node --watch apps/server/src/main.ts",
+    "dev:web": "npm run dev -w @ffr/web",
+    "test": "vitest run",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "db:generate": "npm run generate -w @ffr/storage"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}

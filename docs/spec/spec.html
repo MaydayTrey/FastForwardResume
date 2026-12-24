@@ -46,11 +46,11 @@
   <h1>FastForwardResume</h1>
   <div class="sub">Product specification and prioritised backlog</div>
   <table class="meta">
-    <tr><td>Version</td><td>0.6 draft for review</td></tr>
+    <tr><td>Version</td><td>0.7 draft for review</td></tr>
     <tr><td>Date</td><td>24 December 2026</td></tr>
     <tr><td>Process</td><td>Scrum with MoSCoW prioritisation; two-week sprints; every backlog item names its sprint</td></tr>
-    <tr><td>Changes</td><td>0.5: built to scale to a web application or browser extension; typed model calls. 0.4: logical modules; company and role profiles; education options; variant count. 0.3: embedded Postgres chosen; shared repository deferred; listing capture and batch import added. 0.2: tracker first; outcomes repository; find and apply; Won't-have list.</td></tr>
-    <tr><td>Status</td><td>Not started. Section 11 lists the two decisions still open.</td></tr>
+    <tr><td>Changes</td><td>0.7: outcome flow specified as a node tree with a reference image (4.7, RR-29); listing sources chosen by the RR-0 spike (4.2). 0.5: built to scale to a web application or browser extension; typed model calls. 0.4: logical modules; company and role profiles; education options; variant count. 0.3: embedded Postgres chosen; shared repository deferred; listing capture and batch import added. 0.2: tracker first; outcomes repository; find and apply; Won't-have list.</td></tr>
+    <tr><td>Status</td><td>Sprint 0 built and awaiting review. Section 11 lists the decisions still open.</td></tr>
   </table>
   <div class="vision">
     <b>Product vision.</b> A local application that tells a job seeker, most often someone
@@ -136,6 +136,11 @@ documented.</p>
 feeds that employers publish through their ATS vendor, job aggregator APIs offering
 developer keys, and listings the user adds. The user can add listings three ways: pasting one, importing a batch file (for example, results gathered with their own browsing agent), and, later, saving the listing on the page they are viewing. Each listing keeps its source, link, fetch date
 and work arrangement. The same collection serves the benchmark and the listing finder.</p>
+<p><b>Sources chosen (RR-0 spike, <span class="nw">docs/spikes/RR-0-listing-sources.md</span>).</b> In priority order:
+listings the user pastes or imports; employer feeds from Greenhouse, Lever and Ashby; USAJOBS; Himalayas and
+Jobicy for remote roles; Adzuna for discovery only, since it returns a snippet and not the full text. No single
+permitted source gives broad entry-level coverage with full text, and many large-employer internships are
+reachable only by pasting, so the first release will be strongest for technology, federal and remote roles.</p>
 <h3>4.3 Roadmap variants</h3>
 <ul>
   <li>A variant is the user's current resume plus planned additions. Existing history is never altered.</li>
@@ -163,6 +168,15 @@ and submits, follows after a spike comparing approaches (section 5.3).</p>
 <p>All data is stored locally. Resume and listing text is sent to the language-model
 provider for analysis using the user's own API key; a setup screen states this plainly.
 Nothing else leaves the machine.</p>
+
+<h3>4.7 Outcome flow view</h3>
+<p>The tracker shows progression as a <b>node tree</b> read left to right, as in the reference image
+(<span class="nw">docs/spec/reference/outcome-flow-reference.webp</span>). The root node is all applications.
+It branches to each stage reached next (online assessment, interview) and to each way an application ended
+(rejected, ghosted, withdrawn or cancelled, offer); stage nodes branch again in the same way. Every node
+shows its count, the width of each branch is proportional to the number of applications on it, and a totals
+row beneath gives the overall outcome counts. Selecting a node lists the applications in it, so the same
+view is used to follow individual interviews as they progress.</p>
 
 <h2 class="pb">5. Technology</h2>
 <h3>5.1 Proposed stack</h3>
@@ -270,7 +284,7 @@ shows the build each item belongs to; "Later" items are ordered at sprint planni
     <tr><td class="id">RR-26</td><td>As a user, I keep named versions of my real resume.</td><td>Versions can be created, named and viewed; each is tied to its source file or milestone.</td><td><span class="tag must">Must</span></td><td>2</td><td class="num">3</td></tr>
     <tr><td class="id">RR-27</td><td>As a user, I log an application.</td><td>Company, position, link, date, source and the resume version used are recorded.</td><td><span class="tag must">Must</span></td><td>2</td><td class="num">5</td></tr>
     <tr><td class="id">RR-28</td><td>As a user, I track each application's stages.</td><td>Applied, assessment, interview, follow-up, offer, rejected, ghosted, withdrawn, each dated; unanswered applications become ghosted after a set number of days.</td><td><span class="tag must">Must</span></td><td>2</td><td class="num">5</td></tr>
-    <tr><td class="id">RR-29</td><td>As a user, I see my outcomes as a flow diagram.</td><td>Sankey diagram from applications through each stage to final outcome, with counts and an overall totals row; filter by resume version, company, title and date range.</td><td><span class="tag must">Must</span></td><td>3</td><td class="num">8</td></tr>
+    <tr><td class="id">RR-29</td><td>As a user, I see my outcomes as a flow diagram.</td><td>A node tree as specified in section 4.7: applications at the root, branching through assessment and interview to each final outcome, every node labelled with its count, branch width proportional to count, and an overall totals row. Selecting a node lists its applications. Filter by resume version, company, title and date range.</td><td><span class="tag must">Must</span></td><td>3</td><td class="num">8</td></tr>
     <tr><td class="id">RR-30</td><td>As a user, I am reminded to follow up.</td><td>A list of applications due a follow-up, with the follow-up logged when done.</td><td><span class="tag should">Should</span></td><td>3</td><td class="num">3</td></tr>
     <tr><td class="id">RR-31</td><td>As a user, I compare resume versions.</td><td>Response rate per version with counts and uncertainty; "not enough data" below a threshold.</td><td><span class="tag should">Should</span></td><td>Later</td><td class="num">5</td></tr>
     <tr><td class="id">RR-32</td><td>As a user, I import and export my tracker.</td><td>CSV import and export of applications and stages.</td><td><span class="tag could">Could</span></td><td>Later</td><td class="num">3</td></tr>
@@ -377,6 +391,8 @@ rest is built.</p>
   <li>All model calls are typed and stateless (section 5.5).</li>
   <li>The database is embedded Postgres (PGlite), so data can transfer to a hosted Postgres.</li>
   <li>The repository is local first; the shared, multi-user repository is a later release.</li>
+  <li>Listing sources for the first release are those chosen by the RR-0 spike (section 4.2).</li>
+  <li>The outcome flow is a node tree following the reference image (section 4.7).</li>
   <li>Listings are not scraped from sites that prohibit it. Sources are employer feeds, licensed APIs, and listings the user adds or imports.</li>
 </ul>
 
@@ -384,6 +400,7 @@ rest is built.</p>
 <ol>
   <li><b>Form.</b> Proposed default: a browser tab on localhost, with a desktop wrapper possible later.</li>
   <li><b>Cost ceiling.</b> Proposed default: an estimate before every long run and a cap of 5 US dollars per roadmap run, adjustable in settings.</li>
+  <li><b>Listing sources.</b> Raised by the RR-0 spike, to settle before Sprint 4: whether to include Adzuna given snippet-only data; whether to ask Simplify, SmartRecruiters and the ATS vendors for written permission; whether a remote-heavy result set is acceptable for the first release.</li>
 </ol>
 
 </body>

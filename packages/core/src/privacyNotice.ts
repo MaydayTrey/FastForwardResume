@@ -1,0 +1,88 @@
+import { z } from 'zod';
+import { CoreError } from './errors.ts';
+import type { Clock, OwnerId, SettingsRepository } from './ports.ts';
+
+/**
+ * The notice the user reads before setting an API key (spec 4.6, RR-5).
+ * Raise NOTICE_VERSION whenever what leaves the machine changes; the user is
+ * then asked to read it again.
+ */
+export const NOTICE_VERSION = 1;
+
+export interface NoticeItem {
+  what: string;
+  detail: string;
+}
+
+export interface PrivacyNotice {
+  version: number;
+  provider: string;
+  sentToProvider: NoticeItem[];
+  otherOutbound: NoticeItem[];
+  staysLocal: string[];
+  currentBuild: string;
+  acknowledgedAt: Date | null;
+}
+
+const NOTICE: Omit<PrivacyNotice, 'acknowledgedAt'> = {
+  version: NOTICE_VERSION,
+  provider: 'Anthropic (the Claude API)',
+  sentToProvider: [
+    {
+      what: 'Your resume text',
+      detail:
+        'The text extracted from the resume you upload, including any name and contact details in it, so it can be read into a structured profile and analysed.',
+    },
+    {
+      what: 'Job listing text',
+      detail: 'The text of listings you add or that are collected for you, so their requirements can be extracted.',
+    },
+    {
+      what: 'Your target and plan settings',
+      detail:
+        'The job title, level, employment type and work arrangement you choose, and the timeframe and options you set for a roadmap.',
+    },
+    {
+      what: 'Your API key',
+      detail: 'Sent only to the provider, to authorise each request. Usage is billed to your own account.',
+    },
+  ],
+  otherOutbound: [
+    {
+      what: 'Listing searches',
+      detail:
+        'When listings are collected for you, the job titles and filters you chose are sent to the listing sources as search requests. Your resume is not.',
+    },
+  ],
+  staysLocal: [
+    'Your original resume files',
+    'Your application tracker: companies, positions, stages and outcomes',
+    'The snapshots of resumes you sent',
+    'Everything else in the local database',
+  ],
+  currentBuild:
+    'This build makes no model calls and collects no listings, so nothing is sent anywhere yet. The list above describes what later builds will send.',
+};
+
+const ACK_KEY = 'privacyNoticeAcknowledgement';
+const AckSchema = z.object({ version: z.number().int(), at: z.iso.datetime() });
+
+export async function getPrivacyNotice(settings: SettingsRepository, ownerId: OwnerId): Promise<PrivacyNotice> {
+  const ack = AckSchema.safeParse(await settings.get(ownerId, ACK_KEY));
+  const current = ack.success && ack.data.version === NOTICE_VERSION;
+  return { ...NOTICE, acknowledgedAt: current ? new Date(ack.data.at) : null };
+}
+
+export async function acknowledgePrivacyNotice(
+  settings: SettingsRepository,
+  clock: Clock,
+  ownerId: OwnerId,
+  version: number,
+): Promise<PrivacyNotice> {
+  if (version !== NOTICE_VERSION) {
+    throw new CoreError('stale_notice_version', 'The notice has changed. Reload and read the current version.');
+  }
+  const now = clock();
+  await settings.set(ownerId, ACK_KEY, { version, at: now.toISOString() }, now);
+  return getPrivacyNotice(settings, ownerId);
+}

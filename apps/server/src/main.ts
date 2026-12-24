@@ -1,0 +1,107 @@
+import { spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
+import { mkdir } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { ensureLocalOwner, recordLaunch } from '@ffr/core';
+import { createOwnerRepository, createSettingsRepository, openDatabase } from '@ffr/storage';
+import { createApp } from './app.ts';
+import { createFileSecretStore } from './fileSecretStore.ts';
+import { createHandlers } from './handlers.ts';
+
+const ROOT = fileURLToPath(new URL('../../..', import.meta.url));
+const HOST = '127.0.0.1'; // Never listen on the network.
+const PORT = Number(process.env.FFR_PORT ?? 4310);
+const DATA_DIRECTORY = resolve(process.env.FFR_DATA_DIR ?? join(ROOT, 'data'));
+const STATIC_DIRECTORY = join(ROOT, 'apps', 'web', 'dist');
+const URL_TO_OPEN = `http://localhost:${PORT}`;
+
+// Developers may keep ANTHROPIC_API_KEY in a .env file at the project root (ignored by git).
+const ENV_FILE = join(ROOT, '.env');
+if (existsSync(ENV_FILE)) process.loadEnvFile(ENV_FILE);
+
+function openBrowser(url: string): void {
+  if (process.env.FFR_NO_OPEN) return;
+  const [command, args] =
+    process.platform === 'win32'
+      ? ['cmd', ['/c', 'start', '', url]]
+      : process.platform === 'darwin'
+        ? ['open', [url]]
+        : ['xdg-open', [url]];
+  spawn(command as string, args as string[], { stdio: 'ignore', detached: true })
+    .on('error', () => console.log(`Open ${url} in your browser.`))
+    .unref();
+}
+
+async function isAlreadyRunning(): Promise<boolean> {
+  try {
+    const res = await fetch(`http://${HOST}:${PORT}/api/status`, { signal: AbortSignal.timeout(1500) });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+async function main(): Promise<void> {
+  // The embedded database allows one process at a time, so a second start
+  // just brings up the one that is already running.
+  if (await isAlreadyRunning()) {
+    console.log(`FastForwardResume is already running at ${URL_TO_OPEN}`);
+    openBrowser(URL_TO_OPEN);
+    return;
+  }
+
+  await mkdir(DATA_DIRECTORY, { recursive: true });
+  const database = await openDatabase(join(DATA_DIRECTORY, 'pg'));
+  const clock = () => new Date();
+  const settings = createSettingsRepository(database.db);
+  const owner = await ensureLocalOwner(createOwnerRepository(database.db), clock, randomUUID);
+  await recordLaunch(settings, clock, owner.id);
+
+  const { version } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as { version: string };
+  const app = createApp({
+    handlers: createHandlers({
+      settings,
+      secrets: createFileSecretStore(join(DATA_DIRECTORY, 'secrets.json')),
+      clock,
+      environmentKey: () => process.env.ANTHROPIC_API_KEY,
+      appVersion: version,
+      dataDirectory: DATA_DIRECTORY,
+    }),
+    context: async () => ({ owner }),
+    allowedHosts: () => [`localhost:${PORT}`, `${HOST}:${PORT}`],
+    staticDirectory: STATIC_DIRECTORY,
+  });
+
+  const server = createServer((req, res) => void app(req, res));
+  server.on('error', (err: NodeJS.ErrnoException) => {
+    console.error(
+      err.code === 'EADDRINUSE'
+        ? `Port ${PORT} is in use by another program. Set FFR_PORT to a free port and start again.`
+        : err,
+    );
+    process.exit(1);
+  });
+  server.listen(PORT, HOST, () => {
+    console.log(`FastForwardResume is running at ${URL_TO_OPEN}`);
+    console.log(`Your data is kept in ${DATA_DIRECTORY}`);
+    console.log('Press Ctrl+C to stop.');
+    openBrowser(URL_TO_OPEN);
+  });
+
+  let stopping = false;
+  const stop = async () => {
+    if (stopping) return;
+    stopping = true;
+    server.close();
+    server.closeAllConnections();
+    await database.close();
+    process.exit(0);
+  };
+  process.on('SIGINT', () => void stop());
+  process.on('SIGTERM', () => void stop());
+}
+
+await main();
