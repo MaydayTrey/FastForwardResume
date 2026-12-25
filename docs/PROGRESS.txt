@@ -1006,6 +1006,20 @@ API key has been available during development.
     with its verdict's colour, with "Counts for you" (green) and "Counts
     against" (red) as blocks that line up across the cards.
 
+25 Dec 2026 - Sprint 8 accepted and merged
+  - The owner reviewed Sprint 8 over several rounds on their own data and
+    accepted it. sprint-8 is merged to main.
+  - Delivered: RR-24, RR-45, RR-25, RR-13, RR-18, and in review, outside
+    the spec's stories: the roadmap's hours control, order and filters,
+    the builder with its checklist, alternatives, the listings behind a
+    score, one listing in focus, the Listings filters, and the Gaps
+    cards.
+  - Not yet run against the real model by me: tailoring, alternatives,
+    and a single-listing analysis. The spec has not been updated for the
+    review additions and its PDF has not been re-rendered.
+  - What remains is the rest of the spec's "Later" list; the next
+    sprint's stories are to be agreed with the owner before any is built.
+
 
 3. How the concepts have developed
 ----------------------------------
