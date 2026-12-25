@@ -1,5 +1,5 @@
 import { MAX_VERSION_NAME, RoadmapSchema } from '@ffr/records';
-import type { Addition, AdditionField, ListingMatches, PlannedAddition, VariantPreview, Coverage, ResumeVersion, RoadmapExport, Lens, LensReading, ListingRequirements, ListingScore, Milestone, Roadmap, RoadmapStatus, RoadmapStep, Variant } from '@ffr/records';
+import type { GapAnalysis, Addition, AdditionField, ListingMatches, PlannedAddition, VariantPreview, Coverage, ResumeVersion, RoadmapExport, Lens, LensReading, ListingRequirements, ListingScore, Milestone, Roadmap, RoadmapStatus, RoadmapStep, Variant } from '@ffr/records';
 import { benchmarkOf, fieldsOfPlan, requirementItemsOf, scopeOf, storedGapAnalysis } from '../analysis/gaps.ts';
 import type { AnalysisDeps } from '../analysis/gaps.ts';
 import { isGeneralTrait, isStandardCondition } from '../analysis/knockouts.ts';
@@ -146,6 +146,8 @@ const sameBasis = (roadmap: Roadmap, b: Awaited<ReturnType<typeof basisOf>>) =>
   roadmap.basis.resumeConfirmedAt === b.resume.textConfirmedAt &&
   roadmap.basis.additionsRanAt === b.analysis.additions.ranAt &&
   roadmap.basis.planSavedAt === b.planRecord.savedAt &&
+  // A changed answer to an objection changes the resume every variant is read as.
+  roadmap.basis.fixesAt === (b.analysis.objections?.choicesAt ?? null) &&
   roadmap.passMark === PASS_MARK;
 
 interface ScoringContext {
@@ -208,9 +210,51 @@ const isHeading = (line: string, pattern: RegExp) => line.trim().length <= 40 &&
  * added under its usual heading. Contact details are replaced. Only for the
  * readers: the real resume is never changed.
  */
-export function variantResumeText(resumeText: string, variant: Pick<Variant, 'additions'>): string {
-  return placeLines(withoutContact(resumeText), variant.additions);
+export function variantResumeText(resumeText: string, variant: Pick<Variant, 'additions'>, fixes: Fix[] = []): string {
+  return placeLines(applyFixes(withoutContact(resumeText), fixes), variant.additions);
 }
+
+/** An answer to a reader's objection, to be read into the resume: a rewording of the quoted words, or a line of evidence beside them. */
+export interface Fix {
+  kind: 'reword' | 'evidence';
+  quote: string;
+  text: string;
+}
+
+const squash = (s: string) => s.replace(/\s+/g, ' ').trim().toLowerCase();
+
+/**
+ * The resume as it would read with the person's answers to the readers'
+ * objections: a rewording replaces the words it is about, and a line of
+ * evidence goes under the line it supports (or into the experience section
+ * when that line cannot be found). Used only for the readers' speculative
+ * reading; the real resume is never changed by it.
+ */
+export function applyFixes(resumeText: string, fixes: Fix[]): string {
+  const lines = resumeText.split('\n');
+  const loose: { field: AdditionField; line: string }[] = [];
+  for (const fix of fixes) {
+    const quote = squash(fix.quote);
+    const at = quote === '' ? -1 : lines.findIndex((l) => squash(l).includes(quote));
+    if (fix.kind === 'reword') {
+      // A rewording with nothing to replace has nowhere to go.
+      if (at < 0) continue;
+      const line = lines[at]!;
+      const start = line.toLowerCase().indexOf(fix.quote.trim().toLowerCase());
+      // Replace just the quoted words where they sit as written; otherwise the whole line, keeping its bullet.
+      lines[at] = start >= 0 ? line.slice(0, start) + fix.text + line.slice(start + fix.quote.trim().length) : (/^\s*[-•*]\s+/.exec(line)?.[0] ?? '') + fix.text;
+    } else if (at >= 0) {
+      lines.splice(at + 1, 0, `- ${fix.text}`);
+    } else {
+      loose.push({ field: 'work_experience', line: fix.text });
+    }
+  }
+  return loose.length > 0 ? placeLines(lines.join('\n'), loose) : lines.join('\n');
+}
+
+/** The answers the person gave to the objections of an analysis, ready to be read into the resume. */
+export const fixesOf = (analysis: Pick<GapAnalysis, 'objections'> | undefined): Fix[] =>
+  (analysis?.objections?.items ?? []).filter((o) => o.choice !== null && o.kind !== 'new_work').map((o) => ({ kind: o.kind as 'reword' | 'evidence', quote: o.quote, text: o.choice!.text }));
 
 /** Places each line in the resume section its field belongs to; a section the resume lacks is added under its usual heading. */
 export function placeLines(resumeText: string, additions: { field: AdditionField; line: string }[]): string {
@@ -260,9 +304,13 @@ export async function runRoadmapStep(deps: RoadmapDeps, model: ModelDeps, ownerI
       throw new CoreError('over_cost_cap', `This run is estimated at $${status.estimate.usd.toFixed(2)}, more than the $${ROADMAP_CAP_USD} limit for one roadmap. Ask for fewer variants on the Plan page.`);
     }
     const { plan, totalHours, weeks, savedAt } = b.planRecord;
+    // What the readers held against the resume that no fix of the person's answers: only an addition could.
+    const objections = analysis.objections?.items ?? [];
+    const standing = objections.filter((o) => o.choice === null).map((o) => o.point);
     const { output, reused } = await runModelTask(model, ownerId, proposeVariantsTask, {
       target: targetFields,
-      additions: b.additions.map((a) => ({ id: a.id, field: a.field, name: a.name, what: a.what, effortHours: a.effortHours, covers: a.evidence.map((e) => e.name) })),
+      additions: b.additions.map((a) => ({ id: a.id, field: a.field, name: a.name, what: a.what, effortHours: a.effortHours, covers: a.evidence.map((e) => e.name), answers: a.answers })),
+      objections: standing,
       budgetHours: totalHours,
       count: plan.variants,
     });
@@ -301,7 +349,9 @@ export async function runRoadmapStep(deps: RoadmapDeps, model: ModelDeps, ownerI
     const chosen = before?.chosenId && before.plan ? variants.find((v) => setKey(v.additions.map((a) => a.id)) === setKey(before.variants.find((o) => o.id === before.chosenId)?.additions.map((a) => a.id) ?? [])) : undefined;
     const roadmap: Roadmap = {
       title: b.target.title,
-      basis: { resumeId: b.resume.id, resumeConfirmedAt: b.resume.textConfirmedAt, additionsRanAt: analysis.additions!.ranAt, planSavedAt: savedAt },
+      basis: { resumeId: b.resume.id, resumeConfirmedAt: b.resume.textConfirmedAt, additionsRanAt: analysis.additions!.ranAt, planSavedAt: savedAt, fixesAt: analysis.objections?.choicesAt ?? null },
+      fixes: objections.filter((o) => o.choice !== null).map((o) => ({ point: o.point, mode: o.choice!.mode, text: o.choice!.text })),
+      standing,
       competition,
       passMark,
       budgetHours: totalHours,
@@ -324,7 +374,7 @@ export async function runRoadmapStep(deps: RoadmapDeps, model: ModelDeps, ownerI
   const benchmark = await benchmarkOf(deps, ownerId);
   const { output, reused } = await runModelTask(model, ownerId, lens === 'recruiter' ? recruiterTask : hiringManagerTask, {
     target: targetFields,
-    resumeText: variantResumeText(b.resume.extractedText, variant),
+    resumeText: variantResumeText(b.resume.extractedText, variant, fixesOf(analysis)),
     requirements: requirementItemsOf(benchmark),
     competition: before.competition,
   });
@@ -546,6 +596,7 @@ export async function proposeAlternatives(deps: RoadmapDeps, model: ModelDeps, o
   // Alternatives to an alternative are filed under the first one, so the list stays flat.
   const root = original.alternativeTo ?? original.id;
   const fields = fieldsOfPlan(b.planRecord.plan);
+  if (original.evidence.length === 0) throw new CoreError('roadmap_not_ready', 'This addition answers a reader\'s objection rather than something the listings ask for, so there is no requirement to find other ways of meeting.');
   const covers = original.evidence.map((e, i) => ({ id: `c${i + 1}`, name: e.name }));
   const { output, reused } = await runModelTask(model, ownerId, proposeAlternativesTask, {
     target: { title: b.target.title, level: b.target.level, employmentType: b.target.employmentType },
@@ -568,7 +619,7 @@ export async function proposeAlternatives(deps: RoadmapDeps, model: ModelDeps, o
     const id = `${root}x${n}`;
     ids.add(id);
     names.add(name.toLowerCase());
-    added.push({ id, field: alt.field, name, what: alt.what, effortHours: alt.effortHours, prerequisites: alt.prerequisites.filter((p) => p.trim() !== ''), evidence: answers, fitsBudget: true, line: alt.line.trim() || name, alternativeTo: root });
+    added.push({ id, field: alt.field, name, what: alt.what, effortHours: alt.effortHours, prerequisites: alt.prerequisites.filter((p) => p.trim() !== ''), answers: original.answers, evidence: answers, fitsBudget: true, line: alt.line.trim() || name, alternativeTo: root });
   }
   return { roadmap: added.length > 0 ? await save(deps, ownerId, { ...roadmap, pool: [...roadmap.pool, ...added] }) : roadmap, added: added.length, reused };
 }

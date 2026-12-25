@@ -1428,3 +1428,36 @@ Requirement names are matched across listings (Sprint 4)
     left, since a profile is kept per resume) and "Delete" (confirmed;
     logged applications keep their own copy). The current resume is the
     one uploaded or chosen last (resumes.current_at).
+
+25 Dec 2026 - Sprint 10 review: roadmaps that can earn an advance
+  - The owner built a roadmap for a friend and every variant was still
+    rejected, for the same reasons. Reading the stored reasons showed
+    why: the readers objected to the resume as written (a summary that
+    contradicts the dates, duties without results, a stated goal that
+    conflicts with the role, tools named but never shown in use), and
+    additions were drawn only from what listings ask for, so no variant
+    could answer them.
+  - Agreed with the owner and built, outside the spec's stories:
+    * "Fix first" (new analysis step `objections`, one request): the
+      readers' points against the resume are merged and sorted into
+      reword, add a figure, or needs new work. Each can be skipped (it
+      then stands), answered in the person's own words, answered with
+      the suggested rewording, or answered with an invented example to
+      see what it would change. The owner asked for the invented option
+      and for skipping. An invented example is labelled as invented
+      wherever it shows, is used only in the readers' speculative
+      reading, and is never written into a resume version.
+    * Additions are aimed first at the objections only new work can
+      answer, then at the listings. An addition may now rest on an
+      objection alone. Lines show a tool in use and leave [number]
+      where a figure is to be recorded; none is made up.
+    * The speculative cycle: every variant is read by the two readers
+      as the resume would be with the fixes applied and the additions
+      done. A changed answer makes the roadmap out of date; building
+      again re-reads. The Roadmap shows what was read in, which
+      objections each variant is aimed at, and what the readers still
+      hold against it.
+  - The owner judged the Philippines/US objection and the two-years
+    contradiction to be valid rejections; they are kept as raised and
+    are for the person to answer or leave.
+  - Privacy notice version 15. 346 tests pass; checked on a demo copy.

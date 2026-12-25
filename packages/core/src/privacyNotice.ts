@@ -7,7 +7,7 @@ import type { Clock, OwnerId, SettingsRepository } from './ports.ts';
  * Raise NOTICE_VERSION whenever what leaves the machine changes; the user is
  * then asked to read it again.
  */
-export const NOTICE_VERSION = 14;
+export const NOTICE_VERSION = 15;
 
 export interface NoticeItem {
   what: string;
@@ -52,6 +52,11 @@ const NOTICE: Omit<PrivacyNotice, 'acknowledgedAt'> = {
       what: 'Your resume with planned additions, to build a roadmap',
       detail:
         'On the Roadmap page: your target, the proposed additions and your plan\'s hours, to combine them into variants or, when you ask, to suggest alternatives to one addition. Then, for each variant, your confirmed resume text with the email address and phone number removed and the planned lines placed in it, for the two readers.',
+    },
+    {
+      what: 'What the readers held against your resume, and your answers',
+      detail:
+        'The two readers\' points against your resume are sent back with the resume text to be sorted into what you can fix, and with the requests for additions and variants. Any answer you give under "Fix first", your own words or an invented example, is placed in the resume text the readers are sent on the Roadmap page.',
     },
     {
       what: 'Your resume and one listing, to tailor the resume',

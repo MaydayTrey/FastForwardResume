@@ -1,6 +1,7 @@
 import type { CollectionProgress, Handlers, IndexProgress } from '@ffr/contract';
 import {
   CoreError,
+  answerObjection,
   useVersionResume,
   deleteVersion,
   getRoleSummary,
@@ -415,6 +416,7 @@ export function createHandlers(deps: Dependencies): Handlers<RequestContext> {
     getPatternReport: ({ title }, { owner }) => getPatternReport(requirementsDeps, owner.id, title),
 
     getGapAnalysis: (_input, { owner }) => getGapAnalysisStatus(analysisDeps, modelDeps, owner.id),
+    answerObjection: async (input, { owner }) => ({ analysis: await answerObjection(analysisDeps, owner.id, input) }),
     runAnalysisStep: ({ step, competition, rival }, { owner }) => runAnalysisStep(analysisDeps, modelDeps, owner.id, step, competition, rival),
 
     getParserView: ({ resumeId }, { owner }) => getParserView(resumeDeps, owner.id, resumeId),

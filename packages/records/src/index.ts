@@ -974,10 +974,11 @@ export const AdditionSchema = z.object({
   what: text(400),
   effortHours: z.number().int().min(1).max(20000),
   prerequisites: z.array(text(160)).max(6),
-  /** The benchmark requirements it would cover, with how many listings ask for each. Never empty. */
+  /** The readers' objections it would answer, in their words. An addition rests on a requirement, an objection, or both. */
+  answers: z.array(text(240)).max(8).default([]),
+  /** The benchmark requirements it would cover, with how many listings ask for each. */
   evidence: z
     .array(z.object({ key: text(200), name: text(80), kind: RequirementKindSchema, listings: z.number().int().nonnegative(), required: z.number().int().nonnegative(), share: z.number().min(0).max(1) }))
-    .min(1)
     .max(12),
   /** True when it fits inside the hours of the plan on its own. */
   fitsBudget: z.boolean(),
@@ -1093,7 +1094,35 @@ export const ConsensusSchema = z.object({
 });
 export type Consensus = z.infer<typeof ConsensusSchema>;
 
-export const AnalysisStepSchema = z.enum(['match', 'recruiter', 'hiring_manager', 'consensus', 'additions', 'rival']);
+export const AnalysisStepSchema = z.enum(['match', 'recruiter', 'hiring_manager', 'consensus', 'objections', 'additions', 'rival']);
+
+/**
+ * What the readers held against the resume, sorted by what the person can do
+ * about it (the owner asked for this on 25 December 2026): reword a line,
+ * supply a figure they already have, or go and do new work.
+ */
+export const ObjectionKindSchema = z.enum(['reword', 'evidence', 'new_work']);
+export type ObjectionKind = z.infer<typeof ObjectionKindSchema>;
+export const MAX_OBJECTIONS = 10;
+/** How the person chose to answer an objection: their own words, the suggested rewording, or an invented example to see what it would change. */
+export const FixModeSchema = z.enum(['mine', 'suggested', 'example']);
+export type FixMode = z.infer<typeof FixModeSchema>;
+export const ObjectionSchema = z.object({
+  id: text(8),
+  point: text(240),
+  /** The words of the resume it is about, checked by code to be there; empty when it is about something absent. */
+  quote: text(300),
+  kind: ObjectionKindSchema,
+  /** What the person should enter. */
+  ask: text(200),
+  /** For a rewording: a replacement using only what the resume states. */
+  suggestion: text(300),
+  /** A line that would answer it if true, with invented figures. Only ever used to try out a verdict; never written to a resume. */
+  example: text(300),
+  /** Null while skipped: the objection then stands. */
+  choice: z.object({ mode: FixModeSchema, text: text(300) }).nullable().default(null),
+});
+export type Objection = z.infer<typeof ObjectionSchema>;
 export type AnalysisStep = z.infer<typeof AnalysisStepSchema>;
 
 /** The latest analysis of the current resume against the listings read. Each part is null until its step has run. */
@@ -1120,6 +1149,8 @@ export const GapAnalysisSchema = z.object({
     })
     .nullable(),
   readings: z.array(LensReadingSchema).max(2),
+  /** The readers' objections and how the person answers each. choicesAt moves whenever an answer changes. */
+  objections: z.object({ items: z.array(ObjectionSchema).max(MAX_OBJECTIONS), competition: CompetitionSchema, ranAt: Timestamp, choicesAt: Timestamp }).nullable().default(null),
   additions: z
     .object({
       items: z.array(AdditionSchema).max(MAX_ADDITIONS),
@@ -1217,7 +1248,11 @@ export type RoadmapStep = z.infer<typeof RoadmapStepSchema>;
 export const RoadmapSchema = z.object({
   title: text(160),
   /** What it was built from. A change in any of these makes it out of date. */
-  basis: z.object({ resumeId: z.uuid(), resumeConfirmedAt: Timestamp, additionsRanAt: Timestamp, planSavedAt: Timestamp.nullable() }),
+  basis: z.object({ resumeId: z.uuid(), resumeConfirmedAt: Timestamp, additionsRanAt: Timestamp, planSavedAt: Timestamp.nullable(), fixesAt: Timestamp.nullable().default(null) }),
+  /** The answers to the readers' objections that every variant was read with. An invented example is marked as such. */
+  fixes: z.array(z.object({ point: text(240), mode: FixModeSchema, text: text(300) })).max(10).default([]),
+  /** The readers' objections no fix answers, which only an addition could. */
+  standing: z.array(text(240)).max(10).default([]),
   competition: CompetitionSchema,
   /** The share of a listing's requirements a resume must show to pass its keyword screen at this setting. */
   passMark: z.number().min(0).max(1),

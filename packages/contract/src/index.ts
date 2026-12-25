@@ -325,6 +325,8 @@ export const contract = {
 
   // M5 Analysis (RR-15, RR-16, RR-20)
   getGapAnalysis: route('GET', '/api/analysis', NoInput, GapAnalysisStatusSchema),
+  // How the person answers one of the readers' objections: their words, the suggestion, an invented example, or skip. No request is made.
+  answerObjection: route('POST', '/api/analysis/objection', z.object({ objectionId: z.string().max(8), mode: z.enum(['mine', 'suggested', 'example', 'skip']), text: z.string().max(300).optional() }).strict(), z.object({ analysis: GapAnalysisSchema })),
   runAnalysisStep: route('POST', '/api/analysis/run', z.object({ step: AnalysisStepSchema, competition: CompetitionSchema.optional(), rival: z.enum(['hired', 'general']).optional() }).strict(), z.object({ analysis: GapAnalysisSchema, reused: z.boolean() })),
 
   // M2 Parser view (RR-14)
