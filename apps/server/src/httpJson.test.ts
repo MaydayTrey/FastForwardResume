@@ -37,6 +37,15 @@ describe('the feed fetcher', () => {
     expect(calls).toEqual([]);
   });
 
+  it('passes on Bright Data\'s reason for refusing a request, without the key', async () => {
+    const fakeFetch = (async () => new Response(JSON.stringify({ validation_errors: ['"filter.filters[2].name" is not allowed'] }), { status: 400 })) as typeof fetch;
+    const http = createHttpJson(join(dir, 'why'), { fetch: fakeFetch, credentials: async () => ({ brightdata: { token: 'BRIGHT-SECRET-TOKEN-000' } }), gapMs: 0 });
+    const filter = { operator: 'and', filters: [{ name: 'a', operator: '=', value: 'US' }, { name: 'b', operator: '=', value: 'xy' }] };
+    const failed = await http.getJson('https://api.brightdata.com/datasets/filter?dataset_id=gd_x&records_limit=25', { dataset_id: 'gd_x', records_limit: 25, filter }, 'never').catch((e: Error) => e.message);
+    expect(failed).toMatch(/\(400\): "filter\.filters\[2\]\.name" is not allowed/);
+    expect(failed).not.toMatch(/BRIGHT-SECRET/);
+  });
+
   it('never sends a dataset filter without a small limit and a real filter, and keeps a never-store answer off the disk', async () => {
     const { http, calls, cache } = setup();
     const address = 'https://api.brightdata.com/datasets/filter?dataset_id=gd_x';

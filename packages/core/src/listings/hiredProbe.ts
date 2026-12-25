@@ -100,7 +100,10 @@ export async function fetchProfiles(http: HttpJson, filter: { operator: 'and'; f
   if (filter.filters.length < 2) throw new CoreError('invalid_settings', 'A profile search needs at least two conditions, so that it cannot match the whole dataset.');
   const body = { dataset_id: PROFILES_DATASET, records_limit: PROBE_LIMIT, filter };
   // The limit is sent in the address and in the body: the documentation shows both places.
-  const started = await http.getJson(`${API}/filter?dataset_id=${PROFILES_DATASET}&records_limit=${PROBE_LIMIT}`, body, 'never');
+  // A refusal is shown to the user in the source's own words; nothing is bought when a request is refused.
+  const started = await http.getJson(`${API}/filter?dataset_id=${PROFILES_DATASET}&records_limit=${PROBE_LIMIT}`, body, 'never').catch((err: unknown) => {
+    throw new CoreError('source_unavailable', `Bright Data did not accept the search, so nothing was bought. ${err instanceof Error ? err.message : ''}`.trim());
+  });
   const id = isObject(started) && typeof started.snapshot_id === 'string' ? started.snapshot_id : '';
   if (!/^[A-Za-z0-9_-]{4,80}$/.test(id)) throw new CoreError('source_unavailable', 'Bright Data did not say where the answer will be.');
 

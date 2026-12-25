@@ -124,7 +124,21 @@ export function createHttpJson(cacheDirectory: string, options: { ttlMs?: number
         throw new Error('This Workday site asked the app to slow down (429) three times in a row. Workday often refuses programs; collect again later.');
       }
       if (response.status === 429) throw new Error('The source asked us to slow down (429). Try again later.');
-      if (!response.ok) throw new Error(`The source answered with an error (${response.status}).`);
+      if (!response.ok) {
+        // Bright Data says what was wrong with a request; that text names fields, never the key.
+        let why = '';
+        if (url.hostname === 'api.brightdata.com') {
+          try {
+            const said: unknown = JSON.parse((await response.text()).slice(0, 4000));
+            const o = typeof said === 'object' && said !== null ? (said as Record<string, unknown>) : {};
+            const parts = Array.isArray(o.validation_errors) ? o.validation_errors : [o.error, o.message];
+            why = parts.filter((p): p is string => typeof p === 'string').join('; ').slice(0, 400);
+          } catch {
+            why = '';
+          }
+        }
+        throw new Error(`The source answered with an error (${response.status})${why ? `: ${why}` : '.'}`);
+      }
       const text = await response.text();
       if (text.length > MAX_BYTES) throw new Error('The source sent more data than this app accepts.');
       let json: unknown;
