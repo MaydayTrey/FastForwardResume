@@ -365,6 +365,40 @@ API key has been available during development.
     built.
 
 
+24 Dec 2026 (late) - Bright Data added: LinkedIn postings (rule change)
+  - Rule change, decided by the owner after being told the data is
+    collected without LinkedIn's licence: LinkedIn postings may be bought
+    through Bright Data for personal local use. Second exception to "no
+    sites that prohibit collection", on the same terms as Workday. The
+    app never reads LinkedIn itself. Spec scope row and section 9 updated.
+  - How it works: the user saves their own Bright Data key. A collection
+    starts one search for all titles (up to four), exact phrase, US, last
+    month, capped at 50 postings a title. Bright Data collects for a
+    minute or two; the app waits, downloads, and keeps what fits.
+  - Cost control: every posting returned is charged to the user's
+    account (5,000 a month free, then about $1.50 per 1,000, as read in
+    their documentation on 24 Dec 2026). So: capped per title; a search is
+    reused for a day unless "ask again" is ticked; postings already held
+    are named so they are not returned again. Worst case about 200
+    postings a run.
+  - Found in the documentation: LinkedIn's level, job-type and remote
+    filters no longer work in this search, so the app judges those itself
+    after download; that means paying for some postings that do not fit.
+    Only "Past month" and "Any time" are confirmed date ranges, so a
+    narrower range is not requested.
+  - Indeed through Bright Data was NOT built: its search inputs are not
+    documented, and guessing at a paid service is not acceptable.
+  - LinkedIn postings carry full text and are read for requirements like
+    any listing. Privacy notice raised to version 5.
+  - Not tested against the real service: no key. First real run should be
+    watched, and the record count checked in the Bright Data dashboard.
+  - Auto-apply through Simplify was asked about: not possible (no public
+    API, terms forbid automation) and unattended submission remains a
+    "won't have". Opening the apply link for the user's own Simplify
+    extension is the route, for Sprint 5.
+  - Checks: 233 tests pass, typecheck clean.
+
+
 3. How the concepts have developed
 ----------------------------------
 

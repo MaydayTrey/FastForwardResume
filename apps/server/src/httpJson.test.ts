@@ -15,14 +15,14 @@ interface Call {
   body: string | undefined;
 }
 
-function setup(status: number | number[] = 200, credentials = { usajobs: { email: 'person@example.com', key: 'USAJOBS-SECRET-KEY-000' }, adzuna: { appId: 'adzunaid1', appKey: 'ADZUNA-SECRET-KEY-000' } }) {
+function setup(status: number | number[] = 200, credentials = { usajobs: { email: 'person@example.com', key: 'USAJOBS-SECRET-KEY-000' }, adzuna: { appId: 'adzunaid1', appKey: 'ADZUNA-SECRET-KEY-000' }, brightdata: { token: 'BRIGHT-SECRET-TOKEN-000' } }) {
   const calls: Call[] = [];
   const fakeFetch = (async (input: URL | string, init?: RequestInit) => {
     calls.push({ url: String(input), method: init?.method ?? 'GET', headers: init?.headers as Record<string, string>, body: init?.body as string | undefined });
     return new Response(JSON.stringify({ ok: true }), { status: typeof status === 'number' ? status : (status.shift() ?? 200) });
   }) as typeof fetch;
   const cache = join(dir, String(Math.random()).slice(2));
-  return { calls, cache, http: createHttpJson(cache, { fetch: fakeFetch, credentials: async () => credentials, workdayGapMs: 0, workdayRetryMs: 0 }) };
+  return { calls, cache, http: createHttpJson(cache, { fetch: fakeFetch, credentials: async () => credentials, gapMs: 0, workdayGapMs: 0, workdayRetryMs: 0 }) };
 }
 
 describe('the feed fetcher', () => {
@@ -55,6 +55,24 @@ describe('the feed fetcher', () => {
     expect(calls[1]!.headers['user-agent']).toBe('FastForwardResume/0.1 (local job-search app)');
     const cached = readdirSync(cache).map((name) => name + readFileSync(join(cache, name), 'utf8')).join('');
     expect(cached).not.toMatch(/SECRET|person@|adzunaid1/);
+  });
+
+  it('sends the Bright Data key as a bearer header only, and does not keep a "not ready" answer', async () => {
+    const { http, calls, cache } = setup([200, 202, 200]);
+    const trigger = 'https://api.brightdata.com/datasets/v3/trigger?dataset_id=x';
+    await http.getJson(trigger, { input: [] });
+    await http.getJson(trigger, { input: [] });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.headers.authorization).toBe('Bearer BRIGHT-SECRET-TOKEN-000');
+    expect(calls[0]!.url).toBe(trigger);
+    // 202 means "not ready yet": asking again goes back to the source.
+    const snapshot = 'https://api.brightdata.com/datasets/v3/snapshot/sd_1?format=json';
+    await http.getJson(snapshot, undefined, 'long');
+    await http.getJson(snapshot, undefined, 'long');
+    await http.getJson(snapshot, undefined, 'long');
+    expect(calls).toHaveLength(3);
+    const cached = readdirSync(cache).map((name) => name + readFileSync(join(cache, name), 'utf8')).join('');
+    expect(cached).not.toMatch(/BRIGHT-SECRET/);
   });
 
   it('refuses a keyed source with no key, and keeps keys out of error messages', async () => {

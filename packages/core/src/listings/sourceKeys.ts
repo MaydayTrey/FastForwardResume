@@ -3,8 +3,8 @@ import { CoreError } from '../errors.ts';
 import type { Clock, OwnerId, SecretStore } from '../ports.ts';
 
 /**
- * Keys for the search sites that need one (USAJOBS and Adzuna). Each is the
- * user's own free key. They are kept with the model key, apart from the
+ * Keys for the search sites that need one (USAJOBS, Adzuna and Bright Data).
+ * Each is the user's own key. They are kept with the model key, apart from the
  * database, and only the shell's fetcher ever reads them back.
  */
 
@@ -13,15 +13,17 @@ const NAMES = {
   usajobsKey: 'usajobs-key',
   adzunaId: 'adzuna-app-id',
   adzunaKey: 'adzuna-app-key',
+  brightdata: 'brightdata-token',
 } as const;
 
 const iso = (date: Date | undefined) => (date ? date.toISOString() : null);
 
 export async function getSourceKeyStatus(secrets: SecretStore, ownerId: OwnerId): Promise<SourceKeyStatus> {
-  const [usajobs, adzuna] = await Promise.all([secrets.get(ownerId, NAMES.usajobsKey), secrets.get(ownerId, NAMES.adzunaKey)]);
+  const [usajobs, adzuna, brightdata] = await Promise.all([secrets.get(ownerId, NAMES.usajobsKey), secrets.get(ownerId, NAMES.adzunaKey), secrets.get(ownerId, NAMES.brightdata)]);
   return {
     usajobs: { configured: usajobs !== undefined, savedAt: iso(usajobs?.savedAt) },
     adzuna: { configured: adzuna !== undefined, savedAt: iso(adzuna?.savedAt) },
+    brightdata: { configured: brightdata !== undefined, savedAt: iso(brightdata?.savedAt) },
   };
 }
 
@@ -51,8 +53,16 @@ export async function setAdzunaKey(secrets: SecretStore, clock: Clock, ownerId: 
   return getSourceKeyStatus(secrets, ownerId);
 }
 
+/** Bright Data gives each account an API key; requests are charged to that account. */
+export async function setBrightDataKey(secrets: SecretStore, clock: Clock, ownerId: OwnerId, input: { token: string }): Promise<SourceKeyStatus> {
+  const token = clean(input.token);
+  if (token.length < 20 || token.length > 200 || !PRINTABLE.test(token)) throw new CoreError('invalid_source_key', 'That does not look like a Bright Data API key.');
+  await secrets.set(ownerId, NAMES.brightdata, { value: token, savedAt: clock() });
+  return getSourceKeyStatus(secrets, ownerId);
+}
+
 export async function removeSourceKey(secrets: SecretStore, ownerId: OwnerId, source: KeyedSource): Promise<SourceKeyStatus> {
-  const names = source === 'usajobs' ? [NAMES.usajobsEmail, NAMES.usajobsKey] : [NAMES.adzunaId, NAMES.adzunaKey];
+  const names = source === 'usajobs' ? [NAMES.usajobsEmail, NAMES.usajobsKey] : source === 'adzuna' ? [NAMES.adzunaId, NAMES.adzunaKey] : [NAMES.brightdata];
   for (const name of names) await secrets.delete(ownerId, name);
   return getSourceKeyStatus(secrets, ownerId);
 }
@@ -60,13 +70,15 @@ export async function removeSourceKey(secrets: SecretStore, ownerId: OwnerId, so
 export interface SourceCredentials {
   usajobs?: { email: string; key: string };
   adzuna?: { appId: string; appKey: string };
+  brightdata?: { token: string };
 }
 
 /** For the shell's fetcher. Never exposed through the API contract. */
 export async function readSourceCredentials(secrets: SecretStore, ownerId: OwnerId): Promise<SourceCredentials> {
-  const [email, key, appId, appKey] = await Promise.all([NAMES.usajobsEmail, NAMES.usajobsKey, NAMES.adzunaId, NAMES.adzunaKey].map((name) => secrets.get(ownerId, name)));
+  const [email, key, appId, appKey, token] = await Promise.all([NAMES.usajobsEmail, NAMES.usajobsKey, NAMES.adzunaId, NAMES.adzunaKey, NAMES.brightdata].map((name) => secrets.get(ownerId, name)));
   return {
     ...(email && key ? { usajobs: { email: email.value, key: key.value } } : {}),
     ...(appId && appKey ? { adzuna: { appId: appId.value, appKey: appKey.value } } : {}),
+    ...(token ? { brightdata: { token: token.value } } : {}),
   };
 }

@@ -7,7 +7,7 @@ import type { Clock, OwnerId, SettingsRepository } from './ports.ts';
  * Raise NOTICE_VERSION whenever what leaves the machine changes; the user is
  * then asked to read it again.
  */
-export const NOTICE_VERSION = 4;
+export const NOTICE_VERSION = 5;
 
 export interface NoticeItem {
   what: string;
@@ -63,6 +63,11 @@ const NOTICE: Omit<PrivacyNotice, 'acknowledgedAt'> = {
       what: 'USAJOBS and Adzuna, if you save a key for them',
       detail:
         'Your job titles and employment type are sent with your key. USAJOBS also requires the email address its key was issued to, which is sent with every request to USAJOBS and nowhere else. Adzuna listings show only the opening of the description and are never sent to the model.',
+    },
+    {
+      what: 'Bright Data, if you save a key for it',
+      detail:
+        'Your job titles and location are sent to Bright Data with your key, and it gathers matching public postings from LinkedIn, which does not license this; its terms make you responsible for how the data is used. Each posting returned counts against your Bright Data account. Their text is sent to the model when you choose "Read listings".',
     },
   ],
   staysLocal: [

@@ -8,11 +8,11 @@ import type { HttpJson, SourceCredentials } from '@ffr/core';
  * host, a plain User-Agent that names the app and nothing about the user, and
  * every answer kept on disk for a day so a board is fetched at most once a day.
  * Only the hosts of the chosen sources are ever contacted. This is also the
- * only place the user's USAJOBS and Adzuna keys are used: they are added to
+ * only place the user's USAJOBS, Adzuna and Bright Data keys are used: they are added to
  * the request here and never reach the cache, an error message or a log.
  */
 
-const ALLOWED_HOSTS = new Set(['boards-api.greenhouse.io', 'api.lever.co', 'api.ashbyhq.com', 'himalayas.app', 'data.usajobs.gov', 'api.adzuna.com']);
+const ALLOWED_HOSTS = new Set(['boards-api.greenhouse.io', 'api.lever.co', 'api.ashbyhq.com', 'himalayas.app', 'data.usajobs.gov', 'api.adzuna.com', 'api.brightdata.com']);
 // A company's Workday careers site, for example intel.wd1.myworkdayjobs.com.
 const WORKDAY_HOST = /^[a-z0-9-]+\.wd\d{1,3}\.myworkdayjobs\.com$/;
 const allowed = (host: string) => ALLOWED_HOSTS.has(host) || WORKDAY_HOST.test(host);
@@ -23,6 +23,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 // A page that does not change, such as one job's description, is kept this long.
 const LONG_MS = 60 * DAY_MS;
 const GAP_MS = 1000;
+// Bright Data collects in the background and is asked now and then whether it has finished.
+const BRIGHTDATA_GAP_MS = 4000;
 // Every company's Workday site sits behind one service, so they are paced as
 // one host and more slowly than the rest.
 const WORKDAY_GAP_MS = 2000;
@@ -80,11 +82,17 @@ export function createHttpJson(cacheDirectory: string, options: { ttlMs?: number
         url.searchParams.set('app_key', key.appKey);
       }
 
+      if (url.hostname === 'api.brightdata.com') {
+        const key = (await options.credentials?.())?.brightdata;
+        if (!key) throw new Error('No Bright Data key is saved.');
+        headers.authorization = `Bearer ${key.token}`;
+      }
+
       const workday = WORKDAY_HOST.test(url.hostname);
       if (workday && Date.now() < (restsUntil.get(url.hostname) ?? 0)) throw new Error('This Workday site asked the app to wait a few minutes ago, so it was not asked again yet. Collect again later.');
       let response: Response;
       for (let attempt = 1; ; attempt += 1) {
-        await (workday ? pace('workday', workdayGap) : pace(url.hostname, options.gapMs ?? GAP_MS));
+        await (workday ? pace('workday', workdayGap) : pace(url.hostname, options.gapMs ?? (url.hostname === 'api.brightdata.com' ? BRIGHTDATA_GAP_MS : GAP_MS)));
         try {
           response = await doFetch(url, { method: payload === undefined ? 'GET' : 'POST', body: payload, headers, redirect: 'error', signal: AbortSignal.timeout(TIMEOUT_MS) });
         } catch (err) {
@@ -109,8 +117,11 @@ export function createHttpJson(cacheDirectory: string, options: { ttlMs?: number
       } catch {
         throw new Error('The source did not send data this app can read.');
       }
-      await mkdir(cacheDirectory, { recursive: true });
-      await writeFile(file, text, 'utf8');
+      // "Accepted, not ready yet" (202) is not the answer, so it is not kept.
+      if (response.status !== 202) {
+        await mkdir(cacheDirectory, { recursive: true });
+        await writeFile(file, text, 'utf8');
+      }
       return json;
     },
   };

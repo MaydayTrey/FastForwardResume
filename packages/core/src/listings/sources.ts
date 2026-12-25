@@ -48,6 +48,7 @@ export const SOURCE_NAMES: Record<ListingSource, string> = {
   usajobs: 'USAJOBS',
   adzuna: 'Adzuna',
   himalayas: 'Himalayas',
+  linkedin: 'LinkedIn (through Bright Data)',
 };
 
 type Json = Record<string, unknown>;
@@ -442,6 +443,103 @@ export function readAdzuna(json: unknown): SourceListing[] {
         level: classifyLevel(title, text),
         text,
         postedOn: day(job.created),
+      };
+    })
+    .filter((row) => row.title !== '' && row.link !== '' && row.company !== '')
+    .map(internsAreEntry);
+}
+
+// ---- LinkedIn postings through Bright Data -----------------------------------
+//
+// Bright Data is a paid service that gathers public LinkedIn job pages. A
+// search is started, collected in the background on their side, and then
+// downloaded. Every posting returned is charged to the user's account, so each
+// search is capped. Request and answer shapes are from docs.brightdata.com as
+// read on 24 December 2026.
+
+const BRIGHTDATA = 'https://api.brightdata.com/datasets/v3';
+const LINKEDIN_DATASET = 'gd_lpfll7v5hcqtkxl6l';
+/** The most postings asked for per job title. */
+export const LINKEDIN_LIMIT = 50;
+
+export const linkedinTriggerUrl = (): string => `${BRIGHTDATA}/trigger?dataset_id=${LINKEDIN_DATASET}&notify=false&include_errors=true&type=discover_new&discover_by=keyword`;
+
+/**
+ * One search for all the titles. Level, type and remote filters are no longer
+ * honoured by this search, so those are judged here from each posting.
+ * `alreadyHeld` are LinkedIn job numbers not to return (and so not to pay for) again.
+ */
+export function linkedinSearch(titles: string[], target: Pick<Target, 'location'>, alreadyHeld: string[]): unknown {
+  return {
+    input: titles.map((title) => ({
+      location: target.location || 'United States',
+      // Quotation marks ask for the exact phrase.
+      keyword: `"${title.replace(/"/g, '')}"`,
+      country: 'US',
+      time_range: 'Past month',
+      company: '',
+      location_radius: '',
+      selective_search: true,
+      ...(alreadyHeld.length > 0 ? { jobs_to_not_include: alreadyHeld } : {}),
+    })),
+    limit_per_input: LINKEDIN_LIMIT,
+  };
+}
+
+/** The number Bright Data gives a search; it is asked for again by this number. */
+export function readBrightDataTrigger(json: unknown): string {
+  const id = str(obj(json).snapshot_id);
+  return /^[A-Za-z0-9_-]{4,80}$/.test(id) ? id : '';
+}
+export const brightDataProgressUrl = (snapshot: string): string => `${BRIGHTDATA}/progress/${snapshot}`;
+export const brightDataSnapshotUrl = (snapshot: string): string => `${BRIGHTDATA}/snapshot/${snapshot}?format=json`;
+
+/** `empty` is a search that finished and found nothing, which is not a failure. */
+export function readBrightDataProgress(json: unknown): { state: 'working' | 'ready' | 'empty' | 'failed'; message: string } {
+  const status = str(obj(json).status).toLowerCase();
+  const message = str(obj(json).error_message).slice(0, 200);
+  if (status === 'ready') return { state: 'ready', message: '' };
+  if (status === 'failed' || status === 'canceled') return { state: /no data found|snapshot is empty/i.test(message) ? 'empty' : 'failed', message };
+  return { state: 'working', message: '' };
+}
+
+/** The LinkedIn job number in a posting's address, such as 4012345678. */
+export function linkedinJobId(link: string): string {
+  return /linkedin\.com\/jobs\/view\/(?:[^/?#]*-)?(\d{6,})/i.exec(link)?.[1] ?? '';
+}
+
+const LINKEDIN_LEVELS: Record<string, string> = { internship: 'internship', 'entry level': 'entry level', associate: 'associate', director: 'director', executive: 'executive' };
+
+/** Null means the download was not ready; an array is the postings, without the ones that failed. */
+export function readLinkedin(json: unknown): SourceListing[] | null {
+  if (!Array.isArray(json)) return null;
+  return json
+    .map(obj)
+    .filter((job) => str(job.error) === '' && str(job.error_code) === '')
+    .map((job): SourceListing => {
+      const title = str(job.job_title).replace(/\s+/g, ' ');
+      // LinkedIn's page ends the text with its own "Show more Show less" buttons.
+      const text = (str(job.job_summary) || plain(str(job.job_description_formatted))).replace(/\s*Show more\s*Show less\s*$/i, '').trim();
+      const location = str(job.job_location);
+      // The address without its tracking part.
+      const link = webLink(str(job.url).split('?')[0]);
+      const country = str(job.country_code).toUpperCase();
+      // "Mid-Senior level" covers too much to mean anything, so it is left to the title and text.
+      const stated = LINKEDIN_LEVELS[str(job.job_seniority_level).toLowerCase()] ?? '';
+      return {
+        source: 'linkedin',
+        sourceListingId: str(job.job_posting_id) || link,
+        title,
+        company: str(job.company_name),
+        link,
+        applyLink: webLink(job.apply_link) || link,
+        location,
+        us: country === 'US' ? 'yes' : country !== '' ? 'no' : usStatus(location),
+        arrangement: arrangementOf('', `${title} ${location}`) ?? guessArrangement(text),
+        employmentType: classifyType(title, str(job.job_employment_type).replace(/-/g, ' ')),
+        level: classifyLevel(title, text, stated),
+        text,
+        postedOn: day(job.job_posted_date),
       };
     })
     .filter((row) => row.title !== '' && row.link !== '' && row.company !== '')

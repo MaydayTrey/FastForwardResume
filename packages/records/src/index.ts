@@ -418,7 +418,7 @@ export type ListingOrigin = z.infer<typeof ListingOriginSchema>;
 export const BoardSourceSchema = z.enum(['greenhouse', 'lever', 'ashby', 'workday']);
 export type BoardSource = z.infer<typeof BoardSourceSchema>;
 /** Where a listing came from. 'user' covers pasted, saved and imported listings. */
-export const ListingSourceSchema = z.enum(['user', 'greenhouse', 'lever', 'ashby', 'workday', 'himalayas', 'usajobs', 'adzuna']);
+export const ListingSourceSchema = z.enum(['user', 'greenhouse', 'lever', 'ashby', 'workday', 'himalayas', 'usajobs', 'adzuna', 'linkedin']);
 export type ListingSource = z.infer<typeof ListingSourceSchema>;
 
 /** What could be read from pasted text or a saved file, for the user to check. Nothing is stored yet. */
@@ -529,12 +529,14 @@ export const IndexProgressSchema = z.object({
 export type IndexProgress = z.infer<typeof IndexProgressSchema>;
 
 /** Search sites that need a free key the user registers for. */
-export const KeyedSourceSchema = z.enum(['usajobs', 'adzuna']);
+export const KeyedSourceSchema = z.enum(['usajobs', 'adzuna', 'brightdata']);
 export type KeyedSource = z.infer<typeof KeyedSourceSchema>;
 /** Whether each key is saved. The keys themselves never leave the server. */
 export const SourceKeyStatusSchema = z.object({
   usajobs: z.object({ configured: z.boolean(), savedAt: Timestamp.nullable() }),
   adzuna: z.object({ configured: z.boolean(), savedAt: Timestamp.nullable() }),
+  /** Bright Data, a paid service that supplies LinkedIn postings. */
+  brightdata: z.object({ configured: z.boolean(), savedAt: Timestamp.nullable() }).default({ configured: false, savedAt: null }),
 });
 export type SourceKeyStatus = z.infer<typeof SourceKeyStatusSchema>;
 

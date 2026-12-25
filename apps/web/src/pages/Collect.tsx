@@ -14,6 +14,7 @@ export const SOURCE_LABELS: Record<ListingSource, string> = {
   himalayas: 'Himalayas',
   usajobs: 'USAJOBS',
   adzuna: 'Adzuna',
+  linkedin: 'LinkedIn (through Bright Data)',
 };
 
 // Company boards confirmed to exist, offered as examples of the address format.
@@ -280,8 +281,8 @@ export function CollectCard({ go, onCollected }: { go: Go; onCollected: () => vo
 
 /** Keys for the two search sites that need one. A saved key is never shown again. */
 function SourceKeys({ keys, disabled, onChange }: { keys: SourceKeyStatus; disabled: boolean; onChange: (keys: SourceKeyStatus) => void }) {
-  const [first, setFirst] = useState({ usajobs: '', adzuna: '' });
-  const [second, setSecond] = useState({ usajobs: '', adzuna: '' });
+  const [first, setFirst] = useState<Record<KeyedSource, string>>({ usajobs: '', adzuna: '', brightdata: '' });
+  const [second, setSecond] = useState<Record<KeyedSource, string>>({ usajobs: '', adzuna: '', brightdata: '' });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string>();
 
@@ -301,12 +302,17 @@ function SourceKeys({ keys, disabled, onChange }: { keys: SourceKeyStatus; disab
   const save = (source: KeyedSource) => (event: FormEvent) => {
     event.preventDefault();
     void act(
-      () => (source === 'usajobs' ? api.setUsajobsKey({ email: first.usajobs, key: second.usajobs }) : api.setAdzunaKey({ appId: first.adzuna, appKey: second.adzuna })),
+      () =>
+        source === 'usajobs'
+          ? api.setUsajobsKey({ email: first.usajobs, key: second.usajobs })
+          : source === 'adzuna'
+            ? api.setAdzunaKey({ appId: first.adzuna, appKey: second.adzuna })
+            : api.setBrightDataKey({ token: second.brightdata }),
       source,
     );
   };
 
-  const SITES: { source: KeyedSource; name: string; about: string; signUp: string; firstLabel: string; secondLabel: string }[] = [
+  const SITES: { source: KeyedSource; name: string; about: string; signUp: string; firstLabel?: string; secondLabel: string }[] = [
     {
       source: 'usajobs',
       name: 'USAJOBS',
@@ -323,11 +329,19 @@ function SourceKeys({ keys, disabled, onChange }: { keys: SourceKeyStatus; disab
       firstLabel: 'Application ID',
       secondLabel: 'Application key',
     },
+    {
+      source: 'brightdata',
+      name: 'Bright Data',
+      about:
+        'LinkedIn postings with the full text, collected by Bright Data, a paid service: each posting it returns counts against your Bright Data account (5,000 a month were free in December 2026). The app asks for at most 50 postings for each job title, up to four titles, and does not repeat a search within a day unless you tick the box to ask again. A search takes a minute or two.',
+      signUp: 'https://brightdata.com/cp/setting/users',
+      secondLabel: 'Bright Data API key',
+    },
   ];
 
   return (
     <>
-      <h3>Search sites that need a free key</h3>
+      <h3>Search sites that need your own key</h3>
       {SITES.map((site) => (
         <div key={site.source} className="keyed">
           <p>
@@ -343,15 +357,17 @@ function SourceKeys({ keys, disabled, onChange }: { keys: SourceKeyStatus; disab
             </button>
           ) : (
             <form className="line" onSubmit={save(site.source)}>
-              <label className="field grow">
-                <span>{site.firstLabel}</span>
-                <input type="text" autoComplete="off" maxLength={200} value={first[site.source]} onChange={(e) => setFirst({ ...first, [site.source]: e.target.value })} />
-              </label>
+              {site.firstLabel && (
+                <label className="field grow">
+                  <span>{site.firstLabel}</span>
+                  <input type="text" autoComplete="off" maxLength={200} value={first[site.source]} onChange={(e) => setFirst({ ...first, [site.source]: e.target.value })} />
+                </label>
+              )}
               <label className="field grow">
                 <span>{site.secondLabel}</span>
                 <input type="password" autoComplete="off" maxLength={200} value={second[site.source]} onChange={(e) => setSecond({ ...second, [site.source]: e.target.value })} />
               </label>
-              <button type="submit" className="secondary" disabled={disabled || saving || first[site.source].trim() === '' || second[site.source].trim() === ''}>Save key</button>
+              <button type="submit" className="secondary" disabled={disabled || saving || (site.firstLabel !== undefined && first[site.source].trim() === '') || second[site.source].trim() === ''}>Save key</button>
             </form>
           )}
         </div>

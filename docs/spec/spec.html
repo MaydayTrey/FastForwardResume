@@ -80,7 +80,7 @@
     <tr><td><span class="tag wont">Won't</span> Shared repository of other people's resumes and outcomes</td><td>Needs a hosted back end, accounts, consent and anonymisation of personal data, and moderation of self-reported outcomes. It conflicts with "nothing hosted". The local repository (E8) uses the same data model so it can feed a shared one in a later release.</td></tr>
     <tr><td><span class="tag wont">Won't</span> Unattended submission of applications</td><td>The user reviews and submits every application. Bulk automated submission breaches most application sites' terms and triggers bot defences.</td></tr>
     <tr><td><span class="tag wont">Won't</span> Applications for people who do not exist</td><td>Only the user's real resume versions are sent.</td></tr>
-    <tr><td><span class="tag wont">Won't</span> Collecting listings from sites that prohibit it</td><td>Sources are limited to those whose terms allow collection, plus listings the user adds. One exception, decided by the owner on 24 December 2026: while the app runs only on its user's own computer, it reads the Workday careers sites of companies the user adds, slowly and without disguise. This exception ends if the app is hosted; a licensed API replaces it then.</td></tr>
+    <tr><td><span class="tag wont">Won't</span> Collecting listings from sites that prohibit it</td><td>Sources are limited to those whose terms allow collection, plus listings the user adds. One exception, decided by the owner on 24 December 2026: while the app runs only on its user's own computer, it reads the Workday careers sites of companies the user adds, slowly and without disguise. This exception ends if the app is hosted; a licensed API replaces it then. A second exception, decided by the owner on 24 December 2026 on the same terms: LinkedIn postings bought through Bright Data, a third-party collector, with the user's own Bright Data key. The app does not read LinkedIn itself.</td></tr>
     <tr><td><span class="tag wont">Won't</span> Emulating a named ATS product's internals</td><td>Not public. Labelled lenses are used instead (section 4.1).</td></tr>
     <tr><td><span class="tag wont">Won't</span> Regions outside the USA; mobile app; cloud sync</td><td>Out of scope for the first release.</td></tr>
   </tbody>
@@ -393,7 +393,7 @@ rest is built.</p>
   <li>The repository is local first; the shared, multi-user repository is a later release.</li>
   <li>Listing sources for the first release are those chosen by the RR-0 spike (section 4.2).</li>
   <li>The outcome flow is a node tree following the reference image (section 4.7).</li>
-  <li>Listings are not scraped from sites that prohibit it. Sources are employer feeds, licensed APIs, and listings the user adds or imports. The one exception is Workday careers sites, for personal local use only (see scope).</li>
+  <li>Listings are not scraped from sites that prohibit it. Sources are employer feeds, licensed APIs, and listings the user adds or imports. The two exceptions, both for personal local use only, are Workday careers sites and LinkedIn postings bought through Bright Data (see scope).</li>
 </ul>
 
 <h2>11. Open decisions</h2>

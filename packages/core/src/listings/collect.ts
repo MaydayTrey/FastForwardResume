@@ -15,6 +15,14 @@ import type { BoardRepository, CatalogueRepository, ListingRepository } from './
 import {
   ADZUNA_PAGE,
   adzunaUrl,
+  brightDataProgressUrl,
+  brightDataSnapshotUrl,
+  linkedinJobId,
+  linkedinSearch,
+  linkedinTriggerUrl,
+  readBrightDataProgress,
+  readBrightDataTrigger,
+  readLinkedin,
   boardUrl,
   himalayasUrl,
   parseBoardUrl,
@@ -56,6 +64,9 @@ const WORKDAY_PAGES = 2;
 /** The most job pages opened on one Workday site in one run; each is a separate request. */
 export const MAX_WORKDAY_JOBS = 15;
 const KEYED_PAGES = 2;
+/** How many times Bright Data is asked whether a search has finished (a few seconds apart), and how many held postings it is told to skip. */
+const BRIGHTDATA_POLLS = 75;
+const MAX_LINKEDIN_EXCLUDED = 2000;
 
 const nameOf = (tenant: string) => tenant.replace(/[-_]+/g, ' ').replace(/\b[a-z]/g, (c) => c.toUpperCase());
 
@@ -280,7 +291,7 @@ export async function collectListings(deps: CollectDeps, ownerId: OwnerId, run: 
     await take(opened, result);
   };
 
-  const searches: { source: 'himalayas' | 'usajobs' | 'adzuna'; read(result: SourceResult): Promise<void> }[] = [];
+  const searches: { source: 'himalayas' | 'usajobs' | 'adzuna' | 'linkedin'; read(result: SourceResult): Promise<void> }[] = [];
   // Himalayas covers remote roles only, so it is asked only when the target accepts remote work.
   if (target.arrangements.includes('remote')) {
     searches.push({
@@ -323,6 +334,37 @@ export async function collectListings(deps: CollectDeps, ownerId: OwnerId, run: 
             if (rows.length < ADZUNA_PAGE) break;
           }
         }
+      },
+    });
+  }
+
+  // LinkedIn, through Bright Data, is asked only when the user has saved a Bright Data key.
+  if (keys.brightdata.configured) {
+    searches.push({
+      source: 'linkedin',
+      read: async (result) => {
+        // Postings held since before today are named so they are not returned, and paid for, again.
+        // Today's are left out of the list so that a second run today asks the same question and reuses the answer.
+        const today = started.toISOString().slice(0, 10);
+        const held = (await deps.listings.list(ownerId))
+          .filter((l) => l.source === 'linkedin' && l.addedAt.slice(0, 10) < today)
+          .map((l) => linkedinJobId(l.link))
+          .filter((id) => id !== '')
+          .sort()
+          .slice(0, MAX_LINKEDIN_EXCLUDED);
+        const snapshot = readBrightDataTrigger(await deps.http.getJson(linkedinTriggerUrl(), linkedinSearch(titles.slice(0, MAX_SEARCH_TITLES), target, held), keep));
+        if (snapshot === '') throw new Error('Bright Data did not start the search.');
+        // Bright Data collects in the background; the fetcher spaces these questions a few seconds apart.
+        for (let asked = 0; ; asked += 1) {
+          const progress = readBrightDataProgress(await deps.http.getJson(brightDataProgressUrl(snapshot), undefined, 'fresh'));
+          if (progress.state === 'empty') return;
+          if (progress.state === 'failed') throw new Error(`Bright Data could not finish the search${progress.message ? `: ${progress.message}` : '.'}`);
+          if (progress.state === 'ready') break;
+          if (asked >= BRIGHTDATA_POLLS || run.shouldStop?.()) throw new Error('Bright Data is still collecting. Collect again in a few minutes; the same search is picked up, not started again.');
+        }
+        const rows = readLinkedin(await deps.http.getJson(brightDataSnapshotUrl(snapshot), undefined, 'long'));
+        if (rows === null) throw new Error('Bright Data is still preparing the results. Collect again in a minute; the same search is picked up, not started again.');
+        await take(rows, result);
       },
     });
   }

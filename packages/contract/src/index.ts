@@ -238,6 +238,7 @@ export const contract = {
   getSourceKeys: route('GET', '/api/settings/source-keys', NoInput, SourceKeyStatusSchema),
   setUsajobsKey: route('POST', '/api/settings/source-keys/usajobs', z.object({ email: z.string().min(3).max(200), key: z.string().min(1).max(200) }).strict(), SourceKeyStatusSchema),
   setAdzunaKey: route('POST', '/api/settings/source-keys/adzuna', z.object({ appId: z.string().min(1).max(80), appKey: z.string().min(1).max(200) }).strict(), SourceKeyStatusSchema),
+  setBrightDataKey: route('POST', '/api/settings/source-keys/brightdata', z.object({ token: z.string().min(1).max(300) }).strict(), SourceKeyStatusSchema),
   removeSourceKey: route('DELETE', '/api/settings/source-keys', z.object({ source: KeyedSourceSchema }).strict(), SourceKeyStatusSchema),
   getStarterLists: route('GET', '/api/boards/starter', NoInput, z.object({ lists: z.array(StarterListSchema).max(10) })),
   addStarterCompanies: route('POST', '/api/boards/starter', z.object({ listId: z.string().min(1).max(40) }).strict(), z.object({ added: z.number().int().nonnegative(), boards: z.array(BoardSchema).max(400) })),

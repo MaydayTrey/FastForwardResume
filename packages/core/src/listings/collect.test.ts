@@ -399,7 +399,7 @@ describe('Workday, USAJOBS and Adzuna', () => {
     await expect(k.setUsajobsKey(secrets, () => NOW, OWNER, { email: 'not an email', key: 'k'.repeat(30) })).rejects.toMatchObject({ code: 'invalid_source_key' });
     await k.setUsajobsKey(secrets, () => NOW, OWNER, { email: 'person@example.com', key: 'k'.repeat(30) });
     await k.setAdzunaKey(secrets, () => NOW, OWNER, { appId: 'abc12345', appKey: 'f'.repeat(32) });
-    expect(await k.getSourceKeyStatus(secrets, OWNER)).toEqual({ usajobs: { configured: true, savedAt: NOW.toISOString() }, adzuna: { configured: true, savedAt: NOW.toISOString() } });
+    expect(await k.getSourceKeyStatus(secrets, OWNER)).toEqual({ usajobs: { configured: true, savedAt: NOW.toISOString() }, adzuna: { configured: true, savedAt: NOW.toISOString() }, brightdata: { configured: false, savedAt: null } });
 
     const report = await collectListings(deps, OWNER);
     expect(report.sources.map((r) => [r.source, r.fetched, r.added, r.error])).toEqual([['usajobs', 1, 1, ''], ['adzuna', 1, 1, '']]);
@@ -489,5 +489,89 @@ describe('the catalogue of Workday jobs', () => {
     await deps.catalogue.save(OWNER, board.id, [{ path: '/job/Austin/Closed_1', title: 'Closed', location: 'Austin, TX', postedOn: null, firstSeenAt: '2026-11-01T00:00:00.000Z' }], '2026-11-01T00:00:00.000Z');
     await c.buildCatalogue(deps, OWNER);
     expect((await deps.catalogue.list(OWNER, board.id)).map((j) => j.title)).not.toContain('Closed');
+  });
+});
+
+describe('LinkedIn postings through Bright Data', () => {
+  const LONG = 'You will write SQL and build dashboards for the operations team. '.repeat(4);
+  const posting = (id: string, extra: Record<string, unknown> = {}) => ({
+    url: `https://www.linkedin.com/jobs/view/data-analyst-at-initrode-${id}?_l=en`,
+    job_posting_id: id,
+    job_title: 'Data Analyst',
+    company_name: `Initrode ${id}`,
+    job_location: 'Austin, TX (Hybrid)',
+    job_summary: `${LONG} Show more Show less`,
+    job_seniority_level: 'Entry level',
+    job_employment_type: 'Full-time',
+    job_posted_date: '2026-12-20T09:48:59.171Z',
+    apply_link: null,
+    country_code: 'US',
+    ...extra,
+  });
+
+  async function world(pages: (s: typeof import('./sources.ts')) => Record<string, unknown>) {
+    const s = await import('./sources.ts');
+    const k = await import('./sourceKeys.ts');
+    const made = setup(pages(s));
+    await made.targets.save(OWNER, { ...TARGET, arrangements: ['hybrid'] });
+    await k.setBrightDataKey(made.secrets, () => NOW, OWNER, { token: 'x'.repeat(64) });
+    return { ...made, s };
+  }
+  const key = (s: typeof import('./sources.ts'), held: string[] = []) => `${s.linkedinTriggerUrl()} ${JSON.stringify(s.linkedinSearch(['Data Analyst', 'Business Intelligence Analyst'], { location: '' }, held))}`;
+
+  it('asks once for all titles with a cap, waits for the search, and keeps the postings that fit', async () => {
+    const { deps, http, s } = await world((s) => ({
+      [key(s)]: { snapshot_id: 'sd_abc123' },
+      [s.brightDataProgressUrl('sd_abc123')]: { status: 'ready' },
+      [s.brightDataSnapshotUrl('sd_abc123')]: [
+        posting('4000000001'),
+        posting('4000000002', { job_title: 'Senior Data Analyst' }),
+        posting('4000000003', { country_code: 'GB', job_location: 'London' }),
+        { input: { keyword: 'x' }, error: 'Page not found', error_code: 'dead_page' },
+      ],
+    }));
+    const search = s.linkedinSearch(['Data Analyst'], { location: '' }, []) as { input: Record<string, unknown>[]; limit_per_input: number };
+    expect(search.limit_per_input).toBe(50);
+    expect(search.input[0]).toMatchObject({ keyword: '"Data Analyst"', location: 'United States', country: 'US', time_range: 'Past month', selective_search: true });
+    expect(search.input[0]).not.toHaveProperty('jobs_to_not_include');
+
+    const report = await collectListings(deps, OWNER);
+    expect(report.sources.find((r) => r.source === 'linkedin')).toMatchObject({ fetched: 3, matched: 1, added: 1, error: '' });
+    const stored = (await deps.listings.list(OWNER)).find((l) => l.source === 'linkedin')!;
+    expect(stored).toMatchObject({ title: 'Data Analyst', link: 'https://www.linkedin.com/jobs/view/data-analyst-at-initrode-4000000001', applyLink: 'https://www.linkedin.com/jobs/view/data-analyst-at-initrode-4000000001', postedOn: '2026-12-20', level: 'entry', employmentType: 'full_time', arrangement: 'hybrid' });
+    expect(stored.text).not.toMatch(/Show more/);
+    expect(http.requests.filter((r) => r.includes('/trigger'))).toHaveLength(1);
+    expect(s.linkedinJobId(stored.link)).toBe('4000000001');
+  });
+
+  it('is not asked at all without a key', async () => {
+    const { deps, http } = setup();
+    await deps.targets.save(OWNER, TARGET);
+    const report = await collectListings(deps, OWNER);
+    expect(report.sources.some((r) => r.source === 'linkedin')).toBe(false);
+    expect(http.requests.some((r) => r.includes('brightdata'))).toBe(false);
+  });
+
+  it('treats a search that found nothing as empty, and reports one that failed or is not finished', async () => {
+    const empty = await world((s) => ({ [key(s)]: { snapshot_id: 'sd_empty' }, [s.brightDataProgressUrl('sd_empty')]: { status: 'failed', error_message: 'No data found in discovery' } }));
+    expect((await collectListings(empty.deps, OWNER)).sources.find((r) => r.source === 'linkedin')).toMatchObject({ fetched: 0, error: '' });
+
+    const failed = await world((s) => ({ [key(s)]: { snapshot_id: 'sd_bad' }, [s.brightDataProgressUrl('sd_bad')]: { status: 'failed', error_message: 'Input validation failed: location' } }));
+    expect((await collectListings(failed.deps, OWNER)).sources.find((r) => r.source === 'linkedin')!.error).toMatch(/could not finish the search: Input validation failed/);
+
+    const building = await world((s) => ({ [key(s)]: { snapshot_id: 'sd_soon' }, [s.brightDataProgressUrl('sd_soon')]: { status: 'ready' }, [s.brightDataSnapshotUrl('sd_soon')]: { status: 'building', message: 'Snapshot is building, try again in 10s' } }));
+    expect((await collectListings(building.deps, OWNER)).sources.find((r) => r.source === 'linkedin')!.error).toMatch(/still preparing/);
+
+    const slow = await world((s) => ({ [key(s)]: { snapshot_id: 'sd_slow' }, [s.brightDataProgressUrl('sd_slow')]: { status: 'running' } }));
+    const report = await collectListings(slow.deps, OWNER, { shouldStop: () => slow.http.requests.some((r) => r.includes('/progress/')) });
+    expect(report.sources.find((r) => r.source === 'linkedin')?.error ?? 'stopped before LinkedIn').toMatch(/still collecting|stopped before/);
+  });
+
+  it('reads the level from the title before the label, and ignores "Mid-Senior level"', async () => {
+    const s = await import('./sources.ts');
+    const rows = s.readLinkedin([posting('1', { job_title: 'Senior Data Analyst', job_seniority_level: 'Entry level' }), posting('2', { job_seniority_level: 'Mid-Senior level', job_title: 'Data Analyst Intern', job_employment_type: 'Internship' })])!;
+    expect(rows.map((r) => [r.level, r.employmentType])).toEqual([['senior', 'full_time'], ['entry', 'internship']]);
+    expect(s.readLinkedin({ status: 'building' })).toBeNull();
+    expect(s.readBrightDataTrigger({ snapshot_id: '../x' })).toBe('');
   });
 });

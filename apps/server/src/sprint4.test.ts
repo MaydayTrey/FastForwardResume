@@ -191,7 +191,7 @@ describe('RR-11 requirements', () => {
     await expect(api.extractRequirements({ limit: 5, skip: [] })).rejects.toMatchObject({ code: 'notice_not_acknowledged' });
     expect(modelRequests).toHaveLength(0);
     const notice = await api.getPrivacyNotice({});
-    expect(notice.version).toBe(4);
+    expect(notice.version).toBe(5);
     await api.acknowledgePrivacyNotice({ version: notice.version });
   });
 
@@ -276,7 +276,13 @@ describe('starter list of employers', () => {
 
 describe('keys for search sites', () => {
   it('saves and removes a key without ever returning it', async () => {
-    expect(await api.getSourceKeys({})).toEqual({ usajobs: { configured: false, savedAt: null }, adzuna: { configured: false, savedAt: null } });
+    expect(await api.getSourceKeys({})).toEqual({ usajobs: { configured: false, savedAt: null }, adzuna: { configured: false, savedAt: null }, brightdata: { configured: false, savedAt: null } });
+    // A Bright Data key is saved and removed the same way, and is never returned.
+    const bright = await api.setBrightDataKey({ token: 'b'.repeat(64) });
+    expect(bright.brightdata.configured).toBe(true);
+    expect(JSON.stringify(bright)).not.toContain('bbbbbbbb');
+    await expect(api.setBrightDataKey({ token: 'short' })).rejects.toThrow(/does not look like/);
+    expect((await api.removeSourceKey({ source: 'brightdata' })).brightdata.configured).toBe(false);
     await expect(api.setAdzunaKey({ appId: 'x', appKey: 'short' })).rejects.toThrow('Adzuna');
     const saved = await api.setAdzunaKey({ appId: 'abc12345', appKey: 'f'.repeat(32) });
     expect(saved.adzuna.configured).toBe(true);
