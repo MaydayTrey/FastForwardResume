@@ -50,7 +50,13 @@ export function createOwnerRepository(db: Db): OwnerRepository {
       return rows[0];
     },
     async create(owner) {
-      await db.insert(owners).values(owner);
+      await db.insert(owners).values({ ...owner, name: owner.name ?? '' });
+    },
+    async list() {
+      return db.select().from(owners).orderBy(asc(owners.createdAt));
+    },
+    async setName(id, name) {
+      await db.update(owners).set({ name }).where(eq(owners.id, id));
     },
   };
 }

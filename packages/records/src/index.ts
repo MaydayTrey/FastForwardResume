@@ -116,6 +116,18 @@ export type TitleSuggestion = z.infer<typeof TitleSuggestionSchema>;
 
 export const MAX_TITLE_SUGGESTIONS = 12;
 
+/** RR-8: a plain summary of the target role at the chosen level. General knowledge from the model, not from the user's listings. */
+export const RoleSummarySchema = z.object({
+  title: text(160),
+  level: ExperienceLevelSchema,
+  employmentType: EmploymentTypeSchema,
+  summary: text(700),
+  dayToDay: z.array(text(240)).min(1).max(8),
+  requirements: z.array(text(240)).min(1).max(10),
+  writtenAt: Timestamp,
+});
+export type RoleSummary = z.infer<typeof RoleSummarySchema>;
+
 export const TargetSchema = TargetInputSchema.extend({
   /** Other titles this job goes by (RR-6). Empty until discovery has run. */
   suggestedTitles: z.array(TitleSuggestionSchema).max(MAX_TITLE_SUGGESTIONS),

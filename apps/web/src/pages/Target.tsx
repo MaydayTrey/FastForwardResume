@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
-import type { Arrangement, EmploymentType, ExperienceLevel, Target, TargetInput } from '@ffr/contract';
+import type { Arrangement, EmploymentType, ExperienceLevel, RoleSummary, Target, TargetInput } from '@ffr/contract';
 import type { Go } from '../App.tsx';
 import { api } from '../api.ts';
 import { message } from '../util.ts';
@@ -30,7 +30,22 @@ export function TargetPage({ keyConfigured, go }: { keyConfigured: boolean | und
   const [target, setTarget] = useState<Target | null>();
   const [form, setForm] = useState<TargetInput>(EMPTY);
   const [chosen, setChosen] = useState<string[]>([]);
-  const [busy, setBusy] = useState<'save' | 'discover' | 'choose'>();
+  const [busy, setBusy] = useState<'save' | 'discover' | 'choose' | 'describe'>();
+  const [summary, setSummary] = useState<RoleSummary | null>(null);
+  const loadSummary = () => api.getRoleSummary({}).then((r) => setSummary(r.summary)).catch(() => setSummary(null));
+  // A summary belongs to one title, level and type, so it is looked up again whenever the saved target changes.
+  useEffect(() => void loadSummary(), [target?.title, target?.level, target?.employmentType]);
+  const describe = async () => {
+    setError(undefined);
+    setBusy('describe');
+    try {
+      setSummary((await api.writeRoleSummary({})).summary);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'That did not work.');
+    } finally {
+      setBusy(undefined);
+    }
+  };
   const [error, setError] = useState<string>();
 
   const show = (t: Target | null) => {
@@ -136,6 +151,37 @@ export function TargetPage({ keyConfigured, go }: { keyConfigured: boolean | und
           </button>
         </div>
       </form>
+
+      {target && (
+        <section className="card">
+          <h2>What this job is</h2>
+          {summary ? (
+            <>
+              <p>{summary.summary}</p>
+              <div className="two">
+                <div>
+                  <h3>Day to day</h3>
+                  <ul>{summary.dayToDay.map((line) => <li key={line}>{line}</li>)}</ul>
+                </div>
+                <div>
+                  <h3>What employers typically ask for</h3>
+                  <ul>{summary.requirements.map((line) => <li key={line}>{line}</li>)}</ul>
+                </div>
+              </div>
+              <p className="fine">General knowledge from the model about <strong>{summary.title}</strong> at your level, not taken from your listings. The Patterns page shows what the listings you hold actually ask for.</p>
+            </>
+          ) : (
+            <>
+              <p>A plain description of <strong>{target.title}</strong> at your level: what the work is day to day and what employers typically ask for. This sends your title, level and employment type to the model provider (about a cent).</p>
+              {keyConfigured === false ? <p className="error">Add your API key in Setup first.</p> : (
+                <button type="button" disabled={busy !== undefined || formDirty} onClick={() => void describe()}>
+                  {busy === 'describe' ? 'Writing…' : 'Describe this role'}
+                </button>
+              )}
+            </>
+          )}
+        </section>
+      )}
 
       {target && (
         <section className="card">

@@ -7,6 +7,11 @@ export function memoryOwners(): OwnerRepository {
   return {
     findFirst: async () => owners[0],
     create: async (owner) => void owners.push(owner),
+    list: async () => [...owners],
+    setName: async (id, name) => {
+      const owner = owners.find((o) => o.id === id);
+      if (owner) owner.name = name;
+    },
   };
 }
 

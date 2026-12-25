@@ -9,6 +9,7 @@ import { boolean, date, integer, jsonb, pgTable, primaryKey, text, timestamp, un
 
 export const owners = pgTable('owners', {
   id: uuid('id').primaryKey(),
+  name: text('name').notNull().default(''),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
 });
 

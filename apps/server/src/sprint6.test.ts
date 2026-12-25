@@ -114,6 +114,7 @@ const RIVAL = {
   summary: 'The rival, narrowly. Both have one internship, but the rival can show a project.',
 };
 const CONSENSUS = { verdict: 'advance', statement: 'We would not interview on this resume. The internship is relevant but there is no independent work.', settled: 'The hiring manager\'s point about independent work outweighed the tidy first impression.', strengths: ['A relevant internship with a number attached.', ''], concerns: ['No project of their own.'], change: 'Add one project built alone and say what it does.' };
+const ROLE_SUMMARY = { summary: 'Turns raw records into reports that people in the business use to decide things.', dayToDay: ['Write SQL queries to pull data', 'Build and update dashboards'], requirements: ['Often a degree in a quantitative subject, in progress for an internship', 'SQL'] };
 const reply = (request: ModelRequest): unknown =>
   request.system.startsWith('You read one US job listing') ? LISTING_REQUIREMENTS
   : request.system.startsWith('You check a resume') ? MATCH
@@ -121,6 +122,7 @@ const reply = (request: ModelRequest): unknown =>
   : request.system.startsWith('You are the hiring manager') ? MANAGER
   : request.system.startsWith('You help a job seeker see') ? (request.prompt.includes('<hired') ? { ...RIVAL, typical: [RIVAL.rival.experience[0], 'A line the rival does not have'] } : RIVAL)
   : request.system.startsWith('Two people who have each read') ? CONSENSUS
+  : request.system.startsWith('You explain a job to someone') ? ROLE_SUMMARY
   : ADDITIONS;
 const step = async (input: Parameters<typeof api.runAnalysisStep>[0]) => (await api.runAnalysisStep(input)).analysis;
 const sentTo = (start: string) => modelRequests.filter((r) => r.system.startsWith(start));
@@ -384,6 +386,26 @@ describe('the joint verdict', () => {
 
   it('is cleared when a reader reads again at another setting', async () => {
     expect((await step({ step: 'recruiter', competition: 'high' })).consensus).toBeNull();
+  });
+});
+
+describe('RR-8 a plain summary of the role', () => {
+  it('is written from the title, level and type alone, kept, and not shown once the target changes', async () => {
+    const target = (await api.getTarget({})).target!;
+    expect((await api.getRoleSummary({})).summary).toBeNull();
+    const { summary } = await api.writeRoleSummary({});
+    expect(summary).toMatchObject({ ...ROLE_SUMMARY, title: target.title, level: target.level, employmentType: target.employmentType });
+    const sent = sentTo('You explain a job to someone').at(-1)!.prompt;
+    expect(sent.split('\n')).toHaveLength(3);
+    expect(sent).toContain(`Role: ${target.title}`);
+    expect(sent).not.toMatch(/Ada|@|resume/i);
+    expect((await api.getRoleSummary({})).summary).toMatchObject(ROLE_SUMMARY);
+    // Another level is another job to describe.
+    const { title, employmentType, arrangements, location } = target;
+    await api.saveTarget({ title, level: target.level === 'senior' ? 'mid' : 'senior', employmentType, arrangements, location });
+    expect((await api.getRoleSummary({})).summary).toBeNull();
+    await api.saveTarget({ title, level: target.level, employmentType, arrangements, location });
+    expect((await api.getRoleSummary({})).summary).toMatchObject(ROLE_SUMMARY);
   });
 });
 

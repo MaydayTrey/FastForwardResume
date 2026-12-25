@@ -1389,3 +1389,29 @@ Requirement names are matched across listings (Sprint 4)
     passes, spec at 0.9 with 186 of 256 points accepted and 70 remaining.
   - Merged listings-per-target and sprint-9 to main. Indeed stays off by
     default, the owner's choice.
+
+25 Dec 2026 - Sprint 10 built (awaiting review)
+  - The owner chose Sprint 10 from the "Later" list: RR-52 (separate
+    profiles), RR-8 (role summary) and RR-32 (tracker CSV), 13 points.
+    Spec raised to 0.10.
+  - RR-52. Every table already carried an owner, so a person is an
+    owner with a name. The header has a "Working for" menu: switch, add
+    a person, rename. The person in use is remembered (settings key
+    activePerson, kept under the first person) and each request is
+    answered for them. Everything entered before this sprint, a friend's
+    resume included, belongs to the first person ("Person 1" until
+    renamed). Decisions: keys (Anthropic, USAJOBS, Adzuna, Bright Data)
+    belong to the installation and are shared, so every person's paid
+    requests are charged to the same accounts; each new person accepts
+    the privacy notice themselves; at most 12 people; a person cannot be
+    removed yet; there is no password between people.
+  - RR-8. "Describe this role" on the Target role page: one request
+    with the title, level and employment type only (about a cent),
+    kept for that target, labelled as general knowledge and not as a
+    reading of the listings. Privacy notice raised to version 14.
+  - RR-32. Applications page: export to CSV (one row an application,
+    stages in one cell) and import of the same columns. Rows already
+    held are skipped, unreadable rows are listed by line, formula-like
+    cells are made plain text. No model, nothing leaves the computer.
+  - Checks: 341 tests pass, typecheck clean, demo copy checked on
+    screen (switcher, role summary, CSV import and export).

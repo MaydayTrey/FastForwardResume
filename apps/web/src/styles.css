@@ -1510,3 +1510,13 @@ ul.hired li { margin: 0.25rem 0; }
 
 fieldset.sources { display: flex; flex-wrap: wrap; gap: 0.4rem 1.4rem; margin: 0 0 0.9rem; padding: 0.7rem 1rem; border: 1px solid var(--line); border-radius: 8px; }
 fieldset.sources legend { padding: 0 0.4rem; font-weight: 600; }
+
+label.person { display: flex; align-items: center; gap: 0.4rem; font-size: 0.85rem; white-space: nowrap; }
+label.person select { padding: 0.2rem 0.4rem; max-width: 12rem; }
+label.person .error { white-space: normal; }
+
+details.csv summary { cursor: pointer; font-weight: 600; }
+details.csv .line { margin-top: 0.6rem; align-items: flex-end; }
+
+.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 0.4rem 2rem; }
+.two h3 { margin: 0.6rem 0 0.2rem; }

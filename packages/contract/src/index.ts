@@ -12,6 +12,7 @@ import {
   VariantPreviewSchema,
   FocusSchema,
   HiredBaselineSchema,
+  RoleSummarySchema,
   ListingMatchesSchema,
   TailoredResumeSchema,
   ListingFreshnessSchema,
@@ -139,7 +140,17 @@ export type ApiKeyStatus = z.infer<typeof ApiKeyStatusSchema>;
 export const HiredBaselineStateSchema = z.object({ baseline: HiredBaselineSchema.nullable(), lines: z.array(z.string()).max(12), role: z.string(), blocked: z.string(), outdated: z.boolean(), companies: z.number(), limit: z.number(), minPeople: z.number() });
 export type HiredBaselineState = z.infer<typeof HiredBaselineStateSchema>;
 
+export const PersonSchema = z.object({ id: z.uuid(), name: z.string(), current: z.boolean() });
+export type Person = z.infer<typeof PersonSchema>;
+const PeopleSchema = z.object({ people: z.array(PersonSchema) });
+const PersonName = z.string().trim().min(1).max(60);
+
 export const contract = {
+  // RR-52: more than one person in one installation.
+  listPeople: route('GET', '/api/people', NoInput, PeopleSchema),
+  addPerson: route('POST', '/api/people', z.object({ name: PersonName }).strict(), PeopleSchema),
+  switchPerson: route('POST', '/api/people/switch', z.object({ id: z.uuid() }).strict(), PeopleSchema),
+  renamePerson: route('POST', '/api/people/rename', z.object({ id: z.uuid(), name: PersonName }).strict(), PeopleSchema),
   getStatus: route('GET', '/api/status', NoInput, StatusSchema),
   getPrivacyNotice: route('GET', '/api/privacy-notice', NoInput, PrivacyNoticeSchema),
   acknowledgePrivacyNotice: route(
@@ -180,6 +191,9 @@ export const contract = {
   getTarget: route('GET', '/api/target', NoInput, z.object({ target: TargetSchema.nullable() })),
   saveTarget: route('PUT', '/api/target', TargetInputSchema, TargetSchema),
   discoverTitles: route('POST', '/api/target/title-discovery', NoInput, TargetSchema),
+  // RR-8: a plain summary of the role at the chosen level.
+  getRoleSummary: route('GET', '/api/target/summary', NoInput, z.object({ summary: RoleSummarySchema.nullable() })),
+  writeRoleSummary: route('POST', '/api/target/summary', NoInput, z.object({ summary: RoleSummarySchema })),
   chooseTitles: route(
     'PUT',
     '/api/target/chosen-titles',
@@ -229,6 +243,9 @@ export const contract = {
     z.object({ applicationId: z.uuid(), stageId: z.uuid() }).strict(),
     ApplicationSchema,
   ),
+  // RR-32: the tracker as a CSV file. Made and read on this computer.
+  exportApplications: route('GET', '/api/applications/export', NoInput, z.object({ csv: z.string(), fileName: z.string(), count: z.number() })),
+  importApplications: route('POST', '/api/applications/import', z.object({ csv: z.string().min(1).max(2_000_000), resumeVersionId: z.uuid() }).strict(), z.object({ added: z.number(), skipped: z.number(), errors: z.array(z.object({ row: z.number(), message: z.string() })).max(50) })),
   getResumeSnapshot: route('POST', '/api/applications/snapshot', z.object({ applicationId: z.uuid() }).strict(), ResumeSnapshotSchema),
   listCompanies: route('GET', '/api/companies', NoInput, z.object({ companies: z.array(CompanySummarySchema).max(5000) })),
   mergeCompanies: route(

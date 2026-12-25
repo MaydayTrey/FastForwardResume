@@ -8,12 +8,17 @@ export type OwnerId = string;
 export interface Owner {
   id: OwnerId;
   createdAt: Date;
+  /** The person's name as the user typed it; empty for the first one until it is named (RR-52). */
+  name?: string;
 }
 
 export interface OwnerRepository {
   /** The earliest-created owner, if any exists. */
   findFirst(): Promise<Owner | undefined>;
   create(owner: Owner): Promise<void>;
+  /** Every owner, earliest first. */
+  list(): Promise<Owner[]>;
+  setName(id: OwnerId, name: string): Promise<void>;
 }
 
 export interface SettingsRepository {

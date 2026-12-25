@@ -7,7 +7,7 @@ import type { Clock, OwnerId, SettingsRepository } from './ports.ts';
  * Raise NOTICE_VERSION whenever what leaves the machine changes; the user is
  * then asked to read it again.
  */
-export const NOTICE_VERSION = 13;
+export const NOTICE_VERSION = 14;
 
 export interface NoticeItem {
   what: string;
@@ -61,7 +61,7 @@ const NOTICE: Omit<PrivacyNotice, 'acknowledgedAt'> = {
     {
       what: 'Your target and plan settings',
       detail:
-        'The job title, level and employment type you choose are sent when you choose "Find alternate titles". Later builds also send your work arrangement and the timeframe and options you set for a roadmap.',
+        'The job title, level and employment type you choose are sent when you choose "Find alternate titles" or "Describe this role". Later builds also send your work arrangement and the timeframe and options you set for a roadmap.',
     },
     {
       what: 'Your API key',
