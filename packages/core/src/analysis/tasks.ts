@@ -87,14 +87,14 @@ export interface ReviewInput {
 
 /** The bar for advancing. Only the bar moves with the setting; the reading itself stays as honest. */
 export const BARS: Record<Competition, string> = {
-  few: 'This is a small or local employer with few applicants for this opening. Advance a resume that plausibly fits the role at this level and would be worth a conversation; reject only for a clear mismatch or a real problem.',
-  typical: 'Applicants far outnumber openings. Advance only if this resume would stand among the stronger ones for this role at this level; do not be kind.',
-  high: 'This is one of the most sought-after employers in the field, with well over a thousand applicants for this opening; about one in fifty is advanced. The default here is reject. A resume that meets the requirements and reads well is the ordinary case in this pile and is rejected. Advance only if the resume shows something few applicants at this level have (for example work used by real users or at real scale, a selective earlier internship, a notable award or publication, or a project of unusual depth), and name that thing in your first reason. If you cannot name it, reject.',
+  few: 'Fewer than 25 people applied for this opening, as at a small or local employer; about one in three is advanced. Advance a resume that plausibly fits the role at this level and would be worth a conversation; reject only for a clear mismatch or a real problem.',
+  typical: 'Between 25 and 100 people applied for this opening; about one in eight is advanced. Advance only if this resume would stand among the stronger ones for this role at this level; do not be kind.',
+  high: 'More than 100 people applied for this opening, as at a sought-after employer; about one in thirty is advanced. The default here is reject. A resume that meets the requirements and reads well is the ordinary case in this pile and is rejected. Advance only if the resume shows something few applicants at this level have (for example work used by real users or at real scale, a selective earlier internship, a notable award or publication, or a project of unusual depth), and name that thing in your first reason. If you cannot name it, reject.',
 };
 
 const reviewTask = (lens: Lens, who: string[]): ModelTask<ReviewInput, ReviewerVerdict> => ({
   name: `analysis.read.${lens}`,
-  promptVersion: 3,
+  promptVersion: 4,
   schemaVersion: 2,
   input: z.object({ target: TargetFieldsSchema, resumeText: z.string().min(1).max(MAX_RESUME_TEXT), requirements: z.array(BenchmarkItemSchema).max(40), competition: CompetitionSchema }),
   output: ReviewerVerdictSchema,

@@ -683,6 +683,20 @@ API key has been available during development.
     next time it is read (about 10 cents a setting). Not yet run against
     the real model.
 
+24 Dec 2026 (night) - Sprint 6 review, fifth note: numbers on the dial
+  - Owner asked for quantities, with Highly competitive meaning 100+
+    applicants. The settings are now: Few, under 25 applicants (about 1 in
+    3 advances); Typical, 25 to 100 (about 1 in 8); Highly competitive,
+    more than 100 (about 1 in 30). The counts are shown on the dial and on
+    each reading and stated to the readers.
+  - The advance rates are working figures chosen here, not measured; the
+    page says so. The earlier "over a thousand, one in fifty" wording for
+    the top bar is replaced; reject-by-default stays.
+  - Reader prompt version 4 (each setting paid once more when next read).
+  - Owner also proposed an archetype competitor for the role and a check
+    of who would win the comparison. Proposed back with a design and cost;
+    not built until scope is agreed.
+
 
 3. How the concepts have developed
 ----------------------------------

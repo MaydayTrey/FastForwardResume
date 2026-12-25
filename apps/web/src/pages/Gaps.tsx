@@ -19,10 +19,10 @@ const LENSES: Record<Lens, { title: string; model: string }> = {
   recruiter: { title: 'Recruiter skim', model: 'Modelled on a recruiter’s first screen: under a minute, top of the page first, looking for the title, level and must-have keywords.' },
   hiring_manager: { title: 'Hiring manager', model: 'Modelled on the manager’s read of a resume the recruiter passed on: a few minutes, looking for proof you can do the work.' },
 };
-const COMPETITION: Record<Competition, { label: string; note: string }> = {
-  few: { label: 'Few applicants', note: 'A small or local employer. A plausible match advances.' },
-  typical: { label: 'Typical', note: 'Applicants far outnumber openings. Only the stronger resumes advance.' },
-  high: { label: 'Highly competitive', note: 'One of the most sought-after employers, with over a thousand applicants. Reject is the default: a solid resume is turned down, and only something few applicants have advances.' },
+const COMPETITION: Record<Competition, { label: string; applicants: string; note: string }> = {
+  few: { label: 'Few applicants', applicants: 'under 25', note: 'Under 25 applicants, as at a small or local employer; about 1 in 3 advances. A plausible match advances.' },
+  typical: { label: 'Typical', applicants: '25 to 100', note: '25 to 100 applicants; about 1 in 8 advances. Only the stronger resumes advance.' },
+  high: { label: 'Highly competitive', applicants: '100+', note: 'More than 100 applicants, as at a sought-after employer; about 1 in 30 advances. Reject is the default: a solid resume is turned down, and only something few applicants have advances.' },
 };
 const FIELDS: Record<AdditionField, string> = { skill: 'Skill', certification: 'Certification', bachelors: 'Bachelor’s degree', masters: 'Master’s degree', project: 'Project', work_experience: 'Work experience' };
 const KNOCKOUT: Record<KnockoutCheck['status'], string> = { unmet: 'Not met', unknown: 'Check yourself', met: 'Met' };
@@ -128,12 +128,12 @@ export function GapsPage({ keyConfigured }: { keyConfigured: boolean | undefined
               <span className="dial-label">The two readers judge as if the employer is</span>
               {(Object.keys(COMPETITION) as Competition[]).map((c) => (
                 <label key={c} className={c === bar ? 'chosen' : ''}>
-                  <input type="radio" name="competition" checked={c === bar} disabled={doing !== ''} onChange={() => setCompetition(c)} /> {COMPETITION[c].label}
+                  <input type="radio" name="competition" checked={c === bar} disabled={doing !== ''} onChange={() => setCompetition(c)} /> {COMPETITION[c].label} <span className="fine">· {COMPETITION[c].applicants} applicants</span>
                 </label>
               ))}
             </div>
             <p className="fine">
-              {COMPETITION[bar].note} This moves only the line between advance and reject; the reasons stay as candid. The verdicts are a model following a description of how each reader works, not measured against real hiring decisions.
+              {COMPETITION[bar].note} The applicant counts and advance rates are working figures, not measured ones. The setting moves only the line between advance and reject; the reasons stay as candid. The verdicts are a model following a description of how each reader works, not measured against real hiring decisions.
               {analysis && analysis.readings.length > 0 && analysis.readings.some((r) => r.competition !== bar) && ' Run again to re-read at this setting: only the two readings are paid for.'}
             </p>
             <p>
@@ -246,7 +246,7 @@ export function GapsPage({ keyConfigured }: { keyConfigured: boolean | undefined
               <article key={r.lens} className={`lens verdict-${r.verdict}`}>
                 <h3>{LENSES[r.lens].title} <span className={`status verdict-${r.verdict}`}>{r.verdict === 'advance' ? 'Advance' : 'Reject'}</span></h3>
                 <p className="fine">{LENSES[r.lens].model}</p>
-                <p className="fine">Bar: <strong>{COMPETITION[r.competition].label}</strong> · read {when(r.readAt)}</p>
+                <p className="fine">Bar: <strong>{COMPETITION[r.competition].label}</strong> ({COMPETITION[r.competition].applicants} applicants) · read {when(r.readAt)}</p>
                 <p>{r.summary}</p>
                 <ul className="plain reasons">
                   {r.reasons.map((reason, i) => (

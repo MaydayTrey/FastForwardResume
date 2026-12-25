@@ -281,7 +281,7 @@ describe('RR-16 recruiter and hiring manager readings', () => {
     expect([recruiter.length, manager.length]).toEqual([1, 1]);
     for (const sent of [recruiter[0]!, manager[0]!]) {
       expect(sent.prompt).toContain('Role: Data Analyst (entry-level, internship, United States)');
-      expect(sent.prompt).toContain('Bar: Applicants far outnumber openings.');
+      expect(sent.prompt).toContain('Bar: Between 25 and 100 people applied');
       expect(sent.prompt).toContain('r1 | skill | SQL');
       expect(sent.prompt).not.toContain('ada@example.com');
     }
@@ -301,7 +301,7 @@ describe('the competitiveness dial', () => {
     await step({ step: 'recruiter', competition: 'high' });
     expect(modelRequests).toHaveLength(sent);
     await step({ step: 'recruiter', competition: 'few' });
-    expect(sentTo('You are a recruiter').at(-1)!.prompt).toContain('few applicants');
+    expect(sentTo('You are a recruiter').at(-1)!.prompt).toContain('Fewer than 25 people applied');
     // The bar is not part of the match, so the match is not paid for again.
     await step({ step: 'match', competition: 'few' });
     expect(sentTo('You check a resume')).toHaveLength(1);
