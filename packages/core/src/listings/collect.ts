@@ -374,23 +374,29 @@ export async function collectListings(deps: CollectDeps, ownerId: OwnerId, run: 
   const total = boards.length + searches.length;
   const report = (current: string) => run.onProgress?.({ done: sources.length, total, current, added, sources: [...sources] });
 
-  // Employer boards first: they are the publisher's own copy.
-  for (const board of boards) {
-    if (run.shouldStop?.()) {
-      stopped = true;
-      break;
+  const readBoards = async (list: Board[]) => {
+    for (const board of list) {
+      if (stopped || run.shouldStop?.()) {
+        stopped = true;
+        break;
+      }
+      report(board.company);
+      const result: SourceResult = { source: board.source, label: board.company, fetched: 0, matched: 0, added: 0, duplicates: 0, error: '' };
+      try {
+        if (board.source === 'workday') await readWorkday(board, result);
+        else await take(readBoard(board.source, board.token, await deps.http.getJson(boardUrl(board.source, board.token), undefined, keep)), result);
+        await deps.boards.markFetched(ownerId, board.id, now);
+      } catch (err) {
+        result.error = failure(err);
+      }
+      sources.push(result);
     }
-    report(board.company);
-    const result: SourceResult = { source: board.source, label: board.company, fetched: 0, matched: 0, added: 0, duplicates: 0, error: '' };
-    try {
-      if (board.source === 'workday') await readWorkday(board, result);
-      else await take(readBoard(board.source, board.token, await deps.http.getJson(boardUrl(board.source, board.token), undefined, keep)), result);
-      await deps.boards.markFetched(ownerId, board.id, now);
-    } catch (err) {
-      result.error = failure(err);
-    }
-    sources.push(result);
-  }
+  };
+
+  // Boards that answer in one request go first: they are the publisher's own copy.
+  // Then the search sites, which are quick. Workday companies are slow, so they go
+  // last and a long list of them does not hold up everything else.
+  await readBoards(boards.filter((board) => board.source !== 'workday'));
 
   for (const search of searches) {
     if (stopped || run.shouldStop?.()) {
@@ -406,6 +412,8 @@ export async function collectListings(deps: CollectDeps, ownerId: OwnerId, run: 
     }
     sources.push(result);
   }
+
+  await readBoards(boards.filter((board) => board.source === 'workday'));
   report('');
 
   return { ranAt: now, titles, sources, added, reachedLimit: added >= MAX_ADDED_PER_RUN, stopped };

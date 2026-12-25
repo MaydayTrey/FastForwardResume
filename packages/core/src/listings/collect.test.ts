@@ -383,7 +383,7 @@ describe('Workday, USAJOBS and Adzuna', () => {
     await addBoard(deps, OWNER, 'acme.wd5.myworkdayjobs.com/Careers');
     await addBoard(deps, OWNER, 'boards.greenhouse.io/globex');
     const report = await collectListings(deps, OWNER);
-    expect(report.sources.map((r) => [r.source, r.error !== ''])).toEqual([['workday', true], ['greenhouse', false]]);
+    expect(report.sources.map((r) => [r.source, r.error !== ''])).toEqual([['greenhouse', false], ['workday', true]]);
   });
 
   it('asks USAJOBS and Adzuna only when a key is saved, and never sees the keys', async () => {
