@@ -769,6 +769,22 @@ API key has been available during development.
     scrolls sideways. This changes the earlier concept of a narrow
     reading column for all pages.
 
+24 Dec 2026 (night) - Sprint 6 review: cards, thumbs and a joint verdict
+  - Owner asked for the additions in cards, thumbs up and down (green and
+    red) on the readers' reasons, and a consensus at the bottom where the
+    two readers come together with one verdict.
+  - Additions are now a grid of cards: rank, field, hours (red when over
+    the plan), what to do, what is needed first, and the listings asking.
+  - Each reason carries a green thumbs-up or red thumbs-down; the words
+    "For" and "Against" stay for screen readers.
+  - Joint verdict panel under the two readers: Interview or No interview,
+    whether they agree, the leading reasons for and against from each,
+    and what would change a rejection. It is worked out by rule in the
+    interface from the two stored readings, with no model call: an
+    interview needs the recruiter to pass the resume on and the hiring
+    manager to advance it, in that order. A model-written joint statement
+    was considered and left out to avoid a sixth paid request.
+
 
 3. How the concepts have developed
 ----------------------------------

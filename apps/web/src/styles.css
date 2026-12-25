@@ -1283,9 +1283,34 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent); tex
 
 /* Wide windows: lay lists out in columns rather than stretching single lines across the page. */
 @media (min-width: 1100px) {
-  ol.additions { display: grid; grid-template-columns: 1fr 1fr; column-gap: 2.5rem; padding-left: 1.4rem; }
   .sheet { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); }
   .paper { max-width: 52rem; justify-self: center; width: 100%; box-sizing: border-box; }
 }
 /* A one-line field stays a sensible length on a wide page; long text areas still use the room. */
 main input[type='text'], main input[type='url'], main input[type='email'], main input[type='password'], main input[type='number'], main select { max-width: 44rem; }
+
+/* Readers: thumbs for and against, and their joint verdict. */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+ul.reasons > li { display: flex; gap: 0.6rem; align-items: flex-start; }
+.thumb { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 1.9rem; height: 1.9rem; border-radius: 50%; margin-top: 0.1rem; }
+.thumb.up { color: #1d6b45; background: #e3f3ea; }
+.thumb.down { color: #b3261e; background: #fdeeee; }
+.consensus { margin-top: 1rem; border: 1px solid var(--line); border-top: 4px solid var(--line); border-radius: 6px; padding: 0.25rem 1rem 0.75rem; background: var(--wash); }
+.consensus.verdict-advance { border-top-color: #1d6b45; }
+.consensus.verdict-reject { border-top-color: #9b2c2c; }
+.consensus h3 .status, .consensus h3 .badge { margin-left: 0.4rem; }
+.consensus-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem 2rem; }
+@media (max-width: 760px) { .consensus-cols { grid-template-columns: 1fr; } }
+
+/* Additions as cards. */
+ol.addition-cards { list-style: none; padding: 0; margin: 0.75rem 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(19rem, 1fr)); gap: 1rem; }
+.addition { border: 1px solid var(--line); border-top: 4px solid var(--accent); border-radius: 8px; padding: 0.75rem 1rem 0.9rem; background: #fff; display: flex; flex-direction: column; gap: 0.35rem; box-shadow: 0 1px 4px rgba(20, 40, 70, 0.08); }
+.addition p, .addition h3 { margin: 0; }
+.addition h3 { font-size: 1.02rem; text-transform: none; letter-spacing: 0; color: inherit; }
+.addition-top { display: flex; align-items: center; gap: 0.5rem; }
+.addition .rank { display: inline-flex; align-items: center; justify-content: center; width: 1.6rem; height: 1.6rem; border-radius: 50%; background: var(--accent-dark); color: #fff; font-weight: 700; font-size: 0.85rem; }
+.addition .effort { margin-left: auto; font-size: 0.85rem; font-weight: 600; color: #15564a; background: #dcefe9; border-radius: 999px; padding: 0.1rem 0.6rem; }
+.addition .effort.over { color: #8a2424; background: #f6e1e1; }
+.addition .asks { margin-top: auto; padding-top: 0.5rem; border-top: 1px solid var(--line); }
+.addition .asks li { font-size: 0.9rem; padding: 0.1rem 0; }
+.addition .ask-share { display: inline-block; min-width: 2.6rem; font-weight: 700; }

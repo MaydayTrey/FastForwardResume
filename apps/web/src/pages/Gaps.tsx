@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { AdditionField, AnalysisStep, Competition, RivalArea, RivalComparison, Coverage, GapAnalysis, GapAnalysisStatus, KnockoutCheck, KnockoutTopic, Lens } from '@ffr/contract';
+import type { AdditionField, AnalysisStep, Competition, RivalArea, RivalComparison, Coverage, GapAnalysis, GapAnalysisStatus, KnockoutCheck, KnockoutTopic, Lens, LensReading } from '@ffr/contract';
 import { api } from '../api.ts';
 import { message, when } from '../util.ts';
 import { KIND_LABELS } from './Patterns.tsx';
@@ -33,6 +33,77 @@ const TOPICS: Record<KnockoutTopic, string> = { authorization: 'Work authorisati
 const RESUME_CAN_ANSWER: KnockoutTopic[] = ['dates', 'other'];
 const pct = (share: number) => `${Math.round(share * 100)}%`;
 const hours = (h: number) => (h >= 2000 ? `${(h / 2000).toFixed(1).replace('.0', '')} years full-time` : `${h.toLocaleString()} hours`);
+
+/** A thumbs-up (green, counts for you) or thumbs-down (red, counts against). The words are kept for screen readers. */
+function Thumb({ up }: { up: boolean }) {
+  return (
+    <span className={`thumb ${up ? 'up' : 'down'}`}>
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        {up ? (
+          <path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3zM7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3" />
+        ) : (
+          <path d="M10 15v4a3 3 0 0 0 3 3l4-9V2H5.72a2 2 0 0 0-2 1.7l-1.38 9a2 2 0 0 0 2 2.3zm7-13h2.67A2.31 2.31 0 0 1 22 4v7a2.31 2.31 0 0 1-2.33 2H17" />
+        )}
+      </svg>
+      <span className="sr-only">{up ? 'For: ' : 'Against: '}</span>
+    </span>
+  );
+}
+
+/**
+ * The two readers' verdicts brought together. Worked out by rule from the two
+ * readings, with no further model call: a resume reaches an interview only if
+ * the recruiter passes it on and the hiring manager then advances it.
+ */
+function Consensus({ readings }: { readings: LensReading[] }) {
+  const recruiter = readings.find((r) => r.lens === 'recruiter');
+  const manager = readings.find((r) => r.lens === 'hiring_manager');
+  if (!recruiter || !manager) return null;
+  const advance = recruiter.verdict === 'advance' && manager.verdict === 'advance';
+  const agree = recruiter.verdict === manager.verdict;
+  const line = advance
+    ? 'Both would move you forward: the recruiter passes your resume on and the hiring manager would interview you.'
+    : agree
+      ? 'Both would turn this resume down. It would stop at the recruiter’s screen, and the hiring manager would not have advanced it either.'
+      : recruiter.verdict === 'advance'
+        ? 'Split. The recruiter would pass your resume on, but the hiring manager would not interview you, so it stops there.'
+        : 'Split. The hiring manager would have interviewed you, but the recruiter screens first and would not pass your resume on, so the manager never sees it.';
+  const pick = (weighs: 'for' | 'against') =>
+    [recruiter, manager].flatMap((r) => r.reasons.filter((x) => x.weighs === weighs).slice(0, 2).map((x) => ({ who: LENSES[r.lens].title, point: x.point })));
+  const blocker = advance ? undefined : (recruiter.verdict === 'reject' ? recruiter : manager);
+  const fix = blocker?.reasons.find((x) => x.weighs === 'against');
+  const sameBar = recruiter.competition === manager.competition;
+  return (
+    <div className={`consensus verdict-${advance ? 'advance' : 'reject'}`}>
+      <h3>
+        Their joint verdict <span className={`status verdict-${advance ? 'advance' : 'reject'}`}>{advance ? 'Interview' : 'No interview'}</span>{' '}
+        <span className="badge">{agree ? 'They agree' : 'They disagree'}</span>
+      </h3>
+      <p>{line}</p>
+      <div className="consensus-cols">
+        <div>
+          <p className="fine"><strong>What counts for you</strong></p>
+          <ul className="plain reasons">
+            {pick('for').map((x, i) => <li key={i} className="weighs-for"><Thumb up /><div>{x.point} <span className="fine">· {x.who}</span></div></li>)}
+            {pick('for').length === 0 && <li className="fine">Neither reader gave a reason for.</li>}
+          </ul>
+        </div>
+        <div>
+          <p className="fine"><strong>What counts against you</strong></p>
+          <ul className="plain reasons">
+            {pick('against').map((x, i) => <li key={i} className="weighs-against"><Thumb up={false} /><div>{x.point} <span className="fine">· {x.who}</span></div></li>)}
+            {pick('against').length === 0 && <li className="fine">Neither reader gave a reason against.</li>}
+          </ul>
+        </div>
+      </div>
+      {blocker && fix && <p className="callout"><strong>What would change it:</strong> answer the {LENSES[blocker.lens].title.toLowerCase()}’s main objection. {fix.point}</p>}
+      <p className="fine">
+        Worked out from the two readings above by rule, with no extra request: a resume reaches an interview only if the recruiter passes it on and the hiring manager then advances it.
+        {!sameBar && ' The two readings were made at different settings; run again so both use the same one.'}
+      </p>
+    </div>
+  );
+}
 
 type Winner = 'you' | 'even' | 'rival';
 const TONE = { you: 'win', even: 'even', rival: 'lose' } as const;
@@ -319,14 +390,18 @@ export function GapsPage({ keyConfigured }: { keyConfigured: boolean | undefined
                 <ul className="plain reasons">
                   {r.reasons.map((reason, i) => (
                     <li key={i} className={`weighs-${reason.weighs}`}>
-                      <span className="sev">{reason.weighs === 'for' ? 'For' : 'Against'}</span>{reason.point}
-                      {reason.evidence && <><br /><span className="fine">“{reason.evidence}”</span></>}
+                      <Thumb up={reason.weighs === 'for'} />
+                      <div>
+                        {reason.point}
+                        {reason.evidence && <><br /><span className="fine">“{reason.evidence}”</span></>}
+                      </div>
                     </li>
                   ))}
                 </ul>
               </article>
             ))}
           </div>
+          <Consensus readings={analysis.readings} />
         </section>
       )}
 
@@ -349,19 +424,22 @@ export function GapsPage({ keyConfigured }: { keyConfigured: boolean | undefined
             {analysis.additions.fields.map((f) => FIELDS[f]).join(', ') || 'none'}. Your plan allows {analysis.additions.budgetHours.toLocaleString()} hours. The hours are estimates. Most worthwhile first.
           </p>
           {analysis.additions.items.length === 0 && <p>Nothing to propose: either your resume already shows what the listings ask for, or no part of the resume is switched on in your plan.</p>}
-          <ol className="additions">
-            {analysis.additions.items.map((a) => (
-              <li key={a.id}>
-                <h3>{a.name} <span className="badge">{FIELDS[a.field]}</span></h3>
+          <ol className="addition-cards">
+            {analysis.additions.items.map((a, i) => (
+              <li key={a.id} className={`addition field-${a.field}`}>
+                <p className="addition-top"><span className="rank">{i + 1}</span> <span className="badge">{FIELDS[a.field]}</span> <span className={`effort ${a.fitsBudget ? '' : 'over'}`}>About {hours(a.effortHours)}</span></p>
+                <h3>{a.name}</h3>
                 <p>{a.what}</p>
-                <dl className="facts">
-                  <div><dt>Effort</dt><dd>About {hours(a.effortHours)}{!a.fitsBudget && <span className="error"> · more than your plan’s {analysis.additions!.budgetHours.toLocaleString()} hours</span>}</dd></div>
-                  <div><dt>Needs first</dt><dd>{a.prerequisites.length > 0 ? a.prerequisites.join('; ') : 'Nothing'}</dd></div>
-                  <div>
-                    <dt>Listings asking</dt>
-                    <dd>{a.evidence.map((e) => `${e.name}: ${pct(e.share)} (${e.listings} listing${e.listings === 1 ? '' : 's'}${e.required > 0 ? `, ${e.required} require it` : ''})`).join('; ')}</dd>
-                  </div>
-                </dl>
+                {!a.fitsBudget && <p className="error">More than your plan’s {analysis.additions!.budgetHours.toLocaleString()} hours.</p>}
+                <p className="fine"><strong>Needs first:</strong> {a.prerequisites.length > 0 ? a.prerequisites.join('; ') : 'nothing'}</p>
+                <div className="asks">
+                  <p className="fine"><strong>Listings asking</strong></p>
+                  <ul className="plain">
+                    {a.evidence.map((e) => (
+                      <li key={e.key}><span className="ask-share">{pct(e.share)}</span> {e.name} <span className="fine">· {e.listings} listing{e.listings === 1 ? '' : 's'}{e.required > 0 ? `, ${e.required} require it` : ''}</span></li>
+                    ))}
+                  </ul>
+                </div>
               </li>
             ))}
           </ol>
