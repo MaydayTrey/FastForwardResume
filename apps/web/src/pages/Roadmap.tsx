@@ -6,6 +6,7 @@ import { message, when } from '../util.ts';
 /** RR-21, RR-22, RR-23: target resumes built from the proposed additions, scored, and one laid out as a plan. */
 
 const FIELDS: Record<AdditionField, string> = { skill: 'Skill', certification: 'Certification', bachelors: 'Bachelor’s degree', masters: 'Master’s degree', project: 'Project', work_experience: 'Work experience' };
+const SECTION: Record<AdditionField, string> = { skill: 'Skills', certification: 'Certifications', bachelors: 'Education', masters: 'Education', project: 'Projects', work_experience: 'Experience' };
 const LENSES: Record<Lens, string> = { recruiter: 'Recruiter', hiring_manager: 'Hiring manager' };
 const BOTH: Lens[] = ['recruiter', 'hiring_manager'];
 const COMPETITION: Record<Competition, string> = { few: 'Few applicants (under 25)', typical: 'Typical (25 to 100 applicants)', high: 'Highly competitive (100+ applicants)' };
@@ -13,17 +14,20 @@ const pct = (share: number) => `${Math.round(share * 100)}%`;
 const points = (lift: number) => `${lift > 0 ? '+' : lift < 0 ? '−' : ''}${Math.abs(Math.round(lift * 100))} points`;
 const day = (date: string) => new Date(`${date}T00:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 
-/** Pass rate with its range, drawn on one 0 to 100% track. The current resume's rate is the tick. */
-function PassRate({ score, baseline }: { score: ListingScore; baseline?: ListingScore }) {
+/** How much of what the listings ask for a resume shows, on one 0 to 100% track. The dark tick is the resume today. */
+function Match({ score, baseline }: { score: ListingScore; baseline?: ListingScore }) {
+  const lift = baseline ? score.passes - baseline.passes : 0;
   return (
-    <div className="passrate" title={`Likely between ${pct(score.low)} and ${pct(score.high)}`}>
+    <div className="passrate">
+      <p className="big">
+        Shows <strong>{pct(score.coverage)}</strong> of what your listings ask for{baseline && <> <span className={score.coverage > baseline.coverage ? 'ok' : 'fine'}>({points(score.coverage - baseline.coverage)})</span></>}
+      </p>
       <div className="track">
-        <span className="range" style={{ left: pct(score.low), width: `${Math.max(1, Math.round((score.high - score.low) * 100))}%` }} />
-        <span className="fill" style={{ width: pct(score.passRate) }} />
-        {baseline && <span className="tick" style={{ left: pct(baseline.passRate) }} />}
+        <span className="fill" style={{ width: pct(score.coverage) }} />
+        {baseline && <span className="tick" style={{ left: pct(baseline.coverage) }} title={`Your resume today: ${pct(baseline.coverage)}`} />}
       </div>
       <p className="fine">
-        Likely between {pct(score.low)} and {pct(score.high)}; {score.listings} listing{score.listings === 1 ? ' is' : 's are'} few to go on.
+        Strong match on <strong>{score.passes} of {score.listings}</strong> listings{baseline && lift !== 0 ? ` (${lift > 0 ? '+' : '−'}${Math.abs(lift)})` : ''}; with so few listings, read that as somewhere between {pct(score.low)} and {pct(score.high)} of listings like these.
       </p>
     </div>
   );
@@ -59,18 +63,14 @@ function VariantCard({ variant, rank, roadmap, busy, onChoose }: { variant: Vari
       </p>
       <h3>{variant.name}</h3>
       <p>{variant.rationale}</p>
-      <p className="big">
-        <strong>{variant.score.passes} of {variant.score.listings}</strong> listings passed <span className={variant.lift > 0 ? 'ok' : 'fine'}>({points(variant.lift)})</span>
-      </p>
-      <PassRate score={variant.score} baseline={roadmap.current.score} />
-      <p className="fine">Shows {pct(variant.score.coverage)} of what a listing asks for on average, {points(variant.coverageLift)} on your resume today.</p>
+      <Match score={variant.score} baseline={roadmap.current.score} />
       <Verdicts readings={variant.readings} baseline={roadmap.current.readings} />
       <div className="asks">
         <p className="fine"><strong>Adds to your resume</strong></p>
         <ul className="plain">
           {variant.additions.map((a) => (
             <li key={a.id}>
-              <span className="planned">Planned</span> {a.line} <span className="fine">· {FIELDS[a.field]}, {a.effortHours.toLocaleString()} hours</span>
+              <span className="planned">Planned</span> {a.line} <span className="fine">· goes under {SECTION[a.field]}, {a.effortHours.toLocaleString()} hours</span>
             </li>
           ))}
         </ul>
@@ -244,9 +244,7 @@ export function RoadmapPage({ keyConfigured }: { keyConfigured: boolean | undefi
             <h2>Where you stand today</h2>
             <div className="today">
               <div>
-                <p className="big"><strong>{roadmap.current.score.passes} of {roadmap.current.score.listings}</strong> listings passed</p>
-                <PassRate score={roadmap.current.score} />
-                <p className="fine">Your resume shows {pct(roadmap.current.score.coverage)} of what a listing asks for on average.</p>
+                <Match score={roadmap.current.score} />
               </div>
               <div>
                 <Verdicts readings={roadmap.current.readings} />
@@ -254,14 +252,14 @@ export function RoadmapPage({ keyConfigured }: { keyConfigured: boolean | undefi
               </div>
             </div>
             <p className="fine">
-              <strong>How this is worked out.</strong> For each listing read, the app checks which of its requirements your resume shows (stated counts in full, something close counts half, required ones count double). A listing is “passed” when {pct(roadmap.passMark)} is shown, the mark used for “{COMPETITION[roadmap.competition]}”. The mark is a working figure, not measured, and passing a keyword screen is not an interview. Built {when(roadmap.builtAt)}.
+              <strong>Two different measures.</strong> The percentage counts requirements: for each listing read, which of the things it asks for your resume shows (stated counts in full, something close counts half, required ones double, general traits such as “communication” half; standard conditions such as a driving licence are left out). A listing is a “strong match” when at least {pct(roadmap.passMark)} is shown; that mark is a working figure. The two readers instead judge the whole resume as a person would, at the “{COMPETITION[roadmap.competition]}” setting from the Gaps page, so they can advance a resume that shows few of the listed requirements, and turn down one that shows many. Built {when(roadmap.builtAt)}.
             </p>
           </section>
 
           <section className="card">
             <h2>Variants <span className="count">{roadmap.variants.length}</span></h2>
             <p className="fine">
-              Best first: readers who would advance it, then listings passed, then fewer hours. The dark tick on each bar is your resume today.
+              Best first: readers who would advance it, then strong matches, then how much it shows, then fewer hours. The dark tick on each bar is your resume today.
               {roadmap.variants.length < ready.variantsWanted && ` You asked for ${ready.variantsWanted}; your additions only allow ${roadmap.variants.length} that honestly differ.`}
             </p>
             <ol className="variant-cards">

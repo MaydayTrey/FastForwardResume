@@ -853,6 +853,34 @@ API key has been available during development.
   - Not in this sprint: recording a milestone as done (RR-24), export
     (RR-25), jobs toward a distant goal (RR-35).
 
+24 Dec 2026 (night) - Sprint 7 review: first real run, three fixes
+  - The owner's first real run showed "0 of 25 listings passed" beside two
+    readers saying Advance; a variant proposing a driver's licence he
+    already holds; and readers calling the added lines a "tacked-on last
+    section".
+  - Score: the pass mark no longer follows the Gaps dial (it was 80% at
+    "highly competitive", which nothing reached). One fixed mark of 50%,
+    called a "strong match". The headline is now the share of what the
+    listings ask for that the resume shows, with the strong-match count
+    beneath it. The page says plainly that this count and the readers are
+    two different measures. This changes the Sprint 7 concept of a pass
+    mark per dial setting.
+  - Boilerplate: a standard condition of employment (driving licence,
+    background check, work authorisation, physical demands, place),
+    whatever kind the listing's reader filed it under, is kept out of the
+    additions and out of the score. General traits (communication,
+    teamwork, multitasking and the like) are marked for the additions
+    prompt, which must start from concrete gaps; an addition resting on
+    traits alone is dropped in code; traits count half in the score.
+    Additions prompt raised to version 2.
+  - Planned lines are placed in the resume section they belong to for the
+    readers (skills with skills, projects with projects); a missing
+    section is added under its usual heading. Only the copy the readers
+    see is changed, never the real resume.
+  - To see it: run the analysis again on Gaps (the additions are paid for
+    again), then build the roadmap again (the reads are paid for again).
+  - 289 tests pass.
+
 
 3. How the concepts have developed
 ----------------------------------

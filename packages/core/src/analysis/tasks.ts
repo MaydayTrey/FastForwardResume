@@ -236,7 +236,7 @@ export interface AdditionsInput {
   target: TargetFields;
   background: Background;
   /** What the resume does not yet show: missing or near. */
-  gaps: (BenchmarkItem & { coverage: 'near' | 'missing' })[];
+  gaps: (BenchmarkItem & { coverage: 'near' | 'missing'; trait?: boolean })[];
   fields: AdditionField[];
   college: string;
   budgetHours: number;
@@ -262,12 +262,12 @@ const FIELD_RULES: Record<AdditionField, string> = {
  */
 export const proposeAdditionsTask: ModelTask<AdditionsInput, AdditionsOutput> = {
   name: 'analysis.proposeAdditions',
-  promptVersion: 1,
+  promptVersion: 2,
   schemaVersion: 1,
   input: z.object({
     target: TargetFieldsSchema,
     background: BackgroundSchema,
-    gaps: z.array(BenchmarkItemSchema.extend({ coverage: z.enum(['near', 'missing']) })).max(80),
+    gaps: z.array(BenchmarkItemSchema.extend({ coverage: z.enum(['near', 'missing']), trait: z.boolean().optional() })).max(80),
     fields: z.array(AdditionFieldSchema).min(1).max(6),
     college: z.string().max(160),
     budgetHours: z.number().int().positive(),
@@ -301,6 +301,7 @@ export const proposeAdditionsTask: ModelTask<AdditionsInput, AdditionsOutput> = 
     '- prerequisites: what must come first, as short phrases; other additions by name, or things the background lacks. Empty if none.',
     '- covers: the ids from <gaps> that this addition would let the resume show. At least one. Only ids from the list.',
     `Return up to ${MAX_ADDITIONS}, the most worthwhile first: prefer additions that cover requirements many listings ask for, for few hours. Cover the most-asked gaps; leave out gaps asked by very few listings unless cheap. One addition per distinct thing; do not split one skill into several.`,
+    'Start from the concrete gaps: named tools, technologies, credentials, coursework and kinds of work the listings ask for. A gap marked "general trait" (such as communication or teamwork) is a quality every applicant claims: never build an addition around general traits. You may list a general trait in covers only when an addition that answers a concrete gap would plainly show it too.',
     'Skip gaps an addition cannot fix, such as work authorisation or years already past. If a gap is marked near, the person mostly has it: propose something only if real work is needed, not a wording change.',
     'The budget is given so you know the scale; you may include an addition larger than the budget if it is the only way to meet a much-asked requirement, such as a degree.',
   ].join('\n'),
@@ -311,7 +312,7 @@ export const proposeAdditionsTask: ModelTask<AdditionsInput, AdditionsOutput> = 
       college ? `College the person has in mind for a degree: ${college}` : '',
       `Budget: ${budgetHours} hours in all, at ${hoursPerWeek} hours a week`,
       '',
-      `<gaps>\n${gaps.map((g) => `${g.id} | ${g.kind} | ${g.name} | asked by ${g.percent}% of listings | ${g.coverage}`).join('\n')}\n</gaps>`,
+      `<gaps>\n${gaps.map((g) => `${g.id} | ${g.kind} | ${g.name} | asked by ${g.percent}% of listings | ${g.coverage}${g.trait ? ' | general trait' : ''}`).join('\n')}\n</gaps>`,
       '',
       `<background>\n${JSON.stringify(background)}\n</background>`,
     ]

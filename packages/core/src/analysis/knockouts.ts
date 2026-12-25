@@ -21,6 +21,27 @@ export function knockoutTopic(name: string): KnockoutTopic {
   return TOPICS.find(([, pattern]) => pattern.test(name))?.[0] ?? 'other';
 }
 
+/**
+ * A standard condition of employment (a driving licence, a background check,
+ * permission to work), whatever kind the listing's reader filed it under.
+ * Nobody plans to "add" these to a resume, so they are kept out of the
+ * additions and out of the roadmap's scoring.
+ */
+export function isStandardCondition(name: string): boolean {
+  return ['authorization', 'screening', 'driving', 'physical', 'location'].includes(knockoutTopic(name));
+}
+
+const TRAITS = /communicat|problem[- ]solv|interpersonal|team ?work|team player|multi-?task|organi[sz]ation|organi[sz]ed|adaptab|time management|attention to detail|detail[- ]oriented|work ethic|willing|continuous learning|critical thinking|collaborat|relationship|self[- ]starter|motivat|initiative|flexib|attitude|curios|analytical skills|dependab|reliab|professionalism/i;
+
+/**
+ * A general quality nearly every listing asks for and every applicant claims
+ * ("communication", "teamwork"). Real, but not something to build a plan
+ * around: an addition must answer something concrete as well.
+ */
+export function isGeneralTrait(kind: string, name: string): boolean {
+  return kind === 'skill' && TRAITS.test(name) && !/technical communication/i.test(name);
+}
+
 /** Topics a resume could reasonably state, so an unanswered one is worth showing. */
 export const RESUME_CAN_ANSWER: KnockoutTopic[] = ['dates', 'other'];
 

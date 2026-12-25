@@ -1,7 +1,8 @@
 import { RoadmapSchema } from '@ffr/records';
-import type { Addition, Competition, Coverage, Lens, LensReading, ListingRequirements, ListingScore, Milestone, Roadmap, RoadmapStatus, RoadmapStep, Variant } from '@ffr/records';
+import type { Addition, AdditionField, Coverage, Lens, LensReading, ListingRequirements, ListingScore, Milestone, Roadmap, RoadmapStatus, RoadmapStep, Variant } from '@ffr/records';
 import { benchmarkOf, fieldsOfPlan, requirementItemsOf, storedGapAnalysis } from '../analysis/gaps.ts';
 import type { AnalysisDeps } from '../analysis/gaps.ts';
+import { isGeneralTrait, isStandardCondition } from '../analysis/knockouts.ts';
 import { hiringManagerTask, recruiterTask } from '../analysis/tasks.ts';
 import { CoreError } from '../errors.ts';
 import { PRICES, requirementKey } from '../listings/requirements.ts';
@@ -30,10 +31,12 @@ const KEY = 'roadmap';
 /** A run that is estimated to cost more than this is refused (spec, section 9). */
 export const ROADMAP_CAP_USD = 5;
 /**
- * The share of a listing's requirements a resume must show to pass its keyword
- * screen, by how competitive the employer is. Working figures, not measured.
+ * A listing counts as a strong match when the resume shows at least this share
+ * of what it asks for. One fixed mark, so the figure means the same at every
+ * setting of the Gaps dial (the dial moves the readers' bar, not this count).
+ * A working figure, not measured.
  */
-export const PASS_MARKS: Record<Competition, number> = { few: 0.5, typical: 0.65, high: 0.8 };
+export const PASS_MARK = 0.5;
 const WORTH: Record<Coverage, number> = { exact: 1, near: 0.5, missing: 0 };
 
 /** The 95% Wilson range for a share: wide when there are few listings. */
@@ -50,7 +53,8 @@ export function wilson(passes: number, n: number): { low: number; high: number }
 /**
  * Scores a resume against each listing by rule. `coverage` says how well the
  * resume shows each requirement the match looked at; a requirement the match
- * did not look at cannot be judged and is left out. Required counts double.
+ * did not look at cannot be judged and is left out. Required counts double;
+ * general traits count half; standard conditions of employment are left out.
  */
 export function scoreListings(records: ListingRequirements[], coverage: Map<string, Coverage>, passMark: number): ListingScore {
   let listings = 0;
@@ -63,9 +67,9 @@ export function scoreListings(records: ListingRequirements[], coverage: Map<stri
     for (const r of record.requirements) {
       const key = `${r.kind}|${requirementKey(r.name)}`;
       const how = coverage.get(key);
-      if (r.kind === 'knockout' || how === undefined || seen.has(key)) continue;
+      if (r.kind === 'knockout' || how === undefined || seen.has(key) || isStandardCondition(r.name)) continue;
       seen.add(key);
-      const w = r.importance === 'required' ? 2 : 1;
+      const w = (r.importance === 'required' ? 2 : 1) * (isGeneralTrait(r.kind, r.name) ? 0.5 : 1);
       weight += w;
       got += w * WORTH[how];
     }
@@ -128,7 +132,8 @@ const sameBasis = (roadmap: Roadmap, b: Awaited<ReturnType<typeof basisOf>>) =>
   roadmap.basis.resumeId === b.resume.id &&
   roadmap.basis.resumeConfirmedAt === b.resume.textConfirmedAt &&
   roadmap.basis.additionsRanAt === b.analysis.additions.ranAt &&
-  roadmap.basis.planSavedAt === b.planRecord.savedAt;
+  roadmap.basis.planSavedAt === b.planRecord.savedAt &&
+  roadmap.passMark === PASS_MARK;
 
 const CHARS_PER_TOKEN = 3.5;
 
@@ -149,9 +154,42 @@ export async function getRoadmapStatus(deps: RoadmapDeps, model: Pick<ModelDeps,
   };
 }
 
-/** The resume as a reader would see it once the variant's additions were done. Contact details are replaced. */
+const SECTIONS: { fields: AdditionField[]; heading: RegExp; title: string }[] = [
+  { fields: ['bachelors', 'masters'], heading: /^education\b/i, title: 'EDUCATION' },
+  { fields: ['work_experience'], heading: /^((work|professional|relevant) )?experience\b|^employment\b/i, title: 'EXPERIENCE' },
+  { fields: ['project'], heading: /^((personal|selected|academic|technical) )?projects?\b/i, title: 'PROJECTS' },
+  { fields: ['certification'], heading: /^(licenses? (and|&) )?certifications?\b|^certificates?\b/i, title: 'CERTIFICATIONS' },
+  { fields: ['skill'], heading: /^((technical|core|key|relevant) )?skills\b|^technologies\b/i, title: 'SKILLS' },
+];
+const ANY_HEADING = /^(education|((work|professional|relevant) )?experience|employment|((personal|selected|academic|technical) )?projects?|(licenses? (and|&) )?certifications?|certificates?|((technical|core|key|relevant) )?skills|technologies|summary|objective|profile|awards?|honou?rs|activities|leadership|volunteer|publications|interests|languages|coursework|references)\b/i;
+const isHeading = (line: string, pattern: RegExp) => line.trim().length <= 40 && pattern.test(line.trim());
+
+/**
+ * The resume as a reader would see it once the variant's additions were done:
+ * each planned line is placed in the section it belongs to (skills with the
+ * skills, projects with the projects), and a section the resume lacks is
+ * added under its usual heading. Contact details are replaced. Only for the
+ * readers: the real resume is never changed.
+ */
 export function variantResumeText(resumeText: string, variant: Pick<Variant, 'additions'>): string {
-  return `${withoutContact(resumeText)}\n\nADDED SINCE\n${variant.additions.map((a) => `- ${a.line}`).join('\n')}`;
+  const lines = withoutContact(resumeText).split('\n');
+  const missing: string[] = [];
+  for (const section of SECTIONS) {
+    const added = variant.additions.filter((a) => section.fields.includes(a.field)).map((a) => a.line);
+    if (added.length === 0) continue;
+    // Skills read as a list; everything else as bullets.
+    const block = section.fields.includes('skill') ? [added.join(', ')] : added.map((l) => `- ${l}`);
+    const start = lines.findIndex((l) => isHeading(l, section.heading));
+    if (start < 0) {
+      missing.push('', section.title, ...block);
+      continue;
+    }
+    let end = lines.findIndex((l, i) => i > start && isHeading(l, ANY_HEADING));
+    if (end < 0) end = lines.length;
+    while (end > start + 1 && lines[end - 1]!.trim() === '') end -= 1;
+    lines.splice(end, 0, ...block);
+  }
+  return [...lines, ...missing].join('\n');
 }
 
 /**
@@ -189,7 +227,7 @@ export async function runRoadmapStep(deps: RoadmapDeps, model: ModelDeps, ownerI
     const lines = new Map(output.lines.map((l) => [l.id, l.line.trim()]));
     const coverage = new Map(analysis.match!.matches.map((m) => [m.key, m.coverage]));
     const competition = analysis.competition;
-    const passMark = PASS_MARKS[competition];
+    const passMark = PASS_MARK;
     const currentScore = scoreListings(b.records, coverage, passMark);
     // Readings are carried over only when the same variants came back, lines and all.
     const old = reused && before && sameBasis(before, b) && before.competition === competition ? new Map(before.variants.map((v) => [setKey(v.additions.map((a) => a.id)), v])) : new Map<string, Variant>();

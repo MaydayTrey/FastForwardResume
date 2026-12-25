@@ -51,7 +51,7 @@ const NOTICE: Omit<PrivacyNotice, 'acknowledgedAt'> = {
     {
       what: 'Your resume with planned additions, to build a roadmap',
       detail:
-        'When you choose "Build roadmap" on the Roadmap page: your target, the additions proposed on the Gaps page and the hours of your plan, to combine them into variants; then, for each variant, your confirmed resume text with the email address and phone number removed and the variant\'s planned lines added, so the two readers can read it.',
+        'When you choose "Build roadmap" on the Roadmap page: your target, the additions proposed on the Gaps page and the hours of your plan, to combine them into variants; then, for each variant, your confirmed resume text with the email address and phone number removed with the variant\'s planned lines placed in it, so the two readers can read it.',
     },
     {
       what: 'Your target and plan settings',

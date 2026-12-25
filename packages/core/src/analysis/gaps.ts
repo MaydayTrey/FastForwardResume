@@ -11,7 +11,7 @@ import type { ProfileRepository, ResumeRepository } from '../resume/ports.ts';
 import type { TargetRepository } from '../roles/ports.ts';
 import { getInvestmentPlan } from '../variants/plan.ts';
 import { getApplicantDetails } from '../apply/kit.ts';
-import { presentAnalysis } from './knockouts.ts';
+import { isGeneralTrait, isStandardCondition, presentAnalysis } from './knockouts.ts';
 import { consensusTask, hiringManagerTask, matchBenchmarkTask, proposeAdditionsTask, recruiterTask, rivalTask } from './tasks.ts';
 import type { BenchmarkItem } from './tasks.ts';
 
@@ -229,8 +229,9 @@ export async function runAnalysisStep(deps: AnalysisDeps, model: ModelDeps, owne
     if (!profile) throw new CoreError('profile_missing', 'Build your profile from your resume first, on the Profile page.');
     const { plan, totalHours } = await getInvestmentPlan(deps, ownerId);
     const fields = fieldsOfPlan(plan);
-    const open = analysis.match.matches.filter((m) => m.coverage !== 'exact');
-    const gaps = open.map((m, i) => ({ id: `g${i + 1}`, kind: m.kind, name: m.name, percent: Math.round(m.share * 100), coverage: m.coverage as 'near' | 'missing' }));
+    // A driving licence or a background check is a condition of the job, not something to plan for.
+    const open = analysis.match.matches.filter((m) => m.coverage !== 'exact' && !isStandardCondition(m.name));
+    const gaps = open.map((m, i) => ({ id: `g${i + 1}`, kind: m.kind, name: m.name, percent: Math.round(m.share * 100), coverage: m.coverage as 'near' | 'missing', ...(isGeneralTrait(m.kind, m.name) ? { trait: true } : {}) }));
     let items: Addition[] = [];
     let keptAdditions = false;
     if (gaps.length > 0 && fields.length > 0) {
@@ -252,6 +253,8 @@ export async function runAnalysisStep(deps: AnalysisDeps, model: ModelDeps, owne
         .map((a) => ({ ...a, evidence: [...new Set(a.covers)].map((id) => byId.get(id)).filter((m) => m !== undefined) }))
         // An addition must rest on at least one requirement the listings really ask for.
         .filter((a) => a.evidence.length > 0)
+        // And on something concrete: not on general traits alone.
+        .filter((a) => a.evidence.some((m) => !isGeneralTrait(m.kind, m.name)))
         .map((a, i): Addition => ({
           id: `a${i + 1}`,
           field: a.field,

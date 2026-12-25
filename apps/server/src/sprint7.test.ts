@@ -234,7 +234,7 @@ describe('before the roadmap', () => {
 describe('variants (RR-21)', () => {
   it('are distinct, within the hours, made only of proposed additions, and marked with the line each would add', async () => {
     const roadmap = await run({ step: 'variants' });
-    expect(roadmap).toMatchObject({ title: 'Data Analyst', competition: 'typical', passMark: 0.65, budgetHours: 260, hoursPerWeek: 10, chosenId: null, plan: null });
+    expect(roadmap).toMatchObject({ title: 'Data Analyst', competition: 'typical', passMark: 0.5, budgetHours: 260, hoursPerWeek: 10, chosenId: null, plan: null });
     // The repeat, the unknown ids and the one over the hours are dropped; the app makes up the number where it honestly can.
     expect(roadmap.variants.map((v) => [v.name, v.byRule, v.additions.map((a) => a.id), v.totalHours])).toEqual([
       ['Credential and proof', false, ['a1', 'a2'], 70],
@@ -252,15 +252,14 @@ describe('variants (RR-21)', () => {
 describe('scoring (RR-22)', () => {
   it('scores the current resume and each variant against every listing by rule, with a range and the lift', async () => {
     const { roadmap } = await api.getRoadmap({});
-    // Each listing: SQL and Tableau shown, the degree nearly, three things missing: 4 of 8 by weight, under the 65% mark.
-    expect(roadmap!.current.score).toMatchObject({ listings: 3, passes: 0, passRate: 0, coverage: 0.5 });
+    // Each listing: SQL and Tableau shown, the degree nearly, three things missing: 4 of 8 by weight, just at the mark of a half.
+    expect(roadmap!.current.score).toMatchObject({ listings: 3, passes: 3, passRate: 1, coverage: 0.5 });
     const [both, cert] = roadmap!.variants;
     expect(both!.score).toMatchObject({ listings: 3, passes: 3, passRate: 1, coverage: 0.75 });
-    expect(both).toMatchObject({ lift: 1, coverageLift: 0.25 });
-    expect(cert!.score).toMatchObject({ passes: 0, coverage: 0.625 });
+    expect(both).toMatchObject({ lift: 0, coverageLift: 0.25 });
+    expect(cert!.score).toMatchObject({ passes: 3, coverage: 0.625 });
     // Three listings say little: the range is wide.
     expect(both!.score.low).toBeLessThan(0.5);
-    expect(roadmap!.current.score.high).toBeGreaterThan(0.5);
     expect(roadmap!.current.readings.map((r) => [r.lens, r.verdict])).toEqual([['recruiter', 'advance'], ['hiring_manager', 'reject']]);
   });
 
@@ -270,7 +269,8 @@ describe('scoring (RR-22)', () => {
     for (const [variantId, lens] of [['v2', 'recruiter'], ['v1', 'recruiter'], ['v1', 'hiring_manager']] as const) roadmap = await run({ step: 'read', variantId, lens });
     expect(roadmap.variants.map((v) => [v.id, v.readings.map((r) => r.verdict)])).toEqual([['v1', ['advance', 'advance']], ['v2', ['advance', 'reject']]]);
     const sent = sentTo('You are the hiring manager').at(-1)!;
-    expect(sent.prompt).toContain('ADDED SINCE\n- Tableau Desktop Specialist (certified)\n- Sales dashboard built from public retail data, published');
+    // The resume has no Projects or Certifications section, so each is added under its usual heading, not as loose lines.
+    expect(sent.prompt).toContain('React\n\nPROJECTS\n- Sales dashboard built from public retail data, published\n\nCERTIFICATIONS\n- Tableau Desktop Specialist (certified)\n</resume>');
     expect(sent.prompt).toContain('Bar: Between 25 and 100 people applied');
     for (const secret of ['ada@example.com', '555-0134']) expect(sent.prompt).not.toContain(secret);
     expect(modelRequests).toHaveLength(4);
