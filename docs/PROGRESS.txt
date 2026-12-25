@@ -966,6 +966,17 @@ API key has been available during development.
     answers says so (the route for those is Gaps or alternatives).
   - 303 tests pass. Seen on a throwaway copy with a stand-in model.
 
+25 Dec 2026 - Listings: a filter menu with an age filter
+  - The owner found "Show only the old ones" odd as a toggle of its own.
+    It is gone. A "Filters" button on the Listings page opens a menu
+    holding arrangement, age (newer than or older than a week, 14, 30 or
+    60 days, or the user's flag limit), hide applied, and the number of
+    days after which a listing is flagged as old.
+  - Age in the filter is counted as the flag counts it (posted date, or
+    else the day collected), so a listing with no posted date is no
+    longer hidden by an age filter. The earlier "Posted: last N days"
+    select is replaced by it. Interface only; no route changed.
+
 
 3. How the concepts have developed
 ----------------------------------

@@ -18,7 +18,9 @@ export function ListingsPage({ go }: { go: Go }) {
   const [imported, setImported] = useState<ListingImport & { fileName: string }>();
   const [open, setOpen] = useState<string>();
   const [order, setOrder] = useState<'added' | 'posted'>('added');
-  const [within, setWithin] = useState('');
+  const [ageDir, setAgeDir] = useState<'' | 'newer' | 'older'>('');
+  const [ageDays, setAgeDays] = useState('30');
+  const [menu, setMenu] = useState(false);
   const [kits, setKits] = useState<Map<string, KitState>>(new Map());
   const [title, setTitle] = useState('');
   const [place, setPlace] = useState('');
@@ -26,7 +28,6 @@ export function ListingsPage({ go }: { go: Go }) {
   const [hideApplied, setHideApplied] = useState(false);
   const [fresh, setFresh] = useState<ListingFreshness>();
   const [maxAge, setMaxAge] = useState('');
-  const [onlyOld, setOnlyOld] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const [notice, setNotice] = useState<string>();
@@ -96,7 +97,8 @@ export function ListingsPage({ go }: { go: Go }) {
   };
   const edit = <K extends keyof ListingDraft>(key: K, value: ListingDraft[K]) => setDraft((d) => (d ? { ...d, [key]: value } : d));
 
-  const oldest = within === '' ? '' : new Date(Date.now() - Number(within) * 86_400_000).toISOString().slice(0, 10);
+  // The same count the flag uses: from the posted date, or the day it was collected.
+  const ageOf = (l: Listing) => Math.max(0, Math.round((Date.now() - Date.parse(`${l.postedOn ?? l.addedAt.slice(0, 10)}T00:00:00Z`)) / 86_400_000));
   // RR-40: every word typed must appear, in any order, so "data intern" finds "Data Analyst Intern".
   const has = (text: string, typed: string) => typed.toLowerCase().split(/\s+/).filter(Boolean).every((word) => text.toLowerCase().includes(word));
   const oldDays = new Map((fresh?.old ?? []).map((o) => [o.id, o.days]));
@@ -106,17 +108,18 @@ export function ListingsPage({ go }: { go: Go }) {
     void run(async () => {
       const r = await api.tidyListings({ duplicates, old });
       setNotice(`Removed ${r.removedDuplicates + r.removedOld} listing${r.removedDuplicates + r.removedOld === 1 ? '' : 's'}.`);
-      setOnlyOld(false);
       await load();
     });
   };
-  const filtering = onlyOld || title.trim() !== '' || place.trim() !== '' || arrangement !== '' || within !== '' || hideApplied;
+  const active = (arrangement !== '' ? 1 : 0) + (ageDir !== '' ? 1 : 0) + (hideApplied ? 1 : 0);
+  const filtering = active > 0 || title.trim() !== '' || place.trim() !== '';
+  const clear = () => { setTitle(''); setPlace(''); setArrangement(''); setAgeDir(''); setHideApplied(false); };
+  const saveMaxAge = () => { const n = Number(maxAge); if (fresh && n !== fresh.maxAgeDays) api.saveListingMaxAge({ maxAgeDays: n }).then(setFresh).catch((err) => { setError(message(err)); setMaxAge(String(fresh.maxAgeDays)); }); };
   const shown = (listings ?? [])
-    .filter((l) => oldest === '' || (l.postedOn !== null && l.postedOn >= oldest))
+    .filter((l) => ageDir === '' || (ageDir === 'newer' ? ageOf(l) < Number(ageDays) : ageOf(l) > Number(ageDays)))
     .filter((l) => has(`${l.title} ${l.company}`, title) && has(l.location, place))
     .filter((l) => arrangement === '' || (arrangement === 'none' ? l.arrangement === null : l.arrangement === arrangement))
     .filter((l) => !hideApplied || !kits.get(l.id)?.applicationId)
-    .filter((l) => !onlyOld || oldDays.has(l.id))
     .sort((a, b) => (order === 'posted' ? (b.postedOn ?? '').localeCompare(a.postedOn ?? '') : 0));
 
   return (
@@ -229,33 +232,57 @@ export function ListingsPage({ go }: { go: Go }) {
               <input type="text" value={place} placeholder="Any" onChange={(e) => setPlace(e.target.value)} />
             </label>
             <label className="field">
-              <span>Arrangement</span>
-              <select value={arrangement} onChange={(e) => setArrangement(e.target.value as Arrangement | 'none' | '')}>
-                <option value="">Any</option>
-                {entries(ARRANGEMENT_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-                <option value="none">Not stated</option>
-              </select>
-            </label>
-            <label className="field">
               <span>Order</span>
               <select value={order} onChange={(e) => setOrder(e.target.value as 'added' | 'posted')}>
                 <option value="added">Newest added first</option>
                 <option value="posted">Newest posted first</option>
               </select>
             </label>
-            <label className="field">
-              <span>Posted</span>
-              <select value={within} onChange={(e) => setWithin(e.target.value)}>
-                <option value="">Any time</option>
-                <option value="7">Last 7 days</option>
-                <option value="14">Last 14 days</option>
-                <option value="30">Last 30 days</option>
-              </select>
-            </label>
-            <label className="field checks">
-              <span>Applied</span>
-              <label><input type="checkbox" checked={hideApplied} onChange={(e) => setHideApplied(e.target.checked)} /> Hide applied</label>
-            </label>
+            <div className="field filter-menu">
+              <span>&nbsp;</span>
+              <button type="button" className="secondary" aria-expanded={menu} onClick={() => setMenu(!menu)}>Filters{active > 0 ? ` (${active})` : ''} {menu ? '▴' : '▾'}</button>
+              {menu && (
+                <div className="filter-panel" role="group" aria-label="Filters">
+                  <label className="field">
+                    <span>Arrangement</span>
+                    <select value={arrangement} onChange={(e) => setArrangement(e.target.value as Arrangement | 'none' | '')}>
+                      <option value="">Any</option>
+                      {entries(ARRANGEMENT_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                      <option value="none">Not stated</option>
+                    </select>
+                  </label>
+                  <div className="field">
+                    <span>Age</span>
+                    <div className="row">
+                      <select aria-label="Newer or older" value={ageDir} onChange={(e) => setAgeDir(e.target.value as '' | 'newer' | 'older')}>
+                        <option value="">Any age</option>
+                        <option value="newer">Newer than</option>
+                        <option value="older">Older than</option>
+                      </select>
+                      <select aria-label="Days" value={ageDays} disabled={ageDir === ''} onChange={(e) => setAgeDays(e.target.value)}>
+                        <option value="7">a week</option>
+                        <option value="14">14 days</option>
+                        <option value="30">30 days</option>
+                        <option value="60">60 days</option>
+                        {fresh && !['7', '14', '30', '60'].includes(String(fresh.maxAgeDays)) && <option value={String(fresh.maxAgeDays)}>{fresh.maxAgeDays} days (your flag)</option>}
+                      </select>
+                    </div>
+                  </div>
+                  <label className="field checks"><span>Applied</span><label><input type="checkbox" checked={hideApplied} onChange={(e) => setHideApplied(e.target.checked)} /> Hide applied</label></label>
+                  {fresh && (
+                    <label className="field">
+                      <span>Flag as old after (days)</span>
+                      <input type="number" min={7} max={365} value={maxAge} onChange={(e) => setMaxAge(e.target.value)} onBlur={saveMaxAge} />
+                    </label>
+                  )}
+                  <p className="fine">Age is counted from the day the employer posted it, or the day it was collected when that is not known.</p>
+                  <div className="row spaced">
+                    <button type="button" className="link" onClick={clear}>Clear filters</button>
+                    <button type="button" onClick={() => setMenu(false)}>Done</button>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         )}
         {fresh && listings && listings.length > 0 && (
@@ -266,21 +293,17 @@ export function ListingsPage({ go }: { go: Go }) {
               {fresh.duplicates.length === 0 ? 'No job is held twice.' : `${fresh.duplicates.reduce((n, g) => n + g.remove.length, 0)} look like copies of a job already held (same company, title and place, found through another source).`}
             </p>
             <div className="row">
-              <label className="field">
-                <span>Flag when older than (days)</span>
-                <input type="number" min={7} max={365} value={maxAge} onChange={(e) => setMaxAge(e.target.value)} onBlur={() => { const n = Number(maxAge); if (n !== fresh.maxAgeDays) api.saveListingMaxAge({ maxAgeDays: n }).then(setFresh).catch((err) => { setError(message(err)); setMaxAge(String(fresh.maxAgeDays)); }); }} />
-              </label>
-              {fresh.old.length > 0 && <label><input type="checkbox" checked={onlyOld} onChange={(e) => setOnlyOld(e.target.checked)} /> Show only the old ones</label>}
+              {fresh.old.length > 0 && <button type="button" className="link" onClick={() => { setAgeDir('older'); setAgeDays(String(fresh.maxAgeDays)); }}>Show them</button>}
               {fresh.duplicates.length > 0 && <button type="button" className="secondary" disabled={busy} onClick={() => void tidy(true, false)}>Remove the copies</button>}
               {fresh.old.length > 0 && <button type="button" className="secondary" disabled={busy} onClick={() => void tidy(false, true)}>Remove the old ones</button>}
             </div>
-            <p className="fine">Age is counted from the day the employer posted it, or the day it was collected when that is not known. A listing you have started an application for is never removed. To bring in new postings, run “Collect” above with “refresh” ticked.</p>
+            <p className="fine">The age limit is set under Filters. A listing you have started an application for is never removed. To bring in new postings, run “Collect” above with “refresh” ticked.</p>
           </div>
         )}
         {listings && listings.length > 0 && filtering && (
           <p className="fine" role="status">
-            Showing {shown.length} of {listings.length}.{within !== '' && ' Listings with no posted date are hidden.'}{' '}
-            <button type="button" className="link" onClick={() => { setTitle(''); setPlace(''); setArrangement(''); setWithin(''); setHideApplied(false); setOnlyOld(false); }}>Clear filters</button>
+            Showing {shown.length} of {listings.length}{ageDir !== '' && ` (${ageDir === 'newer' ? 'newer' : 'older'} than ${ageDays} days)`}.{' '}
+            <button type="button" className="link" onClick={clear}>Clear filters</button>
           </p>
         )}
         {listings && listings.length > 0 && (
