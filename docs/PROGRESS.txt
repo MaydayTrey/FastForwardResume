@@ -881,6 +881,14 @@ API key has been available during development.
     again), then build the roadmap again (the reads are paid for again).
   - 289 tests pass.
 
+24 Dec 2026 (night) - Sprint 7 accepted and merged: first full release
+  - The owner re-ran the analysis and the roadmap on real data after the
+    review fixes and accepted the sprint ("Looks great! Go ahead").
+  - Branch sprint-7 merged to main. This is milestone M4 of the spec: the
+    first full release. Every Must story of sprints 0 to 7 is built.
+  - What remains is the spec's "Later" list (Should and Could stories).
+    Its order is to be agreed with the owner before any is built.
+
 
 3. How the concepts have developed
 ----------------------------------
