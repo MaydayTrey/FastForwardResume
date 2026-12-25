@@ -720,6 +720,17 @@ API key has been available during development.
     working on a throwaway copy with a stand-in model; not run against
     the real model.
 
+24 Dec 2026 (night) - Sprint 6 review: the rival drawn as a resume
+  - Owner ran the rival against the real model and liked it, and asked
+    for the rival to be shown as an obvious resume with red, green and
+    yellow highlights for where they win and lose.
+  - The table is replaced by a page that looks like a resume (Education,
+    Experience, Projects, Skills, Evidence of results). Each section is
+    tinted from the owner's side: green you win, yellow even, red the
+    rival wins, with a legend and a written tag so colour is not the only
+    signal. Beside each section: your line, the reason, and the additions
+    that would help. Interface only; nothing is sent or charged again.
+
 
 3. How the concepts have developed
 ----------------------------------

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { AdditionField, AnalysisStep, Competition, RivalArea, Coverage, GapAnalysis, GapAnalysisStatus, KnockoutCheck, KnockoutTopic, Lens } from '@ffr/contract';
+import type { AdditionField, AnalysisStep, Competition, RivalArea, RivalComparison, Coverage, GapAnalysis, GapAnalysisStatus, KnockoutCheck, KnockoutTopic, Lens } from '@ffr/contract';
 import { api } from '../api.ts';
 import { message, when } from '../util.ts';
 import { KIND_LABELS } from './Patterns.tsx';
@@ -12,7 +12,6 @@ const STEPS: { step: AnalysisStep; doing: string; name: string }[] = [
   { step: 'rival', doing: 'Sketching a typical rival and comparing you with them', name: 'the rival comparison' },
 ];
 const AREAS: Record<RivalArea, string> = { skills: 'Skills the listings ask for', experience: 'Experience', projects: 'Projects', education: 'Education', results: 'Evidence of results' };
-const WINNER = { you: 'You', rival: 'Rival', even: 'Even' } as const;
 const COVERAGE: Record<Coverage, { label: string; note: string }> = {
   missing: { label: 'Missing', note: 'Nothing in your resume shows these.' },
   near: { label: 'Near', note: 'Your resume shows something close, in other words. A keyword search may miss it; often a wording change fixes it.' },
@@ -34,6 +33,74 @@ const TOPICS: Record<KnockoutTopic, string> = { authorization: 'Work authorisati
 const RESUME_CAN_ANSWER: KnockoutTopic[] = ['dates', 'other'];
 const pct = (share: number) => `${Math.round(share * 100)}%`;
 const hours = (h: number) => (h >= 2000 ? `${(h / 2000).toFixed(1).replace('.0', '')} years full-time` : `${h.toLocaleString()} hours`);
+
+const TONE = { you: 'win', even: 'even', rival: 'lose' } as const;
+const TAG = { you: 'You win', even: 'Even', rival: 'Rival wins' } as const;
+
+/** The rival drawn as a resume page, each section coloured by who wins that area: green you, yellow even, red the rival. */
+function RivalResume({ comparison }: { comparison: RivalComparison }) {
+  const { rival, areas } = comparison;
+  const of = (area: RivalArea) => areas.find((a) => a.area === area);
+  const sections: { area: RivalArea; heading: string; lines: string[]; inline?: boolean }[] = [
+    { area: 'education', heading: 'Education', lines: rival.education ? [rival.education] : [] },
+    { area: 'experience', heading: 'Experience', lines: rival.experience },
+    { area: 'projects', heading: 'Projects', lines: rival.projects },
+    { area: 'skills', heading: 'Skills', lines: rival.skills.length > 0 ? [rival.skills.join(' · ')] : [], inline: true },
+  ];
+  const results = of('results');
+  const count = (winner: 'you' | 'even' | 'rival') => areas.filter((a) => a.winner === winner).length;
+  const versus = (area: RivalArea) => {
+    const result = of(area);
+    if (!result) return null;
+    return (
+      <aside className="versus">
+        <span className={`tag tone-${TONE[result.winner]}`}>{TAG[result.winner]}</span>
+        <p><strong>Yours:</strong> {result.yours || 'Nothing shown.'}</p>
+        <p>{result.why}</p>
+        {result.closes.length > 0 && <p><strong>Would help:</strong> {result.closes.join('; ')}</p>}
+      </aside>
+    );
+  };
+  return (
+    <>
+      <p className="legend" aria-label="What the colours mean">
+        <span className="swatch tone-win" /> You win <span className="count">{count('you')}</span>
+        <span className="swatch tone-even" /> Even <span className="count">{count('even')}</span>
+        <span className="swatch tone-lose" /> Rival wins <span className="count">{count('rival')}</span>
+      </p>
+      <article className="paper" aria-label="The rival's resume">
+        <header>
+          <p className="paper-name">Typical rival</p>
+          <p className="paper-line">{rival.headline}</p>
+          <p className="paper-note">Invented applicant · not a real person</p>
+        </header>
+        {sections.map(({ area, heading, lines, inline }) => {
+          const result = of(area);
+          return (
+            <section key={area} className={`paper-section tone-${result ? TONE[result.winner] : 'none'}`}>
+              <div className="paper-body">
+                <h3>{heading}</h3>
+                {lines.length === 0 ? <p className="fine">Nothing listed.</p> : inline ? <p>{lines[0]}</p> : <ul>{lines.map((line, i) => <li key={i}>{line}</li>)}</ul>}
+                {lines.length === 0 && result?.theirs && <p>{result.theirs}</p>}
+              </div>
+              {versus(area)}
+            </section>
+          );
+        })}
+        {results && (
+          <section className={`paper-section tone-${TONE[results.winner]}`}>
+            <div className="paper-body">
+              <h3>Evidence of results</h3>
+              <p>{results.theirs || 'Nothing stated.'}</p>
+              <p className="fine">Numbers, users and outcomes stated anywhere on the page.</p>
+            </div>
+            {versus('results')}
+          </section>
+        )}
+      </article>
+    </>
+  );
+}
 
 /** RR-15, RR-16, RR-20: how the resume reads against the listings, and what is worth adding. */
 export function GapsPage({ keyConfigured }: { keyConfigured: boolean | undefined }) {
@@ -272,42 +339,7 @@ export function GapsPage({ keyConfigured }: { keyConfigured: boolean | undefined
             The rival is <strong>invented</strong>: an estimate of the typical applicant who gets advanced when the employer is “{COMPETITION[analysis.rival.competition].label}” ({COMPETITION[analysis.rival.competition].applicants} applicants), built from what your listings ask for. There is no data on real applicants behind it. Sketched {when(analysis.rival.ranAt)}.
           </p>
           <p>{analysis.rival.summary}</p>
-          <div className="rival-who">
-            <h3>The rival</h3>
-            <p><strong>{analysis.rival.rival.headline}</strong></p>
-            <dl className="facts">
-              <div><dt>Education</dt><dd>{analysis.rival.rival.education || 'Not stated'}</dd></div>
-              <div><dt>Experience</dt><dd>{analysis.rival.rival.experience.length > 0 ? analysis.rival.rival.experience.map((e, i) => <div key={i}>{e}</div>) : 'None'}</dd></div>
-              <div><dt>Projects</dt><dd>{analysis.rival.rival.projects.length > 0 ? analysis.rival.rival.projects.map((e, i) => <div key={i}>{e}</div>) : 'None'}</dd></div>
-              <div><dt>Skills</dt><dd>{analysis.rival.rival.skills.join(', ') || 'None'}</dd></div>
-            </dl>
-          </div>
-          <p className="tally">
-            <span className="status cov-exact">You win {analysis.rival.areas.filter((a) => a.winner === 'you').length}</span>{' '}
-            <span className="status cov-near">Even {analysis.rival.areas.filter((a) => a.winner === 'even').length}</span>{' '}
-            <span className="status cov-missing">Rival wins {analysis.rival.areas.filter((a) => a.winner === 'rival').length}</span>
-          </p>
-          <table className="data rival">
-            <thead>
-              <tr><th scope="col">Area</th><th scope="col">You</th><th scope="col">The rival</th></tr>
-            </thead>
-            <tbody>
-              {analysis.rival.areas.map((a) => (
-                <tr key={a.area}>
-                  <th scope="row">
-                    {AREAS[a.area]}<br />
-                    <span className={`status ${a.winner === 'you' ? 'cov-exact' : a.winner === 'rival' ? 'cov-missing' : 'cov-near'}`}>{WINNER[a.winner]}</span>
-                  </th>
-                  <td>{a.yours}</td>
-                  <td>
-                    {a.theirs}
-                    <br /><span className="fine">{a.why}</span>
-                    {a.closes.length > 0 && <><br /><span className="fine"><strong>Would help:</strong> {a.closes.join('; ')}</span></>}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <RivalResume comparison={analysis.rival} />
         </section>
       )}
 
