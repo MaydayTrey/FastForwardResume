@@ -25,6 +25,7 @@ export type CoreErrorCode =
   | 'profile_missing'
   | 'already_applied'
   | 'listing_too_short'
+  | 'analysis_not_ready'
   | 'notice_not_acknowledged'
   | 'api_key_missing'
   | 'api_key_rejected'

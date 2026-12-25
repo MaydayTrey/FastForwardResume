@@ -1,0 +1,197 @@
+import { GapAnalysisSchema } from '@ffr/records';
+import type { Addition, AdditionField, AnalysisStep, GapAnalysis, GapAnalysisStatus, InvestmentPlan, KnockoutCheck, Lens, Pattern, RequirementMatch, Resume, Target } from '@ffr/records';
+import { CoreError } from '../errors.ts';
+import type { ListingRepository, RequirementsRepository } from '../listings/ports.ts';
+import { buildPatternReport, PRICES, requirementKey } from '../listings/requirements.ts';
+import { runModelTask } from '../model/runModelTask.ts';
+import type { ModelDeps } from '../model/runModelTask.ts';
+import type { Clock, OwnerId, SettingsRepository } from '../ports.ts';
+import { withoutContact } from '../resume/parserView.ts';
+import type { ProfileRepository, ResumeRepository } from '../resume/ports.ts';
+import type { TargetRepository } from '../roles/ports.ts';
+import { getInvestmentPlan } from '../variants/plan.ts';
+import { hiringManagerTask, matchBenchmarkTask, proposeAdditionsTask, recruiterTask } from './tasks.ts';
+import type { BenchmarkItem } from './tasks.ts';
+
+/**
+ * M5 Analysis (spec 4.1). The benchmark is what the listings read so far ask
+ * for (the pattern report). The resume is read against it through lenses,
+ * each a model of one kind of reader and labelled as such:
+ *   keyword and knockout match (RR-15), recruiter skim and hiring manager (RR-16).
+ * From what is missing, additions worth considering are proposed (RR-20).
+ * The latest analysis is kept, one per owner; each step is one model call.
+ */
+
+export interface AnalysisDeps {
+  resumes: ResumeRepository;
+  profiles: ProfileRepository;
+  targets: TargetRepository;
+  listings: ListingRepository;
+  requirements: RequirementsRepository;
+  settings: SettingsRepository;
+  clock: Clock;
+}
+
+const KEY = 'gapAnalysis';
+/** How much of the benchmark is checked: the requirements most listings ask for. */
+export const MAX_BENCHMARK_REQUIREMENTS = 40;
+export const MAX_BENCHMARK_KNOCKOUTS = 15;
+
+interface Benchmark {
+  sampleSize: number;
+  requirements: (Pattern & { key: string })[];
+  knockouts: (Pattern & { key: string })[];
+}
+
+/** The requirements asked for most across the listings read. With a fair sample, ones a single listing asks for are left out. */
+export function buildBenchmark(report: { sampleSize: number; patterns: Pattern[] }): Benchmark {
+  const keyed = report.patterns.map((p) => ({ ...p, key: `${p.kind}|${requirementKey(p.name)}` }));
+  const floor = report.sampleSize >= 5 ? 2 : 1;
+  const asked = (p: Pattern) => p.required + p.preferred;
+  return {
+    sampleSize: report.sampleSize,
+    requirements: keyed.filter((p) => p.kind !== 'knockout' && asked(p) >= floor).slice(0, MAX_BENCHMARK_REQUIREMENTS),
+    knockouts: keyed.filter((p) => p.kind === 'knockout' && asked(p) >= floor).slice(0, MAX_BENCHMARK_KNOCKOUTS),
+  };
+}
+
+const item = (prefix: string, sampleSize: number) => (p: Pattern, index: number): BenchmarkItem => ({
+  id: `${prefix}${index + 1}`,
+  kind: p.kind,
+  name: p.name,
+  percent: Math.round(((p.required + p.preferred) / Math.max(1, sampleSize)) * 100),
+});
+
+async function benchmarkOf(deps: AnalysisDeps, ownerId: OwnerId): Promise<Benchmark> {
+  const [listings, records] = await Promise.all([deps.listings.list(ownerId), deps.requirements.list(ownerId)]);
+  return buildBenchmark(buildPatternReport(listings, records, ''));
+}
+
+async function stored(deps: AnalysisDeps, ownerId: OwnerId): Promise<GapAnalysis | undefined> {
+  const parsed = GapAnalysisSchema.safeParse(await deps.settings.get(ownerId, KEY));
+  return parsed.success ? parsed.data : undefined;
+}
+
+const sameResume = (analysis: GapAnalysis | undefined, resume: Resume | undefined) =>
+  analysis !== undefined && resume !== undefined && analysis.resumeId === resume.id && analysis.resumeConfirmedAt === resume.textConfirmedAt;
+
+// Rough sizes, used only to show an estimate before a run.
+const CHARS_PER_TOKEN = 3.5;
+const INSTRUCTIONS = 4 * 900 + 2500;
+const OUTPUT_TOKENS = 3500 + 900 + 900 + 3000;
+
+export async function getGapAnalysisStatus(deps: AnalysisDeps, model: Pick<ModelDeps, 'model'>, ownerId: OwnerId): Promise<GapAnalysisStatus> {
+  const [resume, target, analysis, records] = await Promise.all([deps.resumes.latest(ownerId), deps.targets.get(ownerId), stored(deps, ownerId), deps.requirements.list(ownerId)]);
+  const profile = resume ? await deps.profiles.get(ownerId, resume.id) : undefined;
+  const price = PRICES[model.model];
+  const inputTokens = INSTRUCTIONS + Math.round(((resume?.extractedText.length ?? 0) * 3 + JSON.stringify(profile?.data ?? {}).length) / CHARS_PER_TOKEN);
+  return {
+    analysis: analysis ?? null,
+    stale: analysis !== undefined && !sameResume(analysis, resume),
+    ready: { resumeConfirmed: Boolean(resume?.textConfirmedAt), profile: profile !== undefined, target: target !== undefined, listingsRead: records.length },
+    estimate: { model: model.model, usd: price ? Math.round(((inputTokens * price[0] + OUTPUT_TOKENS * price[1]) / 1_000_000) * 100) / 100 : null },
+  };
+}
+
+const FIELDS_OF = (plan: InvestmentPlan): AdditionField[] => [
+  ...(plan.skills ? (['skill'] as const) : []),
+  ...(plan.education.certification ? (['certification'] as const) : []),
+  ...(plan.education.bachelors ? (['bachelors'] as const) : []),
+  ...(plan.education.masters ? (['masters'] as const) : []),
+  ...(plan.projects ? (['project'] as const) : []),
+  ...(plan.workExperience ? (['work_experience'] as const) : []),
+];
+
+/**
+ * Runs one step of the analysis and keeps its result. The interface calls the
+ * steps in turn, so progress shows and a failed step can be run again alone.
+ * A result for the same resume, benchmark and settings is reused, not paid for twice.
+ */
+export async function runAnalysisStep(deps: AnalysisDeps, model: ModelDeps, ownerId: OwnerId, step: AnalysisStep): Promise<GapAnalysis> {
+  const resume = await deps.resumes.latest(ownerId);
+  if (!resume?.textConfirmedAt) throw new CoreError('text_not_confirmed', 'Upload your resume and confirm its text first, on the Resume page.');
+  const target: Target | undefined = await deps.targets.get(ownerId);
+  if (!target) throw new CoreError('target_missing', 'Set your target role first, on the Target role page.');
+  const benchmark = await benchmarkOf(deps, ownerId);
+  if (benchmark.sampleSize === 0) {
+    throw new CoreError('analysis_not_ready', 'No listings have been read yet. Collect listings, then choose "Read listings" on the Patterns page.');
+  }
+
+  const before = await stored(deps, ownerId);
+  // A changed resume starts a new analysis: nothing from the old text is carried over.
+  const analysis: GapAnalysis = sameResume(before, resume)
+    ? { ...before!, title: target.title }
+    : { title: target.title, resumeId: resume.id, resumeConfirmedAt: resume.textConfirmedAt, match: null, readings: [], additions: null };
+  const at = deps.clock().toISOString();
+  const resumeText = withoutContact(resume.extractedText);
+  const targetFields = { title: target.title, level: target.level, employmentType: target.employmentType };
+  const requirementItems = benchmark.requirements.map(item('r', benchmark.sampleSize));
+  const share = (p: Pattern) => (p.required + p.preferred) / benchmark.sampleSize;
+
+  if (step === 'match') {
+    const knockoutItems = benchmark.knockouts.map(item('k', benchmark.sampleSize));
+    const { output } = await runModelTask(model, ownerId, matchBenchmarkTask, { resumeText, requirements: requirementItems, knockouts: knockoutItems });
+    const answers = new Map(output.requirements.map((r) => [r.id, r]));
+    const checks = new Map(output.knockouts.map((k) => [k.id, k]));
+    const matches: RequirementMatch[] = benchmark.requirements.map((p, i) => {
+      const answer = answers.get(requirementItems[i]!.id);
+      // A requirement the answer left out is treated as not shown, never as covered.
+      const coverage = answer?.coverage ?? 'missing';
+      return { key: p.key, kind: p.kind, name: p.name, listings: p.required + p.preferred, required: p.required, share: share(p), coverage, evidence: coverage === 'missing' ? '' : (answer?.evidence ?? ''), note: answer?.note ?? '' };
+    });
+    const knockouts: KnockoutCheck[] = benchmark.knockouts.map((p, i) => {
+      const answer = checks.get(knockoutItems[i]!.id);
+      return { key: p.key, name: p.name, listings: p.required + p.preferred, share: share(p), status: answer?.status ?? 'unknown', note: answer?.note ?? '' };
+    });
+    analysis.match = { sampleSize: benchmark.sampleSize, matches, knockouts, ranAt: at };
+    // Additions were worked out from the earlier match.
+    analysis.additions = null;
+  } else if (step === 'recruiter' || step === 'hiring_manager') {
+    const lens: Lens = step;
+    const { output } = await runModelTask(model, ownerId, lens === 'recruiter' ? recruiterTask : hiringManagerTask, { target: targetFields, resumeText, requirements: requirementItems });
+    analysis.readings = [...analysis.readings.filter((r) => r.lens !== lens), { ...output, lens, readAt: at }].sort((a, b) => (a.lens === 'recruiter' ? -1 : 1) - (b.lens === 'recruiter' ? -1 : 1));
+  } else {
+    if (!analysis.match) throw new CoreError('analysis_not_ready', 'Run the match against the listings first; the additions are worked out from what it finds missing.');
+    const profile = await deps.profiles.get(ownerId, resume.id);
+    if (!profile) throw new CoreError('profile_missing', 'Build your profile from your resume first, on the Profile page.');
+    const { plan, totalHours } = await getInvestmentPlan(deps, ownerId);
+    const fields = FIELDS_OF(plan);
+    const open = analysis.match.matches.filter((m) => m.coverage !== 'exact');
+    const gaps = open.map((m, i) => ({ id: `g${i + 1}`, kind: m.kind, name: m.name, percent: Math.round(m.share * 100), coverage: m.coverage as 'near' | 'missing' }));
+    let items: Addition[] = [];
+    if (gaps.length > 0 && fields.length > 0) {
+      const { contact: _contact, ...background } = profile.data;
+      const { output } = await runModelTask(model, ownerId, proposeAdditionsTask, {
+        target: targetFields,
+        background,
+        gaps,
+        fields,
+        college: plan.education.bachelors || plan.education.masters ? plan.education.college : '',
+        budgetHours: totalHours,
+        hoursPerWeek: plan.hoursPerWeek,
+      });
+      const byId = new Map(gaps.map((g, i) => [g.id, open[i]!]));
+      items = output.additions
+        // Only fields the user switched on, whatever the answer says.
+        .filter((a) => fields.includes(a.field))
+        .map((a) => ({ ...a, evidence: [...new Set(a.covers)].map((id) => byId.get(id)).filter((m) => m !== undefined) }))
+        // An addition must rest on at least one requirement the listings really ask for.
+        .filter((a) => a.evidence.length > 0)
+        .map((a, i): Addition => ({
+          id: `a${i + 1}`,
+          field: a.field,
+          name: a.name,
+          what: a.what,
+          effortHours: a.effortHours,
+          prerequisites: a.prerequisites.filter((p) => p.trim() !== ''),
+          evidence: a.evidence.map((m) => ({ key: m.key, name: m.name, kind: m.kind, listings: m.listings, required: m.required, share: m.share })),
+          fitsBudget: a.effortHours <= totalHours,
+        }));
+    }
+    analysis.additions = { items, fields, budgetHours: totalHours, ranAt: at };
+  }
+
+  const saved = GapAnalysisSchema.parse(analysis);
+  await deps.settings.set(ownerId, KEY, saved, deps.clock());
+  return saved;
+}

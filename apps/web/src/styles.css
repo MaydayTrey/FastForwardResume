@@ -1209,3 +1209,23 @@ ul.problems p { margin: 0.15rem 0; }
 .sev-high .sev { color: var(--bad); }
 .sev-medium .sev { color: #8a5a12; }
 td.actions a { margin-right: 0.6rem; white-space: nowrap; }
+
+/* Sprint 6: gaps */
+.status.cov-exact { background: #dcefe9; color: #15564a; }
+.status.cov-near { background: #f3ead9; color: #6b4a10; }
+.status.cov-missing { background: #f6e1e1; color: #8a2424; }
+.status.verdict-advance { background: #1d6b45; color: #fff; }
+.status.verdict-reject { background: #9b2c2c; color: #fff; }
+.lenses { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+@media (max-width: 760px) { .lenses { grid-template-columns: 1fr; } }
+.lens { border: 1px solid var(--line); border-top: 4px solid var(--line); border-radius: 6px; padding: 0.25rem 1rem 0.75rem; min-width: 0; }
+.lens.verdict-advance { border-top-color: #1d6b45; }
+.lens.verdict-reject { border-top-color: #9b2c2c; }
+.lens h3 .status { margin-left: 0.4rem; }
+ul.reasons > li { padding: 0.35rem 0; border-top: 1px solid var(--line); }
+.weighs-for .sev { color: #15564a; }
+.weighs-against .sev { color: var(--bad); }
+ol.additions { padding-left: 1.4rem; }
+ol.additions > li { padding: 0.5rem 0 0.75rem; border-top: 1px solid var(--line); }
+ol.additions h3 { margin-top: 0.2rem; }
+ol.additions p { margin: 0.2rem 0 0.4rem; }

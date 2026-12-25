@@ -1,0 +1,224 @@
+import { useEffect, useState } from 'react';
+import type { AdditionField, AnalysisStep, Coverage, GapAnalysis, GapAnalysisStatus, KnockoutCheck, Lens } from '@ffr/contract';
+import { api } from '../api.ts';
+import { message, when } from '../util.ts';
+import { KIND_LABELS } from './Patterns.tsx';
+
+const STEPS: { step: AnalysisStep; doing: string }[] = [
+  { step: 'match', doing: 'Checking your resume against what the listings ask for' },
+  { step: 'recruiter', doing: 'Reading it as a recruiter' },
+  { step: 'hiring_manager', doing: 'Reading it as a hiring manager' },
+  { step: 'additions', doing: 'Working out additions worth considering' },
+];
+const COVERAGE: Record<Coverage, { label: string; note: string }> = {
+  missing: { label: 'Missing', note: 'Nothing in your resume shows these.' },
+  near: { label: 'Near', note: 'Your resume shows something close, in other words. A keyword search may miss it; often a wording change fixes it.' },
+  exact: { label: 'Exact', note: 'Your resume states these in the words the listings use.' },
+};
+const LENSES: Record<Lens, { title: string; model: string }> = {
+  recruiter: { title: 'Recruiter skim', model: 'Modelled on a recruiter’s first screen: under a minute, top of the page first, looking for the title, level and must-have keywords.' },
+  hiring_manager: { title: 'Hiring manager', model: 'Modelled on the manager’s read of a resume the recruiter passed on: a few minutes, looking for proof you can do the work.' },
+};
+const FIELDS: Record<AdditionField, string> = { skill: 'Skill', certification: 'Certification', bachelors: 'Bachelor’s degree', masters: 'Master’s degree', project: 'Project', work_experience: 'Work experience' };
+const KNOCKOUT: Record<KnockoutCheck['status'], string> = { unmet: 'Not met', unknown: 'Check yourself', met: 'Met' };
+const pct = (share: number) => `${Math.round(share * 100)}%`;
+const hours = (h: number) => (h >= 2000 ? `${(h / 2000).toFixed(1).replace('.0', '')} years full-time` : `${h.toLocaleString()} hours`);
+
+/** RR-15, RR-16, RR-20: how the resume reads against the listings, and what is worth adding. */
+export function GapsPage({ keyConfigured }: { keyConfigured: boolean | undefined }) {
+  const [status, setStatus] = useState<GapAnalysisStatus>();
+  const [doing, setDoing] = useState('');
+  const [error, setError] = useState<string>();
+
+  const load = () =>
+    api
+      .getGapAnalysis({})
+      .then(setStatus)
+      .catch((err) => setError(message(err)));
+  useEffect(() => void load(), []);
+
+  const run = async (steps: AnalysisStep[]) => {
+    setError(undefined);
+    try {
+      for (const step of steps) {
+        setDoing(STEPS.find((s) => s.step === step)!.doing);
+        const analysis = await api.runAnalysisStep({ step });
+        setStatus((s) => (s ? { ...s, analysis, stale: false } : s));
+      }
+    } catch (err) {
+      setError(message(err));
+    } finally {
+      setDoing('');
+      void load();
+    }
+  };
+
+  if (!status) {
+    return (
+      <>
+        <h1>Gaps</h1>
+        {error ? <p className="error" role="alert">{error}</p> : <p className="fine">Loading…</p>}
+      </>
+    );
+  }
+
+  const { ready, estimate } = status;
+  const analysis: GapAnalysis | null = status.stale ? null : status.analysis;
+  const blockers = [
+    !ready.resumeConfirmed && <>Upload your resume and confirm its text on the <a href="#resume">Resume</a> page.</>,
+    !ready.profile && <>Build your profile on the <a href="#profile">Profile</a> page.</>,
+    !ready.target && <>Set your target on the <a href="#target">Target role</a> page.</>,
+    ready.listingsRead === 0 && <>Collect listings, then choose “Read listings” on the <a href="#patterns">Patterns</a> page. The listings read are what your resume is compared against.</>,
+    keyConfigured === false && <>Add your API key in <a href="#setup">Setup</a>.</>,
+  ].filter(Boolean);
+  const all = STEPS.map((s) => s.step);
+  const match = analysis?.match;
+  const count = (c: Coverage) => match?.matches.filter((m) => m.coverage === c).length ?? 0;
+  const flagged = match?.knockouts.filter((k) => k.status !== 'met') ?? [];
+
+  return (
+    <>
+      <h1>Gaps</h1>
+      <p>
+        How your resume reads against the listings you have collected, and what would be worth adding. Each reading is
+        a <strong>model</strong> of one kind of reader, not the real system or person; use the evidence beside each
+        finding to judge it yourself.
+      </p>
+
+      <section className="card">
+        <h2>Run the analysis</h2>
+        {blockers.length > 0 ? (
+          <>
+            <p>Before it can run:</p>
+            <ul>{blockers.map((b, i) => <li key={i}>{b}</li>)}</ul>
+          </>
+        ) : (
+          <>
+            <p className="fine">
+              Compared against the <strong>{ready.listingsRead}</strong> listing{ready.listingsRead === 1 ? '' : 's'} read so far
+              {ready.listingsRead < 5 && '. That is a small sample: read more listings for shares you can rely on'}. Four
+              requests to the model ({estimate.model}){estimate.usd !== null && <>, about <strong>${estimate.usd.toFixed(2)}</strong> in all</>}. It
+              sends your resume text without your email and phone, and your profile without contact details. A part that has
+              not changed is not paid for again.
+            </p>
+            {status.stale && <p className="callout">Your resume has changed since the last analysis, so its results are no longer shown. Run it again.</p>}
+            <p>
+              <button type="button" disabled={doing !== ''} onClick={() => void run(all)}>
+                {doing ? 'Running…' : analysis ? 'Run again' : 'Run analysis'}
+              </button>
+            </p>
+          </>
+        )}
+        {doing && <p className="callout" role="status" aria-live="polite">{doing}… This can take a minute.</p>}
+        {error && <p className="error" role="alert">{error}</p>}
+      </section>
+
+      {match && (
+        <section className="card">
+          <h2>Match against the listings</h2>
+          <p className="fine">
+            Modelled on an applicant tracking system’s keyword search and knockout questions. The {match.matches.length} requirements asked for most across {match.sampleSize} listing{match.sampleSize === 1 ? '' : 's'}. Checked {when(match.ranAt)}.
+          </p>
+          <p className="tally">
+            <span className="status cov-exact">{count('exact')} exact</span> <span className="status cov-near">{count('near')} near</span> <span className="status cov-missing">{count('missing')} missing</span>
+          </p>
+
+          {flagged.length > 0 && (
+            <>
+              <h3>Knockout conditions to check <span className="count">{flagged.length}</span></h3>
+              <p className="fine">A listing with one of these rejects an applicant who does not meet it, whatever their skills. A resume rarely says, so check each yourself.</p>
+              <ul className="problems">
+                {flagged.sort((a, b) => (a.status === 'unmet' ? -1 : 1) - (b.status === 'unmet' ? -1 : 1)).map((k) => (
+                  <li key={k.key} className={k.status === 'unmet' ? 'sev-high' : 'sev-medium'}>
+                    <p><span className="sev">{KNOCKOUT[k.status]}</span>{k.name} <span className="fine">· asked by {pct(k.share)} of listings ({k.listings} of {match.sampleSize})</span></p>
+                    {k.note && <p className="fine">{k.note}</p>}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          {match.knockouts.length > 0 && flagged.length === 0 && <p className="ok">Your resume shows every knockout condition the listings state is met.</p>}
+
+          {(['missing', 'near', 'exact'] as const).map((coverage) => {
+            const rows = match.matches.filter((m) => m.coverage === coverage);
+            if (rows.length === 0) return null;
+            return (
+              <div key={coverage}>
+                <h3>{COVERAGE[coverage].label} <span className="count">{rows.length}</span></h3>
+                <p className="fine">{COVERAGE[coverage].note}</p>
+                <table className="data">
+                  <thead>
+                    <tr><th scope="col">Requirement</th><th scope="col">Asked by</th><th scope="col">{coverage === 'missing' ? 'Note' : 'In your resume'}</th></tr>
+                  </thead>
+                  <tbody>
+                    {rows.map((m) => (
+                      <tr key={m.key}>
+                        <th scope="row">{m.name}<br /><span className="fine">{KIND_LABELS[m.kind]}</span></th>
+                        <td>{pct(m.share)}<br /><span className="fine">{m.listings} of {match.sampleSize}{m.required > 0 && `, ${m.required} require it`}</span></td>
+                        <td>
+                          {m.evidence && <>“{m.evidence}”</>}
+                          {m.note && <><br /><span className="fine">{m.note}</span></>}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            );
+          })}
+        </section>
+      )}
+
+      {analysis && analysis.readings.length > 0 && (
+        <section className="card">
+          <h2>How two readers would take it</h2>
+          <div className="lenses">
+            {analysis.readings.map((r) => (
+              <article key={r.lens} className={`lens verdict-${r.verdict}`}>
+                <h3>{LENSES[r.lens].title} <span className={`status verdict-${r.verdict}`}>{r.verdict === 'advance' ? 'Advance' : 'Reject'}</span></h3>
+                <p className="fine">{LENSES[r.lens].model}</p>
+                <p>{r.summary}</p>
+                <ul className="plain reasons">
+                  {r.reasons.map((reason, i) => (
+                    <li key={i} className={`weighs-${reason.weighs}`}>
+                      <span className="sev">{reason.weighs === 'for' ? 'For' : 'Against'}</span>{reason.point}
+                      {reason.evidence && <><br /><span className="fine">“{reason.evidence}”</span></>}
+                    </li>
+                  ))}
+                </ul>
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {analysis?.additions && (
+        <section className="card">
+          <h2>Additions worth considering <span className="count">{analysis.additions.items.length}</span></h2>
+          <p className="fine">
+            Things you could go and do, after which a true new line could go on your resume. Only the parts you switched on in your <a href="#plan">Plan</a> appear:{' '}
+            {analysis.additions.fields.map((f) => FIELDS[f]).join(', ') || 'none'}. Your plan allows {analysis.additions.budgetHours.toLocaleString()} hours. The hours are estimates. Most worthwhile first.
+          </p>
+          {analysis.additions.items.length === 0 && <p>Nothing to propose: either your resume already shows what the listings ask for, or no part of the resume is switched on in your plan.</p>}
+          <ol className="additions">
+            {analysis.additions.items.map((a) => (
+              <li key={a.id}>
+                <h3>{a.name} <span className="badge">{FIELDS[a.field]}</span></h3>
+                <p>{a.what}</p>
+                <dl className="facts">
+                  <div><dt>Effort</dt><dd>About {hours(a.effortHours)}{!a.fitsBudget && <span className="error"> · more than your plan’s {analysis.additions!.budgetHours.toLocaleString()} hours</span>}</dd></div>
+                  <div><dt>Needs first</dt><dd>{a.prerequisites.length > 0 ? a.prerequisites.join('; ') : 'Nothing'}</dd></div>
+                  <div>
+                    <dt>Listings asking</dt>
+                    <dd>{a.evidence.map((e) => `${e.name}: ${pct(e.share)} (${e.listings} listing${e.listings === 1 ? '' : 's'}${e.required > 0 ? `, ${e.required} require it` : ''})`).join('; ')}</dd>
+                  </div>
+                </dl>
+              </li>
+            ))}
+          </ol>
+          <p className="fine">Choosing between these and laying them out over time is the roadmap, which comes in the next build.</p>
+        </section>
+      )}
+    </>
+  );
+}

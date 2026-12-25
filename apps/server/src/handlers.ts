@@ -1,5 +1,7 @@
 import type { CollectionProgress, Handlers, IndexProgress } from '@ffr/contract';
 import {
+  getGapAnalysisStatus,
+  runAnalysisStep,
   chooseKitResume,
   confirmApplied,
   draftKitAnswers,
@@ -70,6 +72,7 @@ import {
   uploadResume,
 } from '@ffr/core';
 import type {
+  AnalysisDeps,
   KitDeps,
   KitRepository,
   ApiKeyStatus,
@@ -186,6 +189,7 @@ export function createHandlers(deps: Dependencies): Handlers<RequestContext> {
     settings,
     clock,
   };
+  const analysisDeps: AnalysisDeps = { resumes: deps.resumes, profiles: deps.profiles, targets: deps.targets, listings: deps.listings, requirements: deps.requirements, settings, clock };
   const fileOf = (input: { fileName: string; contentBase64: string }) => ({
     fileName: input.fileName,
     bytes: new Uint8Array(Buffer.from(input.contentBase64, 'base64')),
@@ -344,6 +348,9 @@ export function createHandlers(deps: Dependencies): Handlers<RequestContext> {
       requirements: (await getListingRequirements(requirementsDeps, owner.id, listingId)) ?? null,
     }),
     getPatternReport: ({ title }, { owner }) => getPatternReport(requirementsDeps, owner.id, title),
+
+    getGapAnalysis: (_input, { owner }) => getGapAnalysisStatus(analysisDeps, modelDeps, owner.id),
+    runAnalysisStep: ({ step }, { owner }) => runAnalysisStep(analysisDeps, modelDeps, owner.id, step),
 
     getParserView: ({ resumeId }, { owner }) => getParserView(resumeDeps, owner.id, resumeId),
     getInvestmentPlan: (_input, { owner }) => getInvestmentPlan(kitDeps, owner.id),

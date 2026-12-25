@@ -16,7 +16,7 @@ export interface RequirementsDeps {
 export const MIN_TEXT_TO_READ = 200;
 
 // US dollars per million tokens, input then output. Used only to show an estimate before a run.
-const PRICES: Record<string, [number, number]> = {
+export const PRICES: Record<string, [number, number]> = {
   'claude-opus-5-6': [4, 20],
   'claude-opus-5-5': [4, 20],
   'claude-sonnet-5-6': [2, 10],

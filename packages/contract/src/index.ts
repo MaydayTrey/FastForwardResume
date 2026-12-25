@@ -5,6 +5,9 @@
  */
 import { z } from 'zod';
 import {
+  AnalysisStepSchema,
+  GapAnalysisSchema,
+  GapAnalysisStatusSchema,
   ArrangementSchema,
   ApplicantDetailsSchema,
   ApplicationKitSchema,
@@ -275,6 +278,10 @@ export const contract = {
     z.object({ requirements: ListingRequirementsSchema.nullable() }),
   ),
   getPatternReport: route('POST', '/api/patterns', z.object({ title: z.string().max(160) }).strict(), PatternReportSchema),
+
+  // M5 Analysis (RR-15, RR-16, RR-20)
+  getGapAnalysis: route('GET', '/api/analysis', NoInput, GapAnalysisStatusSchema),
+  runAnalysisStep: route('POST', '/api/analysis/run', z.object({ step: AnalysisStepSchema }).strict(), GapAnalysisSchema),
 
   // M2 Parser view (RR-14)
   getParserView: route('POST', '/api/resume/parser-view', z.object({ resumeId: z.uuid() }).strict(), ParserViewSchema),

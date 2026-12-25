@@ -866,3 +866,135 @@ export const ApplicationKitSchema = z.object({
   appliedOn: DateOnlySchema.nullable(),
 });
 export type ApplicationKit = z.infer<typeof ApplicationKitSchema>;
+
+// ---- M5 Analysis: how the resume reads against the benchmark (RR-15, RR-16, RR-20) ----
+
+export const CoverageSchema = z.enum(['exact', 'near', 'missing']);
+export type Coverage = z.infer<typeof CoverageSchema>;
+
+/** One requirement of the benchmark and how the resume covers it (RR-15). */
+export const RequirementMatchSchema = z.object({
+  /** Kind and normalised name, as the pattern report groups it. */
+  key: text(200),
+  kind: RequirementKindSchema,
+  name: text(80),
+  /** Listings asking for it, and how many of those require it. */
+  listings: z.number().int().nonnegative(),
+  required: z.number().int().nonnegative(),
+  share: z.number().min(0).max(1),
+  /** exact: the resume states it. near: it states something close a keyword search may miss. missing: nothing shows it. */
+  coverage: CoverageSchema,
+  /** The resume's own words that show it. Empty when missing. */
+  evidence: text(240),
+  note: text(240),
+});
+export type RequirementMatch = z.infer<typeof RequirementMatchSchema>;
+
+/** A condition that rejects an applicant outright, and whether the resume shows it is met. */
+export const KnockoutCheckSchema = z.object({
+  key: text(200),
+  name: text(80),
+  listings: z.number().int().nonnegative(),
+  share: z.number().min(0).max(1),
+  /** unknown: a resume does not say, so the user must check it themselves. */
+  status: z.enum(['met', 'unmet', 'unknown']),
+  note: text(240),
+});
+export type KnockoutCheck = z.infer<typeof KnockoutCheckSchema>;
+
+export const LensSchema = z.enum(['recruiter', 'hiring_manager']);
+export type Lens = z.infer<typeof LensSchema>;
+
+/** What the model returns for one reading (RR-16). */
+export const ReviewerVerdictSchema = z.object({
+  verdict: z.enum(['advance', 'reject']),
+  summary: text(400),
+  reasons: z
+    .array(
+      z.object({
+        weighs: z.enum(['for', 'against']),
+        point: text(240),
+        /** The words of the resume the point rests on, or what is absent. */
+        evidence: text(240),
+      }),
+    )
+    .min(1)
+    .max(8),
+});
+export type ReviewerVerdict = z.infer<typeof ReviewerVerdictSchema>;
+
+export const LensReadingSchema = ReviewerVerdictSchema.extend({ lens: LensSchema, readAt: Timestamp });
+export type LensReading = z.infer<typeof LensReadingSchema>;
+
+/** The parts of a resume an addition can go in. Each maps to a toggle of the plan (RR-19). */
+export const AdditionFieldSchema = z.enum(['skill', 'certification', 'bachelors', 'masters', 'project', 'work_experience']);
+export type AdditionField = z.infer<typeof AdditionFieldSchema>;
+
+export const MAX_ADDITIONS = 20;
+
+/** Something the user could add to their resume, with what it would take and which listings ask for it (RR-20). */
+export const AdditionSchema = z.object({
+  id: text(40),
+  field: AdditionFieldSchema,
+  name: text(120),
+  /** What to do, concretely. */
+  what: text(400),
+  effortHours: z.number().int().min(1).max(20000),
+  prerequisites: z.array(text(160)).max(6),
+  /** The benchmark requirements it would cover, with how many listings ask for each. Never empty. */
+  evidence: z
+    .array(z.object({ key: text(200), name: text(80), kind: RequirementKindSchema, listings: z.number().int().nonnegative(), required: z.number().int().nonnegative(), share: z.number().min(0).max(1) }))
+    .min(1)
+    .max(12),
+  /** True when it fits inside the hours of the plan on its own. */
+  fitsBudget: z.boolean(),
+});
+export type Addition = z.infer<typeof AdditionSchema>;
+
+export const AnalysisStepSchema = z.enum(['match', 'recruiter', 'hiring_manager', 'additions']);
+export type AnalysisStep = z.infer<typeof AnalysisStepSchema>;
+
+/** The latest analysis of the current resume against the listings read. Each part is null until its step has run. */
+export const GapAnalysisSchema = z.object({
+  /** The target title it was run for. */
+  title: text(160),
+  /** The resume it read, and the confirmed text's date, so a changed resume shows as out of date. */
+  resumeId: z.uuid(),
+  resumeConfirmedAt: Timestamp,
+  match: z
+    .object({
+      /** Listings read into requirements when this ran: what the shares are out of. */
+      sampleSize: z.number().int().nonnegative(),
+      matches: z.array(RequirementMatchSchema).max(80),
+      knockouts: z.array(KnockoutCheckSchema).max(30),
+      ranAt: Timestamp,
+    })
+    .nullable(),
+  readings: z.array(LensReadingSchema).max(2),
+  additions: z
+    .object({
+      items: z.array(AdditionSchema).max(MAX_ADDITIONS),
+      /** The fields that were switched on in the plan when this ran. */
+      fields: z.array(AdditionFieldSchema).max(6),
+      budgetHours: z.number().int().positive(),
+      ranAt: Timestamp,
+    })
+    .nullable(),
+});
+export type GapAnalysis = z.infer<typeof GapAnalysisSchema>;
+
+/** What the Gaps page needs before and after a run. */
+export const GapAnalysisStatusSchema = z.object({
+  analysis: GapAnalysisSchema.nullable(),
+  /** True when the resume has changed since the analysis ran. */
+  stale: z.boolean(),
+  ready: z.object({
+    resumeConfirmed: z.boolean(),
+    profile: z.boolean(),
+    target: z.boolean(),
+    /** Listings read into requirements. The benchmark needs at least one. */
+    listingsRead: z.number().int().nonnegative(),
+  }),
+  estimate: z.object({ model: text(80), usd: z.number().nonnegative().nullable() }),
+});
+export type GapAnalysisStatus = z.infer<typeof GapAnalysisStatusSchema>;

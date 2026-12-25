@@ -584,6 +584,43 @@ API key has been available during development.
     model was not reported on in the review.
   - Next: Sprint 6, know the gaps (RR-15, RR-16, RR-20).
 
+24 Dec 2026 (night) - Sprint 6 built: know the gaps
+  - New Gaps page. One button runs four model requests in turn and shows
+    which is running: the match, the recruiter reading, the hiring manager
+    reading, the additions. An estimate of the cost is shown first.
+  - The benchmark is what the listings read so far ask for: up to 40
+    requirements and 15 knockout conditions, most asked first. With five
+    or more listings read, a requirement only one listing asks for is
+    left out.
+  - RR-15: each requirement is exact, near or missing, with the words from
+    the resume as evidence and the share of listings asking. Knockout
+    conditions are listed apart as not met, check yourself, or met. A
+    resume rarely states work authorisation, so "check yourself" is the
+    usual answer; the model is told not to guess.
+  - RR-16: a recruiter and a hiring manager each give advance or reject
+    with reasons for and against, each tied to words in the resume. Both
+    are labelled as models of a reader, not the real person.
+  - RR-20: additions are things to go and do (a skill, certification,
+    degree, project or job), each with hours of effort, prerequisites and
+    the listing requirements it answers. Decided in code, not by the
+    model: only fields switched on in the Plan are kept, an addition that
+    answers no real requirement is dropped, the listing counts come from
+    the pattern report, and each is marked when it exceeds the plan's
+    hours.
+  - What leaves the machine: the resume text with email and phone
+    replaced, the target, requirement names, and for additions the profile
+    without contact details and the plan's hours and options. Privacy
+    notice raised to version 8, so the owner is asked to read it again.
+  - The latest analysis is kept in settings (no new table). A changed
+    resume marks it out of date and the next run starts afresh. The same
+    inputs are not paid for twice.
+  - Checked: 269 tests pass, typecheck clean. The page was clicked through
+    on a throwaway copy with a stand-in model. NOT yet run against the
+    real model: that is a paid call and is left for the owner's review.
+  - Interpretation: the spec's "ATS lens" is the match step. No named ATS
+    is emulated (a won't-have); it models a keyword search and knockout
+    questions in general.
+
 
 3. How the concepts have developed
 ----------------------------------

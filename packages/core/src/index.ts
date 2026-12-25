@@ -42,6 +42,9 @@ export { extractRequirementsTask } from './listings/extractRequirementsTask.ts';
 
 export * from './variants/plan.ts';
 
+export * from './analysis/gaps.ts';
+export { hiringManagerTask, matchBenchmarkTask, proposeAdditionsTask, recruiterTask } from './analysis/tasks.ts';
+
 export * from './apply/ports.ts';
 export * from './apply/kit.ts';
 export { draftAnswersTask } from './apply/draftAnswersTask.ts';

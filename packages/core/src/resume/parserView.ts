@@ -54,6 +54,11 @@ const PHONE = /(?:\+?1[\s.-]?)?\(?\b\d{3}\)?[\s.-]?\d{3}[\s.-]\d{4}\b/;
 const LINK = /\b(?:https?:\/\/|www\.)[^\s|,;]+|\b(?:linkedin\.com\/in|github\.com)\/[^\s|,;]+/gi;
 const PLACE = /\b([A-Z][A-Za-z.]+(?: [A-Z][A-Za-z.]+){0,2}),\s*([A-Z]{2})\b/;
 
+/** The resume text without its email address and phone number, for readings that do not need them. */
+export function withoutContact(text: string): string {
+  return text.replace(new RegExp(EMAIL.source, 'g'), '[email]').replace(new RegExp(PHONE.source, 'g'), '[phone]');
+}
+
 const words = (text: string) => (text.match(/\S+/g) ?? []).length;
 
 export function buildParserView(resume: Pick<Resume, 'id' | 'extractedText' | 'kind'>): ParserView {

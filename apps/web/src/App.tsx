@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from './api.ts';
 import { ApplicationsPage } from './pages/Applications.tsx';
 import { ApplyPage } from './pages/Apply.tsx';
+import { GapsPage } from './pages/Gaps.tsx';
 import { PlanPage } from './pages/Plan.tsx';
 import { ListingsPage } from './pages/Listings.tsx';
 import { OutcomesPage } from './pages/Outcomes.tsx';
@@ -18,6 +19,7 @@ const PAGES = [
   { id: 'target', label: 'Target role' },
   { id: 'listings', label: 'Listings' },
   { id: 'patterns', label: 'Patterns' },
+  { id: 'gaps', label: 'Gaps' },
   { id: 'applications', label: 'Applications' },
   { id: 'outcomes', label: 'Outcomes' },
   { id: 'plan', label: 'Plan' },
@@ -80,6 +82,7 @@ export function App() {
         {page === 'target' && <TargetPage keyConfigured={keyConfigured} go={go} />}
         {page === 'listings' && (kit ? <ApplyPage listingId={kit} keyConfigured={keyConfigured} /> : <ListingsPage go={go} />)}
         {page === 'patterns' && <PatternsPage go={go} />}
+        {page === 'gaps' && <GapsPage keyConfigured={keyConfigured} />}
         {page === 'applications' && <ApplicationsPage go={go} />}
         {page === 'outcomes' && <OutcomesPage go={go} />}
         {page === 'plan' && <PlanPage />}

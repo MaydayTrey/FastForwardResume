@@ -7,7 +7,7 @@ import type { Clock, OwnerId, SettingsRepository } from './ports.ts';
  * Raise NOTICE_VERSION whenever what leaves the machine changes; the user is
  * then asked to read it again.
  */
-export const NOTICE_VERSION = 7;
+export const NOTICE_VERSION = 8;
 
 export interface NoticeItem {
   what: string;
@@ -42,6 +42,11 @@ const NOTICE: Omit<PrivacyNotice, 'acknowledgedAt'> = {
       what: 'Your profile, to draft application answers',
       detail:
         'When you choose "Draft answers" for a listing, that listing\'s title, company and text are sent together with your profile: education, work history, projects, skills and certifications. Your name, email, phone, address and links are left out, and so are the work-authorisation and pay answers you enter for forms.',
+    },
+    {
+      what: 'Your resume, to analyse it against listings',
+      detail:
+        'When you choose "Run analysis" on the Gaps page: your confirmed resume text with the email address and phone number removed, your target, the names of the requirements gathered from listings, and, to propose additions, your profile without contact details and the hours and options of your plan.',
     },
     {
       what: 'Your target and plan settings',
@@ -87,7 +92,7 @@ const NOTICE: Omit<PrivacyNotice, 'acknowledgedAt'> = {
     'Everything else in the local database',
   ],
   currentBuild:
-    'This build sends five things, each only when you press its button: your confirmed resume text; your target title, level and type; the text of job listings; your profile without contact details, to draft application answers; and searches to the job sources above. The provider keeps requests for a limited period under its own policy; answers are stored locally and unchanged text is not sent twice.',
+    'This build sends these, each only when you press its button: your resume text; your target; the text of job listings; your profile without contact details, to draft answers and propose additions; your plan\'s hours and options; and searches to the job sources above. The provider keeps requests for a limited period under its own policy; answers are stored locally and not asked for twice.',
 };
 
 const ACK_KEY = 'privacyNoticeAcknowledgement';
