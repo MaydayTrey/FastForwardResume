@@ -1005,6 +1005,8 @@ export const HiredBaselineSchema = z.object({
   ranAt: Timestamp,
   /** Profiles Bright Data returned, each charged to the user. */
   returned: z.number().int().nonnegative(),
+  /** Where the job title was looked for: the work history, or failing that the profile's own summary, which favours people who describe their job there. */
+  via: z.enum(['experience', 'about']).default('experience'),
   /** Null when too few profiles showed the job to say anything without pointing at a person. */
   stats: HiredStatsSchema.nullable(),
 });

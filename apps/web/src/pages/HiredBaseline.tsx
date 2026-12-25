@@ -42,6 +42,7 @@ export function HiredBaseline({ role, usedByRival }: { role: string; usedByRival
           </ul>
           <p className="fine">
             From {baseline.stats.people} of {baseline.returned} profiles returned on {baseline.ranAt.slice(0, 10)}; {baseline.stats.dated} gave the month they started, and for the rest earlier jobs are taken from the order the profile lists them.
+            {baseline.via === 'about' && <>These people were found by the job title in their profile summary, which favours people who describe their job there. </>}
             A profile shows what someone chose to list, not the resume they sent, and says nothing of people with the same background who were not hired.{' '}
             {usedByRival ? <>The rival below was built to match these counts.</> : <>Press <strong>Run again</strong> above to rebuild the rival from these counts (the rival comparison is charged again, about 8 cents).</>}
           </p>

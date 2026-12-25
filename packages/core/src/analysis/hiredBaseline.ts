@@ -149,16 +149,22 @@ export function baselineLines(stats: HiredStats): string[] {
 }
 
 /** The one request: people in the US, now at one of the user's listed companies, with the job among their roles. */
-export function baselineFilter(target: Pick<Target, 'title' | 'chosenTitles'>, companies: string[]) {
+/**
+ * Bright Data cannot filter on a field inside the work history (it answered
+ * "unsupported filters: experience.title" on 25 December 2026), so the title
+ * is looked for in a whole field: the work history, or the summary.
+ */
+export const TITLE_FIELDS = ['experience', 'about'] as const;
+
+export function baselineFilter(target: Pick<Target, 'title' | 'chosenTitles'>, companies: string[], field: (typeof TITLE_FIELDS)[number] = 'experience') {
   const titles = titlesToSearch(target as Target).slice(0, MAX_TITLES).map((t) => titleCase(t.trim()));
   return {
     operator: 'and' as const,
     filters: [
       { name: 'country_code', operator: '=', value: 'US' },
       { name: 'current_company_name', operator: 'in', value: companies.slice(0, MAX_COMPANIES) },
-      titles.length === 1
-        ? { name: 'experience.title', operator: 'includes', value: titles[0] }
-        : { operator: 'or', filters: titles.map((t) => ({ name: 'experience.title', operator: 'includes', value: t })) },
+      // A list means: contains at least one of these.
+      { name: field, operator: 'includes', value: titles.length === 1 ? titles[0]! : titles },
     ],
   };
 }
@@ -212,10 +218,25 @@ export async function runHiredBaseline(deps: HiredDeps, ownerId: OwnerId): Promi
   const state = await stateOf(deps, ownerId);
   if (state.blocked !== '' || !state.target) throw new CoreError('invalid_settings', state.blocked || 'Set your target role first.');
   const titles = titlesToSearch(state.target).slice(0, MAX_TITLES);
-  const { rows } = await fetchProfiles(deps.http, baselineFilter(state.target, state.names));
+  // One way of asking, then the other only if the first bought nothing: a refused search and one that matches nobody are both free.
+  let rows: unknown[] = [];
+  let via: (typeof TITLE_FIELDS)[number] = 'experience';
+  let refused: unknown;
+  for (const field of TITLE_FIELDS) {
+    try {
+      rows = (await fetchProfiles(deps.http, baselineFilter(state.target, state.names, field))).rows;
+    } catch (err) {
+      refused = err;
+      continue;
+    }
+    refused = undefined;
+    via = field;
+    if (rows.length > 0) break;
+  }
+  if (refused) throw refused;
   // From here on only counts exist: each record is reduced and let go.
   const people = rows.map((row) => factsOf(row, titles)).filter((p): p is PersonFacts => p !== null);
-  const baseline: HiredBaseline = { title: state.target.title, ranAt: deps.clock().toISOString(), returned: rows.length, stats: people.length >= MIN_PEOPLE ? tally(people) : null };
+  const baseline: HiredBaseline = { title: state.target.title, ranAt: deps.clock().toISOString(), returned: rows.length, via, stats: people.length >= MIN_PEOPLE ? tally(people) : null };
   await deps.settings.set(ownerId, KEY, baseline, deps.clock());
   return getHiredBaseline(deps, ownerId);
 }

@@ -60,7 +60,8 @@ describe('what a person had when they started the job (RR-51)', () => {
     const filter = baselineFilter(target, ['Globex', 'Initech']);
     expect(filter.filters[0]).toEqual({ name: 'country_code', operator: '=', value: 'US' });
     expect(filter.filters[1]).toEqual({ name: 'current_company_name', operator: 'in', value: ['Globex', 'Initech'] });
-    expect(JSON.stringify(filter.filters[2])).toContain('Business Development Representative');
+    expect(filter.filters[2]).toEqual({ name: 'experience', operator: 'includes', value: ['Business Development Representative', 'Sales Development Representative'] });
+    expect(baselineFilter(target, ['Globex'], 'about').filters[2]).toMatchObject({ name: 'about' });
   });
 });
 
@@ -98,6 +99,19 @@ describe('gathering the baseline', () => {
     expect(state.blocked).toMatch(/not bought again/);
     await expect(runHiredBaseline(deps, OWNER)).rejects.toMatchObject({ code: 'invalid_settings' });
     expect(calls.filter((c) => c.url.includes('/filter'))).toHaveLength(1);
+  });
+
+  it('asks a second way only when the first is refused or matches nobody, and never buys twice', async () => {
+    const { deps, calls } = await setup(Array.from({ length: 12 }, () => person()));
+    const inner = deps.http.getJson;
+    deps.http.getJson = async (url, body, keep) => {
+      if (url.includes('/filter') && JSON.stringify(body).includes('"name":"experience"')) { calls.push({ url, body, keep }); throw new Error('The source answered with an error (400): unsupported filters: experience'); }
+      return inner(url, body, keep);
+    };
+    const state = await runHiredBaseline(deps, OWNER);
+    expect(calls.filter((c) => c.url.includes('/filter'))).toHaveLength(2);
+    expect(calls.filter((c) => c.url.includes('/download'))).toHaveLength(1);
+    expect(state.baseline).toMatchObject({ via: 'about', returned: 12 });
   });
 
   it('shows nothing when fewer people than the minimum had the job', async () => {

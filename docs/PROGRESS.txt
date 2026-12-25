@@ -1314,3 +1314,12 @@ Requirement names are matched across listings (Sprint 4)
     Sprint 9 awaiting review, 70 remaining.
   - Not proven on real services: the Indeed request form and the filter on
     titles inside work history. Neither has been sent. 325 tests pass.
+
+25 Dec 2026 - Sprint 9 review: the first real profile search was refused
+  - Bright Data answered "unsupported filters: experience.title" (400,
+    nothing bought). A field inside the work history cannot be filtered.
+  - Changed: the title is now looked for in the whole work-history field,
+    and only if that is refused or matches nobody, in the profile summary
+    (recorded as `via`, and said on the page, since it favours people who
+    describe their job there). Still at most 25 profiles bought.
+  - The app now shows Bright Data's own reason for a refusal.
