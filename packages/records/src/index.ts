@@ -708,3 +708,161 @@ export const PatternReportSchema = z.object({
   }),
 });
 export type PatternReport = z.infer<typeof PatternReportSchema>;
+
+// ---- M2 Parser view (RR-14) -------------------------------------------------
+
+export const ResumeSectionKindSchema = z.enum(['summary', 'education', 'experience', 'projects', 'skills', 'certifications', 'other']);
+export type ResumeSectionKind = z.infer<typeof ResumeSectionKindSchema>;
+
+export const ParseProblemSchema = z.object({
+  id: text(40),
+  /** How likely it is to cost the applicant: high means a field is lost. */
+  severity: z.enum(['high', 'medium', 'low']),
+  problem: text(300),
+  fix: text(400),
+});
+export type ParseProblem = z.infer<typeof ParseProblemSchema>;
+
+/** What a plain text parser recovers from the resume, with what it would miss (RR-14). No model is involved. */
+export const ParserViewSchema = z.object({
+  resumeId: z.uuid(),
+  characters: z.number().int().nonnegative(),
+  words: z.number().int().nonnegative(),
+  lines: z.number().int().nonnegative(),
+  contact: z.object({
+    name: text(120),
+    email: text(200),
+    phone: text(60),
+    location: text(120),
+    links: z.array(text(300)).max(10),
+  }),
+  /** In the order they appear. */
+  sections: z
+    .array(
+      z.object({
+        kind: ResumeSectionKindSchema,
+        heading: text(120),
+        /** The line the heading is on, counted from 1. */
+        line: z.number().int().positive(),
+        words: z.number().int().nonnegative(),
+      }),
+    )
+    .max(40),
+  /** Standard sections no heading was found for. */
+  missingSections: z.array(ResumeSectionKindSchema).max(6),
+  dates: z.array(z.object({ text: text(60), line: z.number().int().positive(), section: text(120) })).max(80),
+  problems: z.array(ParseProblemSchema).max(30),
+});
+export type ParserView = z.infer<typeof ParserViewSchema>;
+
+// ---- M6 Investment and what may change (RR-19) ------------------------------
+
+export const VARIANTS_DEFAULT = 6;
+
+/** How much the user will invest and which parts of the resume a roadmap may add to. */
+export const InvestmentPlanSchema = z
+  .object({
+    timeframe: z.object({ amount: z.number().int().min(1).max(120), unit: z.enum(['months', 'years']) }).strict(),
+    hoursPerWeek: z.number().int().min(1).max(80),
+    skills: z.boolean(),
+    education: z
+      .object({
+        certification: z.boolean(),
+        bachelors: z.boolean(),
+        masters: z.boolean(),
+        /** The college a degree would be taken at, if the user has one in mind. */
+        college: z.string().trim().max(160),
+      })
+      .strict(),
+    projects: z.boolean(),
+    /** Off by default: when on, roles and durations toward a distant goal may be proposed. */
+    workExperience: z.boolean(),
+    variants: z.number().int().min(3).max(10),
+  })
+  .strict();
+export type InvestmentPlan = z.infer<typeof InvestmentPlanSchema>;
+
+export const InvestmentPlanRecordSchema = z.object({
+  plan: InvestmentPlanSchema,
+  /** Null until the user has saved it; the plan is then the defaults. */
+  savedAt: Timestamp.nullable(),
+  /** The timeframe in weeks, and the hours it comes to. */
+  weeks: z.number().int().positive(),
+  totalHours: z.number().int().positive(),
+});
+export type InvestmentPlanRecord = z.infer<typeof InvestmentPlanRecordSchema>;
+
+// ---- M7 Application kit (RR-41, RR-42) --------------------------------------
+
+const YesNo = z.enum(['', 'yes', 'no']);
+
+/** Answers to the factual questions most forms ask. Entered once by the user; never sent to the model. */
+export const ApplicantDetailsSchema = z
+  .object({
+    authorizedToWork: YesNo,
+    needsSponsorship: YesNo,
+    willingToRelocate: YesNo,
+    availableFrom: z.string().trim().max(80),
+    graduation: z.string().trim().max(60),
+    gpa: z.string().trim().max(20),
+    desiredPay: z.string().trim().max(80),
+  })
+  .strict();
+export type ApplicantDetails = z.infer<typeof ApplicantDetailsSchema>;
+
+export const MAX_KIT_ANSWER = 1500;
+/** The open questions an application form most often asks. */
+export const KIT_QUESTIONS = [
+  { id: 'about', question: 'Tell us about yourself.' },
+  { id: 'whyRole', question: 'Why are you interested in this role?' },
+  { id: 'whyCompany', question: 'Why do you want to work at this company?' },
+  { id: 'strengths', question: 'What makes you a good fit for this role?' },
+  { id: 'example', question: 'Describe a project or experience relevant to this role.' },
+] as const;
+export const KitQuestionIdSchema = z.enum(['about', 'whyRole', 'whyCompany', 'strengths', 'example']);
+export type KitQuestionId = z.infer<typeof KitQuestionIdSchema>;
+
+/** What the model returns: one answer for each question. */
+export const DraftedAnswersSchema = z.object({
+  about: text(MAX_KIT_ANSWER),
+  whyRole: text(MAX_KIT_ANSWER),
+  whyCompany: text(MAX_KIT_ANSWER),
+  strengths: text(MAX_KIT_ANSWER),
+  example: text(MAX_KIT_ANSWER),
+});
+export type DraftedAnswers = z.infer<typeof DraftedAnswersSchema>;
+
+export const KitAnswerSchema = z.object({ id: KitQuestionIdSchema, question: text(200), answer: text(MAX_KIT_ANSWER) });
+export type KitAnswer = z.infer<typeof KitAnswerSchema>;
+
+/** Whether a listing has a kit and has been applied to, for the listing finder. */
+export const KitStateSchema = z.object({
+  listingId: z.uuid(),
+  hasAnswers: z.boolean(),
+  applicationId: z.uuid().nullable(),
+});
+export type KitState = z.infer<typeof KitStateSchema>;
+
+/** Everything needed to fill in one application by hand (RR-41). */
+export const ApplicationKitSchema = z.object({
+  listing: ListingSchema,
+  /** The address that opens the employer's form. Empty when the listing has none. */
+  applyLink: text(600),
+  /** The profile built from the current resume. Null until one has been built. */
+  profile: ProfileSchema.nullable(),
+  details: ApplicantDetailsSchema,
+  /** Empty until answers have been drafted. */
+  answers: z.array(KitAnswerSchema).max(12),
+  answersDraftedAt: Timestamp.nullable(),
+  /** True once the user has changed a drafted answer. */
+  answersEdited: z.boolean(),
+  /** False when the listing has too little text to draft answers from. */
+  canDraft: z.boolean(),
+  /** The resume version to attach: the one chosen for this listing, else the newest. Null when there is none yet. */
+  resumeVersionId: z.uuid().nullable(),
+  versions: z.array(ResumeVersionSchema.pick({ id: true, name: true, fileName: true, milestone: true })).max(500),
+  /** Set once the application has been logged (RR-42). */
+  applicationId: z.uuid().nullable(),
+  appliedOn: DateOnlySchema.nullable(),
+});
+export type ApplicationKit = z.infer<typeof ApplicationKitSchema>;

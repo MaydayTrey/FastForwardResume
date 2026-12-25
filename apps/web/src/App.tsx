@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { api } from './api.ts';
 import { ApplicationsPage } from './pages/Applications.tsx';
+import { ApplyPage } from './pages/Apply.tsx';
+import { PlanPage } from './pages/Plan.tsx';
 import { ListingsPage } from './pages/Listings.tsx';
 import { OutcomesPage } from './pages/Outcomes.tsx';
 import { PatternsPage } from './pages/Patterns.tsx';
@@ -18,20 +20,30 @@ const PAGES = [
   { id: 'patterns', label: 'Patterns' },
   { id: 'applications', label: 'Applications' },
   { id: 'outcomes', label: 'Outcomes' },
+  { id: 'plan', label: 'Plan' },
 ] as const;
 type PageId = (typeof PAGES)[number]['id'];
 
+// The application kit for one listing is at #apply/<listing id>; it belongs to the Listings section.
+const kitFromHash = (): string | undefined => /^#apply\/([0-9a-f-]{36})$/i.exec(window.location.hash)?.[1];
+
 const pageFromHash = (): PageId => {
+  if (kitFromHash()) return 'listings';
   const id = window.location.hash.replace('#', '');
   return PAGES.some((p) => p.id === id) ? (id as PageId) : 'setup';
 };
 
 export function App() {
   const [page, setPage] = useState<PageId>(pageFromHash);
+  const [kit, setKit] = useState(kitFromHash);
   const [keyConfigured, setKeyConfigured] = useState<boolean>();
 
   useEffect(() => {
-    const onHash = () => setPage(pageFromHash());
+    const onHash = () => {
+      setPage(pageFromHash());
+      setKit(kitFromHash());
+      window.scrollTo(0, 0);
+    };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
@@ -66,10 +78,11 @@ export function App() {
         {page === 'resume' && <ResumePage onNext={() => go('profile')} />}
         {page === 'profile' && <ProfilePage keyConfigured={keyConfigured} go={go} />}
         {page === 'target' && <TargetPage keyConfigured={keyConfigured} go={go} />}
-        {page === 'listings' && <ListingsPage go={go} />}
+        {page === 'listings' && (kit ? <ApplyPage listingId={kit} keyConfigured={keyConfigured} /> : <ListingsPage go={go} />)}
         {page === 'patterns' && <PatternsPage go={go} />}
         {page === 'applications' && <ApplicationsPage go={go} />}
         {page === 'outcomes' && <OutcomesPage go={go} />}
+        {page === 'plan' && <PlanPage />}
       </main>
     </>
   );

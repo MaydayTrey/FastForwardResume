@@ -7,6 +7,7 @@ export {
   createCatalogueRepository,
   createCompanyRepository,
   createRequirementsRepository,
+  createKitRepository,
   createListingRepository,
   createPositionRepository,
   createResumeVersionRepository,

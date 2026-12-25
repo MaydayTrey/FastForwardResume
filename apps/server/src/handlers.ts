@@ -1,5 +1,16 @@
 import type { CollectionProgress, Handlers, IndexProgress } from '@ffr/contract';
 import {
+  chooseKitResume,
+  confirmApplied,
+  draftKitAnswers,
+  getApplicantDetails,
+  getInvestmentPlan,
+  getKit,
+  getParserView,
+  listKitStates,
+  saveApplicantDetails,
+  saveInvestmentPlan,
+  saveKitAnswers,
   acknowledgePrivacyNotice,
   addBoard,
   addListing,
@@ -59,6 +70,8 @@ import {
   uploadResume,
 } from '@ffr/core';
 import type {
+  KitDeps,
+  KitRepository,
   ApiKeyStatus,
   ApplicationRepository,
   Clock,
@@ -110,6 +123,7 @@ export interface Dependencies {
   boards: BoardRepository;
   catalogue: CatalogueRepository;
   requirements: RequirementsRepository;
+  kits: KitRepository;
   /** Reads public job feeds. */
   http: HttpJson;
   modelCalls: ModelCallRepository;
@@ -161,6 +175,17 @@ export function createHandlers(deps: Dependencies): Handlers<RequestContext> {
   const NO_CATALOGUE: IndexProgress = { state: 'idle', startedAt: null, done: 0, total: 0, current: '', jobs: 0, failed: [], stopped: false, error: '' };
   const collectDeps: CollectDeps = { listings: deps.listings, boards: deps.boards, catalogue: deps.catalogue, targets: deps.targets, http: deps.http, secrets, clock, newId: deps.newId };
   const requirementsDeps: RequirementsDeps = { listings: deps.listings, requirements: deps.requirements };
+  const kitDeps: KitDeps = {
+    kits: deps.kits,
+    listings: deps.listings,
+    resumes: deps.resumes,
+    profiles: deps.profiles,
+    versions: deps.versions,
+    applications: deps.applications,
+    targets: deps.targets,
+    settings,
+    clock,
+  };
   const fileOf = (input: { fileName: string; contentBase64: string }) => ({
     fileName: input.fileName,
     bytes: new Uint8Array(Buffer.from(input.contentBase64, 'base64')),
@@ -229,7 +254,7 @@ export function createHandlers(deps: Dependencies): Handlers<RequestContext> {
     findProvenResumes: ({ query }, { owner }) => findProvenResumes(trackerDeps, owner.id, query),
     getFollowUps: (_input, { owner }) => getFollowUps(trackerDeps, owner.id),
 
-    listListings: async (_input, { owner }) => ({ listings: await listListings(listingDeps, owner.id) }),
+    listListings: async (_input, { owner }) => ({ listings: await listListings(listingDeps, owner.id), kits: await listKitStates(kitDeps, owner.id) }),
     draftListingFromText: async ({ text }) => draftListingFromText(text),
     draftListingFromFile: (input) => draftListingFromFile(listingDeps, fileOf(input)),
     addListing: (input, { owner }) => addListing(listingDeps, owner.id, input),
@@ -319,5 +344,17 @@ export function createHandlers(deps: Dependencies): Handlers<RequestContext> {
       requirements: (await getListingRequirements(requirementsDeps, owner.id, listingId)) ?? null,
     }),
     getPatternReport: ({ title }, { owner }) => getPatternReport(requirementsDeps, owner.id, title),
+
+    getParserView: ({ resumeId }, { owner }) => getParserView(resumeDeps, owner.id, resumeId),
+    getInvestmentPlan: (_input, { owner }) => getInvestmentPlan(kitDeps, owner.id),
+    saveInvestmentPlan: (input, { owner }) => saveInvestmentPlan(kitDeps, owner.id, input),
+
+    getApplicantDetails: (_input, { owner }) => getApplicantDetails(kitDeps, owner.id),
+    saveApplicantDetails: (input, { owner }) => saveApplicantDetails(kitDeps, owner.id, input),
+    getKit: ({ listingId }, { owner }) => getKit(kitDeps, owner.id, listingId),
+    draftKitAnswers: ({ listingId }, { owner }) => draftKitAnswers(kitDeps, modelDeps, owner.id, listingId),
+    saveKitAnswers: (input, { owner }) => saveKitAnswers(kitDeps, owner.id, input),
+    chooseKitResume: (input, { owner }) => chooseKitResume(kitDeps, owner.id, input),
+    confirmApplied: (input, { owner }) => confirmApplied(kitDeps, trackerDeps, owner.id, input),
   };
 }

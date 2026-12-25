@@ -1,3 +1,4 @@
+import type { KitRepository, StoredKit } from './apply/ports.ts';
 // In-memory stand-ins for the ports, for tests in any package.
 import type { Owner, OwnerRepository, SecretStore, SettingsRepository, StoredSecret } from './ports.ts';
 
@@ -266,6 +267,15 @@ export function memoryCatalogue(): CatalogueRepository {
       for (const [key, job] of rows) if (key.startsWith(prefix(ownerId, boardId)) && job.seenAt < before) rows.delete(key);
       return [...rows.keys()].filter((k) => k.startsWith(prefix(ownerId, boardId))).length;
     },
+  };
+}
+
+export function memoryKits(): KitRepository {
+  const rows = new Map<string, StoredKit>();
+  return {
+    get: async (ownerId, listingId) => rows.get(`${ownerId}|${listingId}`),
+    save: async (ownerId, kit) => void rows.set(`${ownerId}|${kit.listingId}`, kit),
+    list: async (ownerId) => [...rows].filter(([k]) => k.startsWith(`${ownerId}|`)).map(([, v]) => v),
   };
 }
 

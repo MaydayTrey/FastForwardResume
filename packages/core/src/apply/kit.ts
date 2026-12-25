@@ -1,0 +1,205 @@
+import { ApplicantDetailsSchema, KIT_QUESTIONS, MAX_KIT_ANSWER } from '@ffr/records';
+import type { ApplicantDetails, Application, ApplicationKit, ApplicationSource, Arrangement, KitAnswer, KitQuestionId, KitState, Listing } from '@ffr/records';
+import { CoreError } from '../errors.ts';
+import { MIN_TEXT_TO_READ } from '../listings/requirements.ts';
+import type { ListingRepository } from '../listings/ports.ts';
+import { runModelTask } from '../model/runModelTask.ts';
+import type { ModelDeps } from '../model/runModelTask.ts';
+import type { Clock, OwnerId, SettingsRepository } from '../ports.ts';
+import type { ProfileRepository, ResumeRepository } from '../resume/ports.ts';
+import type { TargetRepository } from '../roles/ports.ts';
+import { logApplication } from '../tracker/applications.ts';
+import type { TrackerDeps } from '../tracker/applications.ts';
+import { localDate } from '../tracker/dates.ts';
+import type { ApplicationRepository, ResumeVersionRepository } from '../tracker/ports.ts';
+import { draftAnswersTask, MAX_LISTING_TEXT_FOR_ANSWERS } from './draftAnswersTask.ts';
+import type { KitRepository, StoredKit } from './ports.ts';
+
+/**
+ * RR-41 and RR-42: the application kit. For one listing it gathers what a
+ * form asks for, ready to copy, and logs the application when the user says
+ * they applied. The user fills in and submits the employer's form themselves.
+ */
+
+export interface KitDeps {
+  kits: KitRepository;
+  listings: ListingRepository;
+  resumes: ResumeRepository;
+  profiles: ProfileRepository;
+  versions: ResumeVersionRepository;
+  applications: ApplicationRepository;
+  targets: TargetRepository;
+  settings: SettingsRepository;
+  clock: Clock;
+}
+
+// ---- The factual answers the user gives once ----------------------------------
+
+const DETAILS_KEY = 'applicantDetails';
+const NO_DETAILS: ApplicantDetails = { authorizedToWork: '', needsSponsorship: '', willingToRelocate: '', availableFrom: '', graduation: '', gpa: '', desiredPay: '' };
+
+export async function getApplicantDetails(deps: Pick<KitDeps, 'settings'>, ownerId: OwnerId): Promise<ApplicantDetails> {
+  const stored = ApplicantDetailsSchema.safeParse(await deps.settings.get(ownerId, DETAILS_KEY));
+  return stored.success ? stored.data : NO_DETAILS;
+}
+
+export async function saveApplicantDetails(deps: Pick<KitDeps, 'settings' | 'clock'>, ownerId: OwnerId, input: ApplicantDetails): Promise<ApplicantDetails> {
+  const details = ApplicantDetailsSchema.parse(input);
+  await deps.settings.set(ownerId, DETAILS_KEY, details, deps.clock());
+  return details;
+}
+
+// ---- The kit -------------------------------------------------------------------
+
+const emptyKit = (listingId: string, at: string): StoredKit => ({ listingId, answers: [], answersDraftedAt: null, answersEdited: false, resumeVersionId: null, applicationId: null, updatedAt: at });
+
+async function requireListing(deps: Pick<KitDeps, 'listings'>, ownerId: OwnerId, listingId: string): Promise<Listing> {
+  const listing = await deps.listings.get(ownerId, listingId);
+  if (!listing) throw new CoreError('not_found', 'That listing was not found.');
+  return listing;
+}
+
+/** Adzuna allows only the opening lines to be shown, and they are never sent to the model. */
+const canDraftFrom = (listing: Listing) => listing.text.length >= MIN_TEXT_TO_READ && listing.source !== 'adzuna';
+
+async function currentProfile(deps: Pick<KitDeps, 'resumes' | 'profiles'>, ownerId: OwnerId) {
+  const resume = await deps.resumes.latest(ownerId);
+  return resume ? (await deps.profiles.get(ownerId, resume.id))?.data : undefined;
+}
+
+export async function getKit(deps: KitDeps, ownerId: OwnerId, listingId: string): Promise<ApplicationKit> {
+  const listing = await requireListing(deps, ownerId, listingId);
+  const [stored, profile, versions, details] = await Promise.all([
+    deps.kits.get(ownerId, listingId),
+    currentProfile(deps, ownerId),
+    deps.versions.list(ownerId),
+    getApplicantDetails(deps, ownerId),
+  ]);
+  // An application deleted from the tracker no longer counts as applied.
+  const application = stored?.applicationId ? await deps.applications.get(ownerId, stored.applicationId) : undefined;
+  const chosen = versions.find((v) => v.id === stored?.resumeVersionId) ?? versions[0];
+  return {
+    listing,
+    applyLink: listing.applyLink || listing.link,
+    profile: profile ?? null,
+    details,
+    answers: stored?.answers ?? [],
+    answersDraftedAt: stored?.answersDraftedAt ?? null,
+    answersEdited: stored?.answersEdited ?? false,
+    canDraft: canDraftFrom(listing),
+    resumeVersionId: application ? application.resume.versionId : (chosen?.id ?? null),
+    versions: versions.map(({ id, name, fileName, milestone }) => ({ id, name, fileName, milestone })),
+    applicationId: application?.id ?? null,
+    appliedOn: application?.appliedOn ?? null,
+  };
+}
+
+/** Which listings have a kit and which have been applied to, for the listing finder. */
+export async function listKitStates(deps: Pick<KitDeps, 'kits' | 'applications'>, ownerId: OwnerId): Promise<KitState[]> {
+  const [kits, applications] = await Promise.all([deps.kits.list(ownerId), deps.applications.list(ownerId)]);
+  const live = new Set(applications.map((a) => a.id));
+  return kits.map((kit) => ({
+    listingId: kit.listingId,
+    hasAnswers: kit.answers.some((a) => a.answer !== ''),
+    applicationId: kit.applicationId && live.has(kit.applicationId) ? kit.applicationId : null,
+  }));
+}
+
+/** RR-41: draft the open answers for this listing. One model call; an unchanged profile and listing reuse the stored result. */
+export async function draftKitAnswers(deps: KitDeps, model: ModelDeps, ownerId: OwnerId, listingId: string): Promise<ApplicationKit> {
+  const listing = await requireListing(deps, ownerId, listingId);
+  if (!canDraftFrom(listing)) {
+    throw new CoreError('listing_too_short', 'This listing has too little text to draft answers from. Open the posting and write your own, or paste the full text as a new listing.');
+  }
+  const profile = await currentProfile(deps, ownerId);
+  if (!profile) throw new CoreError('profile_missing', 'Build your profile from your resume first, on the Profile page.');
+  const { contact: _contact, ...background } = profile;
+  const { output } = await runModelTask(model, ownerId, draftAnswersTask, {
+    title: listing.title,
+    company: listing.company,
+    listingText: listing.text.slice(0, MAX_LISTING_TEXT_FOR_ANSWERS),
+    background,
+  });
+  const at = deps.clock().toISOString();
+  const stored = (await deps.kits.get(ownerId, listingId)) ?? emptyKit(listingId, at);
+  const answers: KitAnswer[] = KIT_QUESTIONS.map((q) => ({ id: q.id, question: q.question, answer: output[q.id].trim() }));
+  await deps.kits.save(ownerId, { ...stored, answers, answersDraftedAt: at, answersEdited: false, updatedAt: at });
+  return getKit(deps, ownerId, listingId);
+}
+
+/** Keeps the user's own wording of the answers. */
+export async function saveKitAnswers(
+  deps: KitDeps,
+  ownerId: OwnerId,
+  input: { listingId: string; answers: { id: KitQuestionId; answer: string }[] },
+): Promise<ApplicationKit> {
+  await requireListing(deps, ownerId, input.listingId);
+  const at = deps.clock().toISOString();
+  const stored = (await deps.kits.get(ownerId, input.listingId)) ?? emptyKit(input.listingId, at);
+  const given = new Map(input.answers.map((a) => [a.id, a.answer.trim().slice(0, MAX_KIT_ANSWER)]));
+  const before = new Map(stored.answers.map((a) => [a.id, a.answer]));
+  const answers: KitAnswer[] = KIT_QUESTIONS.map((q) => ({ id: q.id, question: q.question, answer: given.get(q.id) ?? before.get(q.id) ?? '' }));
+  const changed = answers.some((a) => a.answer !== (before.get(a.id) ?? ''));
+  await deps.kits.save(ownerId, { ...stored, answers, answersEdited: stored.answersEdited || changed, updatedAt: at });
+  return getKit(deps, ownerId, input.listingId);
+}
+
+/** Records which resume version goes with this listing. */
+export async function chooseKitResume(deps: KitDeps, ownerId: OwnerId, input: { listingId: string; resumeVersionId: string }): Promise<ApplicationKit> {
+  await requireListing(deps, ownerId, input.listingId);
+  if (!(await deps.versions.get(ownerId, input.resumeVersionId))) throw new CoreError('not_found', 'That resume version no longer exists. Choose another.');
+  const at = deps.clock().toISOString();
+  const stored = (await deps.kits.get(ownerId, input.listingId)) ?? emptyKit(input.listingId, at);
+  await deps.kits.save(ownerId, { ...stored, resumeVersionId: input.resumeVersionId, updatedAt: at });
+  return getKit(deps, ownerId, input.listingId);
+}
+
+const SOURCE_OF: Record<Listing['source'], ApplicationSource> = {
+  user: 'other',
+  greenhouse: 'company_site',
+  lever: 'company_site',
+  ashby: 'company_site',
+  workday: 'company_site',
+  himalayas: 'job_board',
+  usajobs: 'job_board',
+  adzuna: 'job_board',
+  simplify: 'job_board',
+  linkedin: 'linkedin',
+};
+
+/**
+ * RR-42: the user says they applied. The application is logged with the
+ * company, position and a copy of the resume filled in from the listing.
+ * What the listing does not say is taken from the target.
+ */
+export async function confirmApplied(
+  deps: KitDeps,
+  tracker: TrackerDeps,
+  ownerId: OwnerId,
+  input: { listingId: string; resumeVersionId: string; appliedOn: string | null; arrangement?: Arrangement | null },
+): Promise<{ application: Application; kit: ApplicationKit }> {
+  const listing = await requireListing(deps, ownerId, input.listingId);
+  const at = deps.clock();
+  const stored = (await deps.kits.get(ownerId, input.listingId)) ?? emptyKit(input.listingId, at.toISOString());
+  if (stored.applicationId && (await deps.applications.get(ownerId, stored.applicationId))) {
+    throw new CoreError('already_applied', 'This listing is already logged as applied. Find it on the Applications page.');
+  }
+  const target = await deps.targets.get(ownerId);
+  const link = listing.applyLink || listing.link;
+  const application = await logApplication(tracker, ownerId, {
+    companyName: listing.company,
+    positionTitle: listing.title,
+    titleFamily: '',
+    level: listing.level ?? target?.level ?? 'entry',
+    employmentType: listing.employmentType ?? target?.employmentType ?? 'full_time',
+    // The listing's own word comes first; then what the user says; then a guess from the target.
+    arrangement: listing.arrangement ?? input.arrangement ?? target?.arrangements[0] ?? 'on_site',
+    link: /^https?:\/\/\S+$/i.test(link) ? link : '',
+    source: SOURCE_OF[listing.source],
+    appliedOn: input.appliedOn ?? localDate(at),
+    resumeVersionId: input.resumeVersionId,
+    notes: '',
+  });
+  await deps.kits.save(ownerId, { ...stored, resumeVersionId: input.resumeVersionId, applicationId: application.id, updatedAt: at.toISOString() });
+  return { application, kit: await getKit(deps, ownerId, input.listingId) };
+}

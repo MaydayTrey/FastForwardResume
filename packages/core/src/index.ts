@@ -16,6 +16,7 @@ export * from './model/runModelTask.ts';
 export * from './resume/ports.ts';
 export * from './resume/resume.ts';
 export { extractProfileTask } from './resume/extractProfileTask.ts';
+export * from './resume/parserView.ts';
 // M3 Role discovery
 export * from './roles/ports.ts';
 export * from './roles/target.ts';
@@ -38,3 +39,9 @@ export * from './listings/sourceKeys.ts';
 export * from './listings/catalogue.ts';
 export * from './listings/requirements.ts';
 export { extractRequirementsTask } from './listings/extractRequirementsTask.ts';
+
+export * from './variants/plan.ts';
+
+export * from './apply/ports.ts';
+export * from './apply/kit.ts';
+export { draftAnswersTask } from './apply/draftAnswersTask.ts';

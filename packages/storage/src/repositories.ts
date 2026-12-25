@@ -4,6 +4,8 @@ import type {
   BoardRepository,
   CatalogueRepository,
   CompanyRepository,
+  KitRepository,
+  StoredKit,
   ListingRepository,
   RequirementsRepository,
   ModelCallRepository,
@@ -22,6 +24,7 @@ import type {
 import type { Board, Listing, ListingRequirements, Resume, ResumeSnapshot, ResumeVersion } from '@ffr/records';
 import type { Db } from './database.ts';
 import {
+  applicationKits,
   applications,
   applicationSnapshots,
   applicationStages,
@@ -549,6 +552,38 @@ export function createRequirementsRepository(db: Db): RequirementsRepository {
     async list(ownerId) {
       const rows = await db.select().from(listingRequirements).where(eq(listingRequirements.ownerId, ownerId));
       return rows.map(toRequirements);
+    },
+  };
+}
+
+const toKit = (row: typeof applicationKits.$inferSelect): StoredKit => ({
+  listingId: row.listingId,
+  answers: row.answers,
+  answersDraftedAt: row.answersDraftedAt ? row.answersDraftedAt.toISOString() : null,
+  answersEdited: row.answersEdited,
+  resumeVersionId: row.resumeVersionId,
+  applicationId: row.applicationId,
+  updatedAt: row.updatedAt.toISOString(),
+});
+
+export function createKitRepository(db: Db): KitRepository {
+  return {
+    async get(ownerId, listingId) {
+      const rows = await db
+        .select()
+        .from(applicationKits)
+        .where(and(eq(applicationKits.ownerId, ownerId), eq(applicationKits.listingId, listingId)))
+        .limit(1);
+      return rows[0] ? toKit(rows[0]) : undefined;
+    },
+    async save(ownerId, kit) {
+      const values = { ...kit, ownerId, answersDraftedAt: kit.answersDraftedAt ? new Date(kit.answersDraftedAt) : null, updatedAt: new Date(kit.updatedAt) };
+      const { listingId: _id, ownerId: _o, ...changes } = values;
+      await db.insert(applicationKits).values(values).onConflictDoUpdate({ target: applicationKits.listingId, set: changes });
+    },
+    async list(ownerId) {
+      const rows = await db.select().from(applicationKits).where(eq(applicationKits.ownerId, ownerId));
+      return rows.map(toKit);
     },
   };
 }

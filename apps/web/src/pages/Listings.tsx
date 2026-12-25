@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import type { Arrangement, Listing, ListingDraft, ListingImport, ListingRequirements } from '@ffr/contract';
+import type { Arrangement, KitState, Listing, ListingDraft, ListingImport, ListingRequirements } from '@ffr/contract';
 import type { Go } from '../App.tsx';
 import { api } from '../api.ts';
 import { day, fileToBase64, message, when } from '../util.ts';
@@ -19,6 +19,11 @@ export function ListingsPage({ go }: { go: Go }) {
   const [open, setOpen] = useState<string>();
   const [order, setOrder] = useState<'added' | 'posted'>('added');
   const [within, setWithin] = useState('');
+  const [kits, setKits] = useState<Map<string, KitState>>(new Map());
+  const [title, setTitle] = useState('');
+  const [place, setPlace] = useState('');
+  const [arrangement, setArrangement] = useState<Arrangement | 'none' | ''>('');
+  const [hideApplied, setHideApplied] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const [notice, setNotice] = useState<string>();
@@ -28,7 +33,10 @@ export function ListingsPage({ go }: { go: Go }) {
   const load = () =>
     api
       .listListings({})
-      .then((r) => setListings(r.listings))
+      .then((r) => {
+        setListings(r.listings);
+        setKits(new Map(r.kits.map((k) => [k.listingId, k])));
+      })
       .catch((err) => setError(message(err)));
   useEffect(() => void load(), []);
 
@@ -85,8 +93,14 @@ export function ListingsPage({ go }: { go: Go }) {
   const edit = <K extends keyof ListingDraft>(key: K, value: ListingDraft[K]) => setDraft((d) => (d ? { ...d, [key]: value } : d));
 
   const oldest = within === '' ? '' : new Date(Date.now() - Number(within) * 86_400_000).toISOString().slice(0, 10);
+  // RR-40: every word typed must appear, in any order, so "data intern" finds "Data Analyst Intern".
+  const has = (text: string, typed: string) => typed.toLowerCase().split(/\s+/).filter(Boolean).every((word) => text.toLowerCase().includes(word));
+  const filtering = title.trim() !== '' || place.trim() !== '' || arrangement !== '' || within !== '' || hideApplied;
   const shown = (listings ?? [])
     .filter((l) => oldest === '' || (l.postedOn !== null && l.postedOn >= oldest))
+    .filter((l) => has(`${l.title} ${l.company}`, title) && has(l.location, place))
+    .filter((l) => arrangement === '' || (arrangement === 'none' ? l.arrangement === null : l.arrangement === arrangement))
+    .filter((l) => !hideApplied || !kits.get(l.id)?.applicationId)
     .sort((a, b) => (order === 'posted' ? (b.postedOn ?? '').localeCompare(a.postedOn ?? '') : 0));
 
   return (
@@ -189,7 +203,23 @@ export function ListingsPage({ go }: { go: Go }) {
         <h2>Your listings <span className="count">{listings?.length ?? 0}</span></h2>
         {listings && listings.length === 0 && <p className="fine">None yet.</p>}
         {listings && listings.length > 0 && (
-          <div className="line options">
+          <div className="filters">
+            <label className="field">
+              <span>Title or company</span>
+              <input type="text" value={title} placeholder="Any" onChange={(e) => setTitle(e.target.value)} />
+            </label>
+            <label className="field">
+              <span>Location</span>
+              <input type="text" value={place} placeholder="Any" onChange={(e) => setPlace(e.target.value)} />
+            </label>
+            <label className="field">
+              <span>Arrangement</span>
+              <select value={arrangement} onChange={(e) => setArrangement(e.target.value as Arrangement | 'none' | '')}>
+                <option value="">Any</option>
+                {entries(ARRANGEMENT_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                <option value="none">Not stated</option>
+              </select>
+            </label>
             <label className="field">
               <span>Order</span>
               <select value={order} onChange={(e) => setOrder(e.target.value as 'added' | 'posted')}>
@@ -206,8 +236,17 @@ export function ListingsPage({ go }: { go: Go }) {
                 <option value="30">Last 30 days</option>
               </select>
             </label>
-            <span className="fine">{within !== '' && `Showing ${shown.length} of ${listings.length}; listings with no posted date are hidden.`}</span>
+            <label className="field checks">
+              <span>Applied</span>
+              <label><input type="checkbox" checked={hideApplied} onChange={(e) => setHideApplied(e.target.checked)} /> Hide applied</label>
+            </label>
           </div>
+        )}
+        {listings && listings.length > 0 && filtering && (
+          <p className="fine" role="status">
+            Showing {shown.length} of {listings.length}.{within !== '' && ' Listings with no posted date are hidden.'}{' '}
+            <button type="button" className="link" onClick={() => { setTitle(''); setPlace(''); setArrangement(''); setWithin(''); setHideApplied(false); }}>Clear filters</button>
+          </p>
         )}
         {listings && listings.length > 0 && (
           <table className="data">
@@ -222,7 +261,7 @@ export function ListingsPage({ go }: { go: Go }) {
             </thead>
             <tbody>
               {shown.map((l) => (
-                <ListingRows key={l.id} listing={l} open={open === l.id} onToggle={() => setOpen(open === l.id ? undefined : l.id)} onDelete={() => remove(l)} />
+                <ListingRows key={l.id} listing={l} kit={kits.get(l.id)} open={open === l.id} onToggle={() => setOpen(open === l.id ? undefined : l.id)} onDelete={() => remove(l)} />
               ))}
             </tbody>
           </table>
@@ -232,7 +271,7 @@ export function ListingsPage({ go }: { go: Go }) {
   );
 }
 
-function ListingRows({ listing, open, onToggle, onDelete }: { listing: Listing; open: boolean; onToggle: () => void; onDelete: () => void }) {
+function ListingRows({ listing, kit, open, onToggle, onDelete }: { listing: Listing; kit: KitState | undefined; open: boolean; onToggle: () => void; onDelete: () => void }) {
   const [requirements, setRequirements] = useState<ListingRequirements | null>();
   useEffect(() => {
     if (!open) return;
@@ -245,7 +284,8 @@ function ListingRows({ listing, open, onToggle, onDelete }: { listing: Listing; 
     <>
       <tr>
         <th scope="row">
-          {listing.link ? <a href={listing.link} target="_blank" rel="noreferrer noopener">{listing.title}</a> : listing.title}
+          {listing.title}
+          {kit?.applicationId && <span className="status status-applied">Applied</span>}
           {listing.location && <><br /><span className="fine">{listing.location}</span></>}
         </th>
         <td>{listing.company}</td>
@@ -263,6 +303,10 @@ function ListingRows({ listing, open, onToggle, onDelete }: { listing: Listing; 
           </span>
         </td>
         <td className="actions">
+          {(listing.applyLink || listing.link) && (
+            <a href={listing.applyLink || listing.link} target="_blank" rel="noreferrer noopener" aria-label={`Open the posting for ${listing.title} at ${listing.company} in a new tab`}>Open posting</a>
+          )}
+          <a href={`#apply/${listing.id}`} aria-label={`Application kit for ${listing.title} at ${listing.company}`}>{kit?.applicationId ? 'Kit' : 'Apply'}</a>
           <button type="button" className="link" aria-expanded={open} onClick={onToggle}>{open ? 'Hide' : 'Details'}</button>
           <button type="button" className="link danger" aria-label={`Delete ${listing.title} at ${listing.company}`} onClick={onDelete}>Delete</button>
         </td>

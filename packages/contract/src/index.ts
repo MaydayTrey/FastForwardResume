@@ -5,6 +5,15 @@
  */
 import { z } from 'zod';
 import {
+  ArrangementSchema,
+  ApplicantDetailsSchema,
+  ApplicationKitSchema,
+  InvestmentPlanRecordSchema,
+  InvestmentPlanSchema,
+  KitQuestionIdSchema,
+  KitStateSchema,
+  MAX_KIT_ANSWER,
+  ParserViewSchema,
   ApplicationEditSchema,
   ApplicationInputSchema,
   ApplicationSchema,
@@ -219,7 +228,7 @@ export const contract = {
   getFollowUps: route('GET', '/api/follow-ups', NoInput, FollowUpsSchema),
 
   // M1 Listing intake
-  listListings: route('GET', '/api/listings', NoInput, z.object({ listings: z.array(ListingSchema).max(20000) })),
+  listListings: route('GET', '/api/listings', NoInput, z.object({ listings: z.array(ListingSchema).max(20000), kits: z.array(KitStateSchema).max(20000) })),
   draftListingFromText: route(
     'POST',
     '/api/listings/draft-from-text',
@@ -266,6 +275,32 @@ export const contract = {
     z.object({ requirements: ListingRequirementsSchema.nullable() }),
   ),
   getPatternReport: route('POST', '/api/patterns', z.object({ title: z.string().max(160) }).strict(), PatternReportSchema),
+
+  // M2 Parser view (RR-14)
+  getParserView: route('POST', '/api/resume/parser-view', z.object({ resumeId: z.uuid() }).strict(), ParserViewSchema),
+
+  // M6 Investment and what may change (RR-19)
+  getInvestmentPlan: route('GET', '/api/plan', NoInput, InvestmentPlanRecordSchema),
+  saveInvestmentPlan: route('PUT', '/api/plan', InvestmentPlanSchema, InvestmentPlanRecordSchema),
+
+  // M7 Application kit (RR-41, RR-42)
+  getApplicantDetails: route('GET', '/api/applicant', NoInput, ApplicantDetailsSchema),
+  saveApplicantDetails: route('PUT', '/api/applicant', ApplicantDetailsSchema, ApplicantDetailsSchema),
+  getKit: route('POST', '/api/kit', z.object({ listingId: z.uuid() }).strict(), ApplicationKitSchema),
+  draftKitAnswers: route('POST', '/api/kit/draft', z.object({ listingId: z.uuid() }).strict(), ApplicationKitSchema),
+  saveKitAnswers: route(
+    'POST',
+    '/api/kit/answers',
+    z.object({ listingId: z.uuid(), answers: z.array(z.object({ id: KitQuestionIdSchema, answer: z.string().max(MAX_KIT_ANSWER) }).strict()).max(12) }).strict(),
+    ApplicationKitSchema,
+  ),
+  chooseKitResume: route('POST', '/api/kit/resume', z.object({ listingId: z.uuid(), resumeVersionId: z.uuid() }).strict(), ApplicationKitSchema),
+  confirmApplied: route(
+    'POST',
+    '/api/kit/applied',
+    z.object({ listingId: z.uuid(), resumeVersionId: z.uuid(), appliedOn: DateOnlySchema.nullable(), arrangement: ArrangementSchema.nullable().default(null) }).strict(),
+    z.object({ application: ApplicationSchema, kit: ApplicationKitSchema }),
+  ),
 } as const;
 
 export type Contract = typeof contract;

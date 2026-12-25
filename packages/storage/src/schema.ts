@@ -1,5 +1,5 @@
-import type { ApplicationSource, Board, Listing, ListingRequirements, Position, Profile, ProfileRecord, ResumeKind, Stage, Target } from '@ffr/records';
-import { date, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import type { ApplicationSource, Board, KitAnswer, Listing, ListingRequirements, Position, Profile, ProfileRecord, ResumeKind, Stage, Target } from '@ffr/records';
+import { boolean, date, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 
 /**
  * Rule: every table carries owner_id from day one (spec 5.4), so multi-user
@@ -280,4 +280,21 @@ export const listingRequirements = pgTable('listing_requirements', {
   requirements: jsonb('requirements').$type<ListingRequirements['requirements']>().notNull(),
   minYearsExperience: integer('min_years_experience'),
   extractedAt: timestamp('extracted_at', { withTimezone: true }).notNull(),
+});
+
+/** The application kit for a listing (RR-41, RR-42). Removed with the listing. */
+export const applicationKits = pgTable('application_kits', {
+  listingId: uuid('listing_id')
+    .primaryKey()
+    .references(() => listings.id, { onDelete: 'cascade' }),
+  ownerId: uuid('owner_id')
+    .notNull()
+    .references(() => owners.id),
+  answers: jsonb('answers').$type<KitAnswer[]>().notNull(),
+  answersDraftedAt: timestamp('answers_drafted_at', { withTimezone: true }),
+  answersEdited: boolean('answers_edited').notNull(),
+  resumeVersionId: uuid('resume_version_id').references(() => resumeVersions.id, { onDelete: 'set null' }),
+  /** The application logged from this kit. Cleared if that application is deleted. */
+  applicationId: uuid('application_id').references(() => applications.id, { onDelete: 'set null' }),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
 });

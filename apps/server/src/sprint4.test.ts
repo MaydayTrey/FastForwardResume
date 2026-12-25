@@ -22,6 +22,7 @@ import {
   createPositionRepository,
   createProfileRepository,
   createRequirementsRepository,
+  createKitRepository,
   createResumeRepository,
   createResumeVersionRepository,
   createSettingsRepository,
@@ -89,6 +90,7 @@ beforeAll(async () => {
       boards: createBoardRepository(database.db),
       catalogue: createCatalogueRepository(database.db),
       requirements: createRequirementsRepository(database.db),
+      kits: createKitRepository(database.db),
       http: createHttpJson(join(dir, 'cache'), { fetch: fakeFetch, gapMs: 0, workdayGapMs: 0, workdayRetryMs: 0 }),
       modelCalls: createModelCallRepository(database.db),
       provider: {
@@ -195,7 +197,7 @@ describe('RR-11 requirements', () => {
     await expect(api.extractRequirements({ limit: 5, skip: [] })).rejects.toMatchObject({ code: 'notice_not_acknowledged' });
     expect(modelRequests).toHaveLength(0);
     const notice = await api.getPrivacyNotice({});
-    expect(notice.version).toBe(6);
+    expect(notice.version).toBe(7);
     await api.acknowledgePrivacyNotice({ version: notice.version });
   });
 

@@ -534,6 +534,46 @@ API key has been available during development.
   - Next: Sprint 5, find and apply. Scope to be agreed first.
 
 
+24 Dec 2026 (night) - Sprint 5 built: find and apply
+  - Scope agreed with the owner: all five stories as proposed (RR-40,
+    RR-41, RR-42, RR-14, RR-19), on branch sprint-5.
+  - RR-40 listing finder: the Listings table gained filters for title or
+    company, location and work arrangement beside the posted-date filter,
+    a "hide applied" tick box, an "Open posting" link on every row, and an
+    Applied mark.
+  - RR-41 application kit: one page per listing (Apply on a listing row).
+    Five steps: open the employer's form; the resume version to attach;
+    contact, education, work history, skills and links with a Copy button
+    each; drafted answers to five open questions; log it. Answers to the
+    factual questions most forms ask (work authorisation, sponsorship,
+    relocation, start date, graduation, GPA, pay) are entered once and
+    kept locally.
+  - New model call, apply.draftAnswers: sends one listing's title, company
+    and text with the profile's education, work history, projects, skills
+    and certifications. Name, email, phone, address, links and the factual
+    answers are not sent. It is told to use only facts in the profile.
+    Privacy notice raised to version 7.
+  - RR-42: "I applied" logs the application with company, position, link,
+    source and a resume snapshot filled in from the listing. Where the
+    listing does not state the work arrangement, the user is asked.
+  - RR-14 parser view: on the Resume page, by rule and with no model:
+    contact details, section headings, dates, and layout problems each
+    with a fix (missing email or phone, unrecognised or letter-spaced
+    headings, columns, lost characters, missing or mixed dates, a scan).
+  - RR-19 plan settings: a Plan page with timeframe in months or years,
+    hours per week, toggles for Skills, Education (certification,
+    bachelor's, master's, named college), Projects and Work experience
+    (off by default), and three to ten variants (default six). Settings
+    only; the roadmap that uses them is Sprint 7.
+  - Concept kept: the app does not fill in or submit an employer's form.
+    The user's own form-filling extension works in the tab the app opens.
+    Assisted fill stays a later story, after its spike.
+  - Checks: 258 tests pass; typecheck clean. Tried in the browser on a
+    sample copy: filters, kit, logging an application, parser view, plan.
+  - Not tried: drafting answers against the real model (a paid call; left
+    for the owner's review).
+
+
 3. How the concepts have developed
 ----------------------------------
 

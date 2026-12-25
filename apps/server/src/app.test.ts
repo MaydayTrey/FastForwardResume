@@ -21,6 +21,7 @@ import {
   createCatalogueRepository,
   createCompanyRepository,
   createRequirementsRepository,
+  createKitRepository,
   createListingRepository,
   createPositionRepository,
   createResumeVersionRepository,
@@ -68,6 +69,7 @@ beforeAll(async () => {
       boards: createBoardRepository(database.db),
       catalogue: createCatalogueRepository(database.db),
       requirements: createRequirementsRepository(database.db),
+      kits: createKitRepository(database.db),
       http: { getJson: async () => { throw new Error('No network in tests.'); } },
       modelCalls: createModelCallRepository(database.db),
       provider: {

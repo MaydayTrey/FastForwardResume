@@ -7,7 +7,7 @@ import type { Clock, OwnerId, SettingsRepository } from './ports.ts';
  * Raise NOTICE_VERSION whenever what leaves the machine changes; the user is
  * then asked to read it again.
  */
-export const NOTICE_VERSION = 6;
+export const NOTICE_VERSION = 7;
 
 export interface NoticeItem {
   what: string;
@@ -37,6 +37,11 @@ const NOTICE: Omit<PrivacyNotice, 'acknowledgedAt'> = {
       what: 'Job listing text',
       detail:
         'The title and text of listings you add or that are collected for you, so their requirements can be extracted. Sent when you choose "Read listings" on the Patterns page. Nothing about you is sent with them.',
+    },
+    {
+      what: 'Your profile, to draft application answers',
+      detail:
+        'When you choose "Draft answers" for a listing, that listing\'s title, company and text are sent together with your profile: education, work history, projects, skills and certifications. Your name, email, phone, address and links are left out, and so are the work-authorisation and pay answers you enter for forms.',
     },
     {
       what: 'Your target and plan settings',
@@ -82,7 +87,7 @@ const NOTICE: Omit<PrivacyNotice, 'acknowledgedAt'> = {
     'Everything else in the local database',
   ],
   currentBuild:
-    'This build sends four things, each only when you press its button: your confirmed resume text; your target title, level and employment type; the title and text of job listings; and listing searches to the job sources named above. The provider keeps requests for a limited period under its own policy; the app stores each answer locally and does not send unchanged text twice.',
+    'This build sends five things, each only when you press its button: your confirmed resume text; your target title, level and type; the text of job listings; your profile without contact details, to draft application answers; and searches to the job sources above. The provider keeps requests for a limited period under its own policy; answers are stored locally and unchanged text is not sent twice.',
 };
 
 const ACK_KEY = 'privacyNoticeAcknowledgement';

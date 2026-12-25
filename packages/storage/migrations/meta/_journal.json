@@ -43,6 +43,13 @@
       "when": 1798155901734,
       "tag": "0005_high_jazinda",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798161604894,
+      "tag": "0006_marvelous_rhino",
+      "breakpoints": true
     }
   ]
 }
