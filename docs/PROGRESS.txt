@@ -953,6 +953,19 @@ API key has been available during development.
     Alternatives and a single-listing run have not been run against the
     real model; the cost figures shown for them are rough.
 
+25 Dec 2026 - Sprint 8 review: a requirements checklist in the builder
+  - The owner asked to keep track of what is and is not covered while
+    ticking additions and alternatives; scope agreed before building.
+  - previewVariant now also returns every requirement that counts toward
+    the score with its state: on the resume, there in other words,
+    covered by a ticked addition (named), or still missing. Missing ones
+    come first, most asked-for first. By rule, no cost.
+  - The builder shows it live under the additions. "What covers this"
+    lights up the additions that would answer a requirement; one covered
+    by two ticked additions is marked as overlap; one nothing in the pool
+    answers says so (the route for those is Gaps or alternatives).
+  - 303 tests pass. Seen on a throwaway copy with a stand-in model.
+
 
 3. How the concepts have developed
 ----------------------------------

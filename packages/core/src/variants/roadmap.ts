@@ -482,7 +482,28 @@ export async function previewVariant(deps: RoadmapDeps, ownerId: OwnerId, additi
   const ctx = contextOf(b);
   const items = pick(roadmap, additionIds);
   const score = scoreWith(ctx, items);
-  return { totalHours: sum(items), fitsBudget: sum(items) <= roadmap.budgetHours, score, lift: score.passRate - ctx.currentScore.passRate, coverageLift: score.coverage - ctx.currentScore.coverage };
+  // The checklist: every requirement that counts toward the score, and where it stands with these ticked.
+  const asked = new Map<string, number>();
+  for (const record of b.records) {
+    const seen = new Set<string>();
+    for (const r of record.requirements) {
+      const key = `${r.kind}|${requirementKey(r.name)}`;
+      if (r.kind === 'knockout' || seen.has(key) || isStandardCondition(r.name)) continue;
+      seen.add(key);
+      asked.set(key, (asked.get(key) ?? 0) + 1);
+    }
+  }
+  const answers = (list: PlannedAddition[], key: string) => list.filter((a) => a.evidence.some((e) => e.key === key)).map((a) => a.id);
+  const rank = { missing: 0, covered: 1, near: 2, have: 3 } as const;
+  const requirements = (b.analysis?.match?.matches ?? [])
+    .filter((m) => asked.has(m.key))
+    .map((m) => {
+      const by = answers(items, m.key);
+      const state = m.coverage === 'exact' ? ('have' as const) : by.length > 0 ? ('covered' as const) : m.coverage === 'near' ? ('near' as const) : ('missing' as const);
+      return { key: m.key, name: m.name, listings: asked.get(m.key)!, state, by, canCover: answers(roadmap.pool, m.key) };
+    })
+    .sort((x, y) => rank[x.state] - rank[y.state] || y.listings - x.listings || x.name.localeCompare(y.name));
+  return { totalHours: sum(items), fitsBudget: sum(items) <= roadmap.budgetHours, score, lift: score.passRate - ctx.currentScore.passRate, coverageLift: score.coverage - ctx.currentScore.coverage, requirements };
 }
 
 /** Keeps a combination the user chose as a variant of its own, scored like the others. The readers have not read it until asked. */

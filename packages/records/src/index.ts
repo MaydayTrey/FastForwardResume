@@ -1206,7 +1206,22 @@ export const ListingFreshnessSchema = z.object({
 export type ListingFreshness = z.infer<typeof ListingFreshnessSchema>;
 
 /** What a combination of additions would do, worked out by rule before it is saved as a variant. */
-export const VariantPreviewSchema = z.object({ totalHours: z.number().int().nonnegative(), fitsBudget: z.boolean(), score: ListingScoreSchema, lift: z.number().min(-1).max(1), coverageLift: z.number().min(-1).max(1) });
+/** One thing the listings ask for, and where it stands with a set of additions ticked. */
+export const RequirementStateSchema = z.object({
+  key: text(200),
+  name: text(160),
+  /** Listings that ask for it, of those in scope. */
+  listings: z.number().int().nonnegative(),
+  /** have: on the resume today. near: there in other words. covered: a ticked addition answers it. missing: nothing ticked does. */
+  state: z.enum(['have', 'near', 'covered', 'missing']),
+  /** Ticked additions that answer it; more than one is overlap. */
+  by: z.array(text(40)).max(40),
+  /** Every addition in the pool that would answer it, ticked or not. */
+  canCover: z.array(text(40)).max(80),
+});
+export type RequirementState = z.infer<typeof RequirementStateSchema>;
+
+export const VariantPreviewSchema = z.object({ totalHours: z.number().int().nonnegative(), fitsBudget: z.boolean(), score: ListingScoreSchema, lift: z.number().min(-1).max(1), coverageLift: z.number().min(-1).max(1), requirements: z.array(RequirementStateSchema).max(80).default([]) });
 export type VariantPreview = z.infer<typeof VariantPreviewSchema>;
 
 /** The one listing the Gaps and Roadmap pages are pointed at, if any, and the listings that could be chosen. */

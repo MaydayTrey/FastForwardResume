@@ -323,7 +323,17 @@ describe('the builder', () => {
     expect(roadmap!.pool.map((a) => [a.id, a.alternativeTo])).toEqual([['a1', null], ['a2', null]]);
     modelRequests.length = 0;
     expect(await api.previewVariant({ additionIds: ['a2', 'a2', 'a77'] })).toMatchObject({ totalHours: 30, fitsBudget: true, score: { coverage: 0.625 }, coverageLift: 0.125 });
-    expect(await api.previewVariant({ additionIds: [] })).toMatchObject({ totalHours: 0, coverageLift: 0 });
+    const none = await api.previewVariant({ additionIds: [] });
+    expect(none).toMatchObject({ totalHours: 0, coverageLift: 0 });
+    // The checklist: nothing ticked covers nothing; ticking an addition moves what it answers to covered, and names it.
+    expect(none.requirements.length).toBeGreaterThan(0);
+    expect(none.requirements.some((r) => r.state === 'covered')).toBe(false);
+    const open = none.requirements.filter((r) => r.canCover.includes('a2') && r.state !== 'have');
+    expect(open.length).toBeGreaterThan(0);
+    const ticked = await api.previewVariant({ additionIds: ['a2'] });
+    for (const r of open) expect(ticked.requirements.find((x) => x.key === r.key)).toMatchObject({ state: 'covered', by: ['a2'] });
+    expect(ticked.requirements.filter((r) => r.state === 'have')).toEqual(none.requirements.filter((r) => r.state === 'have'));
+    expect(ticked.requirements.every((r) => r.listings > 0)).toBe(true);
     // Every combination of the two additions is already a variant.
     await expect(api.saveCustomVariant({ name: 'Again', additionIds: ['a2'] })).rejects.toMatchObject({ code: 'duplicate_name' });
     await expect(api.saveCustomVariant({ name: 'Same as the first', additionIds: ['a2', 'a1'] })).rejects.toMatchObject({ code: 'duplicate_name' });

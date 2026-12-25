@@ -168,6 +168,8 @@ function Builder({ roadmap, picked, setPicked, maxHours, busy, onRoadmap }: { ro
   const [preview, setPreview] = useState<VariantPreview>();
   const [name, setName] = useState('');
   const [asking, setAsking] = useState('');
+  const [lit, setLit] = useState<string>();
+  const [hideHave, setHideHave] = useState(true);
   const [note, setNote] = useState<string>();
   const [error, setError] = useState<string>();
   const key = picked.join(',');
@@ -204,9 +206,10 @@ function Builder({ roadmap, picked, setPicked, maxHours, busy, onRoadmap }: { ro
     }
   };
 
+  const litReq = (preview?.requirements ?? []).find((r) => r.key === lit);
   const originals = roadmap.pool.filter((a) => a.alternativeTo === null);
   const row = (a: PlannedAddition, alt: boolean) => (
-    <li key={a.id} className={`pick ${alt ? 'alt' : ''} ${picked.includes(a.id) ? 'on' : ''}`}>
+    <li key={a.id} className={`pick ${alt ? 'alt' : ''} ${picked.includes(a.id) ? 'on' : ''} ${litReq?.canCover.includes(a.id) ? 'lit' : ''}`}>
       <label>
         <input type="checkbox" checked={picked.includes(a.id)} onChange={() => toggle(a.id)} />
         <span>
@@ -221,6 +224,10 @@ function Builder({ roadmap, picked, setPicked, maxHours, busy, onRoadmap }: { ro
     </li>
   );
   const over = preview !== undefined && preview.totalHours > maxHours;
+  const reqs = preview?.requirements ?? [];
+  const count = (s: string) => reqs.filter((r) => r.state === s).length;
+  const nameOf = (id: string) => roadmap.pool.find((a) => a.id === id)?.name ?? id;
+  const STATE = { missing: 'Still missing', covered: 'Covered by your picks', near: 'There, but in other words', have: 'On your resume' } as const;
   return (
     <section className="card" id="builder">
       <h2>Build your own</h2>
@@ -247,6 +254,31 @@ function Builder({ roadmap, picked, setPicked, maxHours, busy, onRoadmap }: { ro
             {note && <p className="ok" role="status">{note}</p>}
             {error && <p className="error" role="alert">{error}</p>}
           </div>
+        </div>
+      )}
+      {roadmap.pool.length > 0 && reqs.length > 0 && (
+        <div className="checklist">
+          <h3>What the listings ask for <span className="count">{reqs.length}</span></h3>
+          <p className="fine">
+            <span className="chip missing">{count('missing')} still missing</span> <span className="chip covered">{count('covered')} covered by your picks</span> <span className="chip near">{count('near')} in other words</span> <span className="chip have">{count('have')} on your resume</span>{' '}
+            <label><input type="checkbox" checked={hideHave} onChange={(e) => setHideHave(e.target.checked)} /> Hide what is already on your resume</label>
+          </p>
+          <p className="fine">Updates as you tick. The most asked-for come first. “What covers this” lights up the additions above that would answer it.</p>
+          <ul className="plain reqs">
+            {reqs.filter((r) => !hideHave || r.state !== 'have').map((r) => (
+              <li key={r.key} className={`req ${r.state} ${lit === r.key ? 'lit' : ''}`}>
+                <span className="mark" aria-hidden="true">{r.state === 'have' || r.state === 'covered' ? '✓' : r.state === 'near' ? '≈' : '○'}</span>
+                <span className="what">
+                  <strong>{r.name}</strong> <span className="fine">{r.listings} listing{r.listings === 1 ? '' : 's'} · {STATE[r.state]}</span>
+                  {r.by.length > 0 && <><br /><span className="fine">By: {r.by.map(nameOf).join('; ')}{r.by.length > 1 && <strong> — covered {r.by.length} times; you could drop one and save the hours</strong>}</span></>}
+                  {r.state === 'near' && <><br /><span className="fine">No addition needed: reword your resume to use the listings’ own term.</span></>}
+                </span>
+                {(r.state === 'missing' || r.state === 'covered') && (r.canCover.length > 0
+                  ? <button type="button" className="link" aria-pressed={lit === r.key} onClick={() => { setLit(lit === r.key ? undefined : r.key); document.getElementById('builder')?.scrollIntoView({ behavior: 'smooth' }); }}>{lit === r.key ? 'Clear' : `What covers this (${r.canCover.length})`}</button>
+                  : <span className="fine">Nothing proposed covers this yet</span>)}
+              </li>
+            ))}
+          </ul>
         </div>
       )}
     </section>
