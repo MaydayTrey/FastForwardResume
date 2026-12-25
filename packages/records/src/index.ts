@@ -1028,6 +1028,8 @@ export const GapAnalysisSchema = z.object({
   /** The resume it read, and the confirmed text's date, so a changed resume shows as out of date. */
   resumeId: z.uuid(),
   resumeConfirmedAt: Timestamp,
+  /** The one listing it was run against, or null when it was run against every listing read. */
+  focusListingId: z.uuid().nullable().default(null),
   /** You against an invented rival (the owner asked for this on 24 December 2026). */
   rival: RivalComparisonSchema.nullable().default(null),
   consensus: ConsensusSchema.nullable().default(null),
@@ -1086,6 +1088,10 @@ export const ListingScoreSchema = z.object({
 });
 export type ListingScore = z.infer<typeof ListingScoreSchema>;
 
+/** An addition as the roadmap holds it: with the line it would add to the resume, and the addition it is an alternative to, if any. */
+export const PlannedAdditionSchema = AdditionSchema.extend({ line: text(240), alternativeTo: text(40).nullable().default(null) });
+export type PlannedAddition = z.infer<typeof PlannedAdditionSchema>;
+
 /** A target resume: the current resume plus planned additions (RR-21). Existing history is never altered. */
 export const VariantSchema = z.object({
   id: text(40),
@@ -1093,8 +1099,10 @@ export const VariantSchema = z.object({
   rationale: text(320),
   /** True when the app, not the model, put this combination together to make up the number. */
   byRule: z.boolean(),
+  /** True when the user put it together themselves in the builder. */
+  custom: z.boolean().default(false),
   /** The additions, each still only planned, with the line it would add to the resume once done. */
-  additions: z.array(AdditionSchema.extend({ line: text(240) })).min(1).max(MAX_ADDITIONS),
+  additions: z.array(PlannedAdditionSchema).min(1).max(MAX_ADDITIONS),
   totalHours: z.number().int().positive(),
   score: ListingScoreSchema,
   /** passRate and coverage less the current resume's. */
@@ -1141,7 +1149,9 @@ export const RoadmapSchema = z.object({
   weeks: z.number().int().positive(),
   current: z.object({ score: ListingScoreSchema, readings: z.array(LensReadingSchema).max(2) }),
   /** Best first. */
-  variants: z.array(VariantSchema).max(10),
+  variants: z.array(VariantSchema).max(30),
+  /** Every addition a variant may be built from: those proposed on the Gaps page that fit the plan, and alternatives asked for since. */
+  pool: z.array(PlannedAdditionSchema).max(80).default([]),
   chosenId: text(40).nullable(),
   plan: z
     .object({ startDate: DateOnlySchema, endDate: DateOnlySchema, weeks: z.number().int().positive(), fitsTimeframe: z.boolean(), milestones: z.array(MilestoneSchema).max(MAX_ADDITIONS), chosenAt: Timestamp })
@@ -1194,3 +1204,19 @@ export const ListingFreshnessSchema = z.object({
   duplicates: z.array(z.object({ keep: z.uuid(), remove: z.array(z.uuid()).min(1).max(50) })).max(5000),
 });
 export type ListingFreshness = z.infer<typeof ListingFreshnessSchema>;
+
+/** What a combination of additions would do, worked out by rule before it is saved as a variant. */
+export const VariantPreviewSchema = z.object({ totalHours: z.number().int().nonnegative(), fitsBudget: z.boolean(), score: ListingScoreSchema, lift: z.number().min(-1).max(1), coverageLift: z.number().min(-1).max(1) });
+export type VariantPreview = z.infer<typeof VariantPreviewSchema>;
+
+/** The one listing the Gaps and Roadmap pages are pointed at, if any, and the listings that could be chosen. */
+export const FocusSchema = z.object({
+  listingId: z.uuid().nullable(),
+  options: z.array(z.object({ id: z.uuid(), title: text(200), company: text(200), location: text(200) })).max(5000),
+});
+export type Focus = z.infer<typeof FocusSchema>;
+
+/** How one listing fares with the resume today and with a set of additions done, by rule. */
+export const ListingMatchSchema = z.object({ listingId: z.uuid(), title: text(200), company: text(200), before: z.number().min(0).max(1), after: z.number().min(0).max(1) });
+export const ListingMatchesSchema = z.object({ passMark: z.number().min(0).max(1), listings: z.array(ListingMatchSchema).max(5000) });
+export type ListingMatches = z.infer<typeof ListingMatchesSchema>;

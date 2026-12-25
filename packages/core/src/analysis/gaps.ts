@@ -1,5 +1,5 @@
 import { GapAnalysisSchema } from '@ffr/records';
-import type { Addition, AdditionField, AnalysisStep, Competition, GapAnalysis, GapAnalysisStatus, InvestmentPlan, KnockoutCheck, Lens, Pattern, RequirementMatch, Resume, RivalArea, Target } from '@ffr/records';
+import type { Focus, Addition, AdditionField, AnalysisStep, Competition, GapAnalysis, GapAnalysisStatus, InvestmentPlan, KnockoutCheck, Lens, Pattern, RequirementMatch, Resume, RivalArea, Target } from '@ffr/records';
 import { CoreError } from '../errors.ts';
 import type { ListingRepository, RequirementsRepository } from '../listings/ports.ts';
 import { buildPatternReport, PRICES, requirementKey } from '../listings/requirements.ts';
@@ -68,8 +68,44 @@ const item = (prefix: string, sampleSize: number) => (p: Pattern, index: number)
 /** The benchmark's requirements as the readers are sent them. */
 export const requirementItemsOf = (benchmark: Benchmark): BenchmarkItem[] => benchmark.requirements.map(item('r', benchmark.sampleSize));
 
+const FOCUS_KEY = 'focusListing';
+
+/**
+ * The listings the analysis and the roadmap are run against: every listing
+ * read, or the one the user pointed them at. A focus on a listing that has
+ * since been removed, or was never read, counts as no focus.
+ */
+export async function scopeOf(deps: Pick<AnalysisDeps, 'listings' | 'requirements' | 'settings'>, ownerId: OwnerId) {
+  const [listings, records, saved] = await Promise.all([deps.listings.list(ownerId), deps.requirements.list(ownerId), deps.settings.get(ownerId, FOCUS_KEY)]);
+  const held = (saved as { listingId?: unknown } | undefined)?.listingId;
+  const wanted = typeof held === 'string' ? held : null;
+  const focusId = wanted !== null && records.some((r) => r.listingId === wanted) && listings.some((l) => l.id === wanted) ? wanted : null;
+  return focusId === null ? { listings, records, focusId, all: { listings, records } } : { listings: listings.filter((l) => l.id === focusId), records: records.filter((r) => r.listingId === focusId), focusId, all: { listings, records } };
+}
+
+export async function getFocus(deps: Pick<AnalysisDeps, 'listings' | 'requirements' | 'settings'>, ownerId: OwnerId): Promise<Focus> {
+  const scope = await scopeOf(deps, ownerId);
+  const read = new Set(scope.all.records.map((r) => r.listingId));
+  const options = scope.all.listings
+    .filter((l) => read.has(l.id))
+    .map((l) => ({ id: l.id, title: l.title.slice(0, 200), company: l.company.slice(0, 200), location: (l.location ?? '').slice(0, 200) }))
+    .sort((a, b) => a.company.localeCompare(b.company) || a.title.localeCompare(b.title));
+  return { listingId: scope.focusId, options };
+}
+
+/** Points the Gaps and Roadmap pages at one listing, or back at all of them with null. Costs nothing by itself; the next run does. */
+export async function saveFocus(deps: Pick<AnalysisDeps, 'listings' | 'requirements' | 'settings' | 'clock'>, ownerId: OwnerId, listingId: string | null): Promise<Focus> {
+  if (listingId !== null) {
+    const scope = await scopeOf(deps, ownerId);
+    if (!scope.all.listings.some((l) => l.id === listingId)) throw new CoreError('not_found', 'That listing is no longer held.');
+    if (!scope.all.records.some((r) => r.listingId === listingId)) throw new CoreError('analysis_not_ready', 'That listing has not been read yet. Choose “Read listings” on the Patterns page first.');
+  }
+  await deps.settings.set(ownerId, FOCUS_KEY, { listingId }, deps.clock());
+  return getFocus(deps, ownerId);
+}
+
 export async function benchmarkOf(deps: AnalysisDeps, ownerId: OwnerId): Promise<Benchmark> {
-  const [listings, records] = await Promise.all([deps.listings.list(ownerId), deps.requirements.list(ownerId)]);
+  const { listings, records } = await scopeOf(deps, ownerId);
   return buildBenchmark(buildPatternReport(listings, records, ''));
 }
 
@@ -78,8 +114,8 @@ export async function storedGapAnalysis(deps: Pick<AnalysisDeps, 'settings'>, ow
   return parsed.success ? parsed.data : undefined;
 }
 
-const sameResume = (analysis: GapAnalysis | undefined, resume: Resume | undefined) =>
-  analysis !== undefined && resume !== undefined && analysis.resumeId === resume.id && analysis.resumeConfirmedAt === resume.textConfirmedAt;
+const sameResume = (analysis: GapAnalysis | undefined, resume: Resume | undefined, focusId: string | null) =>
+  analysis !== undefined && resume !== undefined && analysis.resumeId === resume.id && analysis.resumeConfirmedAt === resume.textConfirmedAt && analysis.focusListingId === focusId;
 
 // Rough sizes, used only to show an estimate before a run.
 const CHARS_PER_TOKEN = 3.5;
@@ -87,13 +123,14 @@ const INSTRUCTIONS = 6 * 900 + 2500 + 700;
 const OUTPUT_TOKENS = 3500 + 900 + 900 + 3000 + 1800 + 700;
 
 export async function getGapAnalysisStatus(deps: AnalysisDeps, model: Pick<ModelDeps, 'model'>, ownerId: OwnerId): Promise<GapAnalysisStatus> {
-  const [resume, target, analysis, records] = await Promise.all([deps.resumes.latest(ownerId), deps.targets.get(ownerId), storedGapAnalysis(deps, ownerId), deps.requirements.list(ownerId)]);
+  const [resume, target, analysis, scope] = await Promise.all([deps.resumes.latest(ownerId), deps.targets.get(ownerId), storedGapAnalysis(deps, ownerId), scopeOf(deps, ownerId)]);
+  const { records, focusId } = scope;
   const profile = resume ? await deps.profiles.get(ownerId, resume.id) : undefined;
   const price = PRICES[model.model];
   const inputTokens = INSTRUCTIONS + Math.round(((resume?.extractedText.length ?? 0) * 5 + JSON.stringify(profile?.data ?? {}).length) / CHARS_PER_TOKEN);
   return {
     analysis: analysis ? presentAnalysis(analysis, await getApplicantDetails(deps, ownerId)) : null,
-    stale: analysis !== undefined && !sameResume(analysis, resume),
+    stale: analysis !== undefined && !sameResume(analysis, resume, focusId),
     ready: { resumeConfirmed: Boolean(resume?.textConfirmedAt), profile: profile !== undefined, target: target !== undefined, listingsRead: records.length },
     estimate: { model: model.model, usd: price ? Math.round(((inputTokens * price[0] + OUTPUT_TOKENS * price[1]) / 1_000_000) * 100) / 100 : null },
   };
@@ -120,14 +157,15 @@ export async function runAnalysisStep(deps: AnalysisDeps, model: ModelDeps, owne
   if (!target) throw new CoreError('target_missing', 'Set your target role first, on the Target role page.');
   const benchmark = await benchmarkOf(deps, ownerId);
   if (benchmark.sampleSize === 0) {
-    throw new CoreError('analysis_not_ready', 'No listings have been read yet. Collect listings, then choose "Read listings" on the Patterns page.');
+    throw new CoreError('analysis_not_ready', 'No listings have been read yet, or the one you chose asks for nothing that could be read. Collect listings, then choose "Read listings" on the Patterns page.');
   }
 
   const before = await storedGapAnalysis(deps, ownerId);
   // A changed resume starts a new analysis: nothing from the old text is carried over.
-  const analysis: GapAnalysis = sameResume(before, resume)
+  const { focusId } = await scopeOf(deps, ownerId);
+  const analysis: GapAnalysis = sameResume(before, resume, focusId)
     ? { ...before!, title: target.title }
-    : { title: target.title, competition: before?.competition ?? 'typical', resumeId: resume.id, resumeConfirmedAt: resume.textConfirmedAt, rival: null, consensus: null, match: null, readings: [], additions: null };
+    : { title: target.title, competition: before?.competition ?? 'typical', resumeId: resume.id, resumeConfirmedAt: resume.textConfirmedAt, focusListingId: focusId, rival: null, consensus: null, match: null, readings: [], additions: null };
   const at = deps.clock().toISOString();
   // True when the stored answer for the same inputs was used: nothing was sent and nothing charged.
   let reused = false;

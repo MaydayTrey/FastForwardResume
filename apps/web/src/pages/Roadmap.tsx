@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import type { AdditionField, Competition, Lens, LensReading, ListingScore, Milestone, Roadmap, RoadmapStatus, Variant } from '@ffr/contract';
+import { FocusPicker } from './FocusPicker';
+import type { ListingMatches, AdditionField, Competition, Lens, LensReading, ListingScore, Milestone, PlannedAddition, Roadmap, RoadmapStatus, Variant, VariantPreview } from '@ffr/contract';
 import { api } from '../api.ts';
 import { message, when } from '../util.ts';
 
@@ -15,8 +16,31 @@ const points = (lift: number) => `${lift > 0 ? '+' : lift < 0 ? '−' : ''}${Mat
 const day = (date: string) => new Date(`${date}T00:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 
 /** How much of what the listings ask for a resume shows, on one 0 to 100% track. The dark tick is the resume today. */
-function Match({ score, baseline }: { score: ListingScore; baseline?: ListingScore }) {
+function Match({ score, baseline, additionIds }: { score: ListingScore; baseline?: ListingScore; additionIds?: string[] }) {
   const lift = baseline ? score.passes - baseline.passes : 0;
+  const [open, setOpen] = useState(false);
+  const [matches, setMatches] = useState<ListingMatches>();
+  const [error, setError] = useState<string>();
+  const key = (additionIds ?? []).join(',');
+  useEffect(() => {
+    if (!open || !additionIds) return;
+    let live = true;
+    api.listingMatches({ additionIds }).then((m) => live && setMatches(m)).catch((err) => live && setError(message(err)));
+    return () => { live = false; };
+  }, [open, key]);
+  const group = (title: string, cls: string, rows: ListingMatches['listings']) => rows.length > 0 && (
+    <>
+      <h4 className={cls}>{title} <span className="count">{rows.length}</span></h4>
+      <ul className="plain match-list">
+        {rows.map((l) => (
+          <li key={l.listingId}>
+            <a href={`#apply/${l.listingId}`}>{l.title}</a> <span className="fine">{l.company}</span>
+            <span className="share">{l.after !== l.before && <span className="fine">{pct(l.before)} → </span>}<strong>{pct(l.after)}</strong></span>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
   return (
     <div className="passrate">
       <p className="big">
@@ -27,8 +51,22 @@ function Match({ score, baseline }: { score: ListingScore; baseline?: ListingSco
         {baseline && <span className="tick" style={{ left: pct(baseline.coverage) }} title={`Your resume today: ${pct(baseline.coverage)}`} />}
       </div>
       <p className="fine">
-        Strong match on <strong>{score.passes} of {score.listings}</strong> listings{baseline && lift !== 0 ? ` (${lift > 0 ? '+' : '−'}${Math.abs(lift)})` : ''}; with so few listings, read that as somewhere between {pct(score.low)} and {pct(score.high)} of listings like these.
+        Strong match on {additionIds ? <button type="button" className="link" aria-expanded={open} onClick={() => setOpen(!open)}><strong>{score.passes} of {score.listings}</strong> listing{score.listings === 1 ? '' : 's'}</button> : <><strong>{score.passes} of {score.listings}</strong> listing{score.listings === 1 ? '' : 's'}</>}{baseline && lift !== 0 ? ` (${lift > 0 ? '+' : '−'}${Math.abs(lift)})` : ''}; with so few listings, read that as somewhere between {pct(score.low)} and {pct(score.high)} of listings like these.
       </p>
+      {open && (
+        <div className="match-panel">
+          {error && <p className="error" role="alert">{error}</p>}
+          {!matches && !error && <p className="fine">Working it out…</p>}
+          {matches && (
+            <>
+              <p className="fine">A strong match shows at least {pct(matches.passMark)} of what that listing asks for. Click a listing to open its application page.</p>
+              {group('Would become a strong match', 'ok', matches.listings.filter((l) => l.after >= matches.passMark && l.before < matches.passMark))}
+              {group(additionIds && additionIds.length > 0 ? 'Already a strong match today' : 'A strong match today', '', matches.listings.filter((l) => l.before >= matches.passMark))}
+              {group('Still short', 'muted', matches.listings.filter((l) => l.after < matches.passMark))}
+            </>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -66,19 +104,21 @@ const exportVariant = async (variantId: string) => {
   download(file.fileName, file.markdown);
 };
 
-function VariantCard({ variant, rank, roadmap, busy, onChoose }: { variant: Variant; rank: number; roadmap: Roadmap; busy: boolean; onChoose: () => void }) {
+function VariantCard({ variant, rank, roadmap, busy, onChoose, onCustomise, onRemove, onRead }: { variant: Variant; rank: number; roadmap: Roadmap; busy: boolean; onChoose: () => void; onCustomise: () => void; onRemove: () => void; onRead: () => void }) {
   const chosen = roadmap.chosenId === variant.id;
   return (
     <li className={`variant ${chosen ? 'chosen' : ''}`}>
       <p className="addition-top">
         <span className="rank">{rank}</span>
+        {variant.custom && <span className="badge yours">Yours</span>}
         {variant.byRule && <span className="badge" title="The app put this combination together by rule, to make up the number of variants you asked for.">By rule</span>}
         <span className="effort">{variant.totalHours.toLocaleString()} of {roadmap.budgetHours.toLocaleString()} hours</span>
       </p>
       <h3>{variant.name}</h3>
       <p>{variant.rationale}</p>
-      <Match score={variant.score} baseline={roadmap.current.score} />
+      <Match score={variant.score} baseline={roadmap.current.score} additionIds={variant.additions.map((a) => a.id)} />
       <Verdicts readings={variant.readings} baseline={roadmap.current.readings} />
+      {variant.readings.length < 2 && <p className="fine noprint"><button type="button" className="link" disabled={busy} onClick={onRead}>Have the two readers read it</button> (2 requests, about 7 cents)</p>}
       <div className="asks">
         <p className="fine"><strong>Adds to your resume</strong></p>
         <ul className="plain">
@@ -97,11 +137,119 @@ function VariantCard({ variant, rank, roadmap, busy, onChoose }: { variant: Vari
           </details>
         )}
         <div className="row spaced">
-          <button type="button" className="link" onClick={() => void exportVariant(variant.id)}>Download (.md)</button>
+          <span>
+            <button type="button" className="link" onClick={onCustomise} title="Open this combination in the builder to add or remove things">Change it</button>{' '}
+            <button type="button" className="link" onClick={() => void exportVariant(variant.id)}>Download</button>
+            {variant.custom && <>{' '}<button type="button" className="link danger" disabled={busy} onClick={onRemove}>Remove</button></>}
+          </span>
           <button type="button" className={chosen ? 'secondary' : ''} disabled={busy} onClick={onChoose}>{chosen ? 'Clear choice' : 'Choose this one'}</button>
         </div>
       </div>
     </li>
+  );
+}
+
+type Sort = 'best' | 'increase' | 'perHour' | 'hours' | 'strong';
+const SORTS: Record<Sort, string> = { best: 'Best overall', increase: 'Biggest increase', perHour: 'Most gain per hour', hours: 'Fewest hours', strong: 'Most strong matches' };
+const SORTERS: Record<Sort, (a: Variant, b: Variant) => number> = {
+  best: () => 0,
+  increase: (a, b) => b.coverageLift - a.coverageLift,
+  perHour: (a, b) => b.coverageLift / b.totalHours - a.coverageLift / a.totalHours,
+  hours: (a, b) => a.totalHours - b.totalHours,
+  strong: (a, b) => b.score.passes - a.score.passes || b.coverageLift - a.coverageLift,
+};
+
+/**
+ * Build your own: tick the additions you would actually do. The score is
+ * worked out on this computer as you tick, at no cost. Alternatives to an
+ * addition are one request each.
+ */
+function Builder({ roadmap, picked, setPicked, maxHours, busy, onRoadmap }: { roadmap: Roadmap; picked: string[]; setPicked: (ids: string[]) => void; maxHours: number; busy: boolean; onRoadmap: (roadmap: Roadmap) => void }) {
+  const [preview, setPreview] = useState<VariantPreview>();
+  const [name, setName] = useState('');
+  const [asking, setAsking] = useState('');
+  const [note, setNote] = useState<string>();
+  const [error, setError] = useState<string>();
+  const key = picked.join(',');
+  useEffect(() => {
+    let live = true;
+    api.previewVariant({ additionIds: picked }).then((p) => live && setPreview(p)).catch((err) => live && setError(message(err)));
+    return () => { live = false; };
+  }, [key, roadmap.pool.length]);
+
+  const toggle = (id: string) => setPicked(picked.includes(id) ? picked.filter((x) => x !== id) : [...picked, id]);
+  const alternatives = async (a: PlannedAddition) => {
+    setAsking(a.id);
+    setError(undefined);
+    setNote(undefined);
+    try {
+      const { roadmap: next, added, reused } = await api.proposeAlternatives({ additionId: a.id });
+      onRoadmap(next);
+      setNote(added === 0 ? `No further alternatives to “${a.name}” that fit your plan${reused ? ' (this was asked before, so nothing was charged)' : ''}.` : `${added} alternative${added === 1 ? '' : 's'} to “${a.name}” added below it.`);
+    } catch (err) {
+      setError(message(err));
+    } finally {
+      setAsking('');
+    }
+  };
+  const save = async () => {
+    setError(undefined);
+    setNote(undefined);
+    try {
+      onRoadmap(await api.saveCustomVariant({ name, additionIds: picked }));
+      setNote('Saved as your own variant, in the list above. The readers have not read it yet.');
+      setName('');
+    } catch (err) {
+      setError(message(err));
+    }
+  };
+
+  const originals = roadmap.pool.filter((a) => a.alternativeTo === null);
+  const row = (a: PlannedAddition, alt: boolean) => (
+    <li key={a.id} className={`pick ${alt ? 'alt' : ''} ${picked.includes(a.id) ? 'on' : ''}`}>
+      <label>
+        <input type="checkbox" checked={picked.includes(a.id)} onChange={() => toggle(a.id)} />
+        <span>
+          <strong>{a.name}</strong> <span className="badge">{FIELDS[a.field]}</span> <span className="fine">{a.effortHours.toLocaleString()} hours{alt ? ' · alternative' : ''}</span>
+          <br />
+          <span className="fine">{a.what}</span>
+          <br />
+          <span className="fine">Answers: {a.evidence.map((e) => `${e.name} (${e.listings} listing${e.listings === 1 ? '' : 's'})`).join(', ')}</span>
+        </span>
+      </label>
+      {!alt && <button type="button" className="link" disabled={busy || asking !== ''} onClick={() => void alternatives(a)}>{asking === a.id ? 'Looking…' : 'Show alternatives'}</button>}
+    </li>
+  );
+  const over = preview !== undefined && preview.totalHours > maxHours;
+  return (
+    <section className="card" id="builder">
+      <h2>Build your own</h2>
+      <p className="fine">Tick what you would actually do; untick what you would not. The score updates as you go and costs nothing. “Show alternatives” asks for other ways to answer the same requirements, such as a different certificate (one request, about 3 cents each).</p>
+      {roadmap.pool.length === 0 ? (
+        <p className="callout">Press “Build again” above to use the builder. This roadmap was made before it existed; answers already stored are not charged again.</p>
+      ) : (
+        <div className="builder">
+          <ul className="plain picks">
+            {originals.map((a) => [row(a, false), ...roadmap.pool.filter((x) => x.alternativeTo === a.id).map((x) => row(x, true))])}
+          </ul>
+          <div className="builder-side">
+            <p className="big"><strong>{(preview?.totalHours ?? 0).toLocaleString()}</strong> of {maxHours.toLocaleString()} hours</p>
+            {over && <p className="error">{preview!.fitsBudget ? 'More than the hours you set above.' : `More than the ${roadmap.budgetHours.toLocaleString()} hours your plan allows; untick something or raise your hours on the Plan page.`}</p>}
+            {preview && picked.length > 0 ? <Match score={preview.score} baseline={roadmap.current.score} additionIds={picked} /> : <p className="fine">Nothing ticked yet.</p>}
+            <label className="field">
+              <span>Name it</span>
+              <input type="text" value={name} maxLength={80} placeholder="My variant" onChange={(e) => setName(e.target.value)} />
+            </label>
+            <div className="row spaced">
+              <button type="button" className="link" disabled={picked.length === 0} onClick={() => setPicked([])}>Clear</button>
+              <button type="button" disabled={busy || picked.length === 0 || !preview?.fitsBudget} onClick={() => void save()}>Save as my variant</button>
+            </div>
+            {note && <p className="ok" role="status">{note}</p>}
+            {error && <p className="error" role="alert">{error}</p>}
+          </div>
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -238,6 +386,39 @@ export function RoadmapPage({ keyConfigured }: { keyConfigured: boolean | undefi
     }
   };
 
+  const [maxHours, setMaxHours] = useState<number>();
+  const [sort, setSort] = useState<Sort>('best');
+  const [bothAdvance, setBothAdvance] = useState(false);
+  const [without, setWithout] = useState<AdditionField[]>([]);
+  const [picked, setPicked] = useState<string[]>([]);
+  const setRoadmap = (roadmap: Roadmap) => setStatus((s) => (s ? { ...s, roadmap } : s));
+
+  const read = async (v: Variant) => {
+    setError(undefined);
+    try {
+      for (const lens of BOTH) {
+        setDoing(`${LENSES[lens]} reading “${v.name}”`);
+        setRoadmap((await api.runRoadmapStep({ step: 'read', variantId: v.id, lens })).roadmap);
+      }
+    } catch (err) {
+      setError(message(err));
+    } finally {
+      setDoing('');
+    }
+  };
+  const removeOwn = async (v: Variant) => {
+    if (!window.confirm(`Remove your variant “${v.name}”?`)) return;
+    try {
+      setRoadmap(await api.removeCustomVariant({ variantId: v.id }));
+    } catch (err) {
+      setError(message(err));
+    }
+  };
+  const customise = (v: Variant) => {
+    setPicked(v.additions.map((a) => a.id));
+    document.getElementById('builder')?.scrollIntoView({ behavior: 'smooth' });
+  };
+
   const choose = async (variantId: string | null) => {
     setError(undefined);
     try {
@@ -269,6 +450,15 @@ export function RoadmapPage({ keyConfigured }: { keyConfigured: boolean | undefi
   ].filter(Boolean);
   const over = estimate.usd !== null && estimate.usd > estimate.capUsd;
   const busy = doing !== '';
+  const limit = Math.min(maxHours ?? roadmap?.budgetHours ?? 0, roadmap?.budgetHours ?? 0);
+  const fieldsUsed = roadmap ? (Object.keys(FIELDS) as AdditionField[]).filter((f) => roadmap.variants.some((v) => v.additions.some((a) => a.field === f))) : [];
+  const shown = roadmap
+    ? roadmap.variants
+        .filter((v) => v.totalHours <= limit)
+        .filter((v) => !bothAdvance || v.readings.filter((r) => r.verdict === 'advance').length === 2)
+        .filter((v) => !v.additions.some((a) => without.includes(a.field)))
+        .sort(SORTERS[sort])
+    : [];
 
   return (
     <>
@@ -276,6 +466,7 @@ export function RoadmapPage({ keyConfigured }: { keyConfigured: boolean | undefi
       <p>Several target resumes: your resume today plus additions you could go and do, each within your <a href="#plan">plan</a>. See which does best against your listings, then turn one into a plan.</p>
 
       <section className="card">
+        <FocusPicker disabled={busy} onChange={() => void load()} />
         <h2>{roadmap ? 'Build again' : 'Build the roadmap'}</h2>
         {blockers.length > 0 ? (
           <div className="callout">
@@ -310,7 +501,7 @@ export function RoadmapPage({ keyConfigured }: { keyConfigured: boolean | undefi
             <h2>Where you stand today</h2>
             <div className="today">
               <div>
-                <Match score={roadmap.current.score} />
+                <Match score={roadmap.current.score} additionIds={[]} />
               </div>
               <div>
                 <Verdicts readings={roadmap.current.readings} />
@@ -323,17 +514,47 @@ export function RoadmapPage({ keyConfigured }: { keyConfigured: boolean | undefi
           </section>
 
           <section className="card">
-            <h2>Variants <span className="count">{roadmap.variants.length}</span></h2>
+            <h2>Variants <span className="count">{shown.length === roadmap.variants.length ? roadmap.variants.length : `${shown.length} of ${roadmap.variants.length}`}</span></h2>
+            <div className="narrow noprint">
+              <label className="field hours">
+                <span>Hours I am willing to invest: <strong>{limit.toLocaleString()}</strong> of {roadmap.budgetHours.toLocaleString()} (about {Math.ceil(limit / roadmap.hoursPerWeek)} weeks at {roadmap.hoursPerWeek} a week)</span>
+                <input type="range" min={0} max={roadmap.budgetHours} step={5} value={limit} onChange={(e) => setMaxHours(Number(e.target.value))} />
+              </label>
+              <label className="field">
+                <span>Order</span>
+                <select value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
+                  {(Object.keys(SORTS) as Sort[]).map((s) => <option key={s} value={s}>{SORTS[s]}</option>)}
+                </select>
+              </label>
+              <div className="field checks">
+                <span>Show only</span>
+                <label><input type="checkbox" checked={bothAdvance} onChange={(e) => setBothAdvance(e.target.checked)} /> Both readers would advance</label>
+              </div>
+              {fieldsUsed.length > 1 && (
+                <div className="field checks">
+                  <span>Leave out variants that need a</span>
+                  <span className="row">
+                    {fieldsUsed.map((f) => (
+                      <label key={f}><input type="checkbox" checked={without.includes(f)} onChange={() => setWithout(without.includes(f) ? without.filter((x) => x !== f) : [...without, f])} /> {FIELDS[f]}</label>
+                    ))}
+                  </span>
+                </div>
+              )}
+            </div>
             <p className="fine">
-              Best first: readers who would advance it, then strong matches, then how much it shows, then fewer hours. The dark tick on each bar is your resume today.
-              {roadmap.variants.length < ready.variantsWanted && ` You asked for ${ready.variantsWanted}; your additions only allow ${roadmap.variants.length} that honestly differ.`}
+              {sort === 'best' ? 'Best overall: readers who would advance it, then strong matches, then how much it shows, then fewer hours.' : sort === 'perHour' ? 'Most gain per hour: the increase in what your resume shows, divided by the hours it takes.' : `Ordered by: ${SORTS[sort].toLowerCase()}.`} The dark tick on each bar is your resume today. The hours limit above only narrows this list; to allow more than {roadmap.budgetHours.toLocaleString()} hours, change your <a href="#plan">plan</a> and build again.
+              {roadmap.variants.filter((v) => !v.custom).length < ready.variantsWanted && ` You asked for ${ready.variantsWanted}; your additions only allow ${roadmap.variants.filter((v) => !v.custom).length} that honestly differ.`}
             </p>
+            {shown.length === 0 && <p className="callout">No variant fits what you have set. Raise the hours or clear a filter, or build your own below.</p>}
             <ol className="variant-cards">
-              {roadmap.variants.map((v, i) => (
-                <VariantCard key={v.id} variant={v} rank={i + 1} roadmap={roadmap} busy={busy} onChoose={() => void choose(roadmap.chosenId === v.id ? null : v.id)} />
+              {shown.map((v, i) => (
+                <VariantCard key={v.id} variant={v} rank={i + 1} roadmap={roadmap} busy={busy} onChoose={() => void choose(roadmap.chosenId === v.id ? null : v.id)} onCustomise={() => customise(v)} onRemove={() => void removeOwn(v)} onRead={() => void read(v)} />
               ))}
             </ol>
+            <p className="callout" role="status" aria-live="polite" hidden={!busy}>{doing}… This can take a minute.</p>
           </section>
+
+          <Builder roadmap={roadmap} picked={picked} setPicked={setPicked} maxHours={limit} busy={busy} onRoadmap={setRoadmap} />
 
           {roadmap.plan && <Timeline roadmap={roadmap} onChange={(next) => setStatus((s) => (s ? { ...s, roadmap: next } : s))} />}
         </>

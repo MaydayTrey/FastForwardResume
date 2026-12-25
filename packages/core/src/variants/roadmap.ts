@@ -1,6 +1,6 @@
 import { MAX_VERSION_NAME, RoadmapSchema } from '@ffr/records';
-import type { Addition, AdditionField, Coverage, ResumeVersion, RoadmapExport, Lens, LensReading, ListingRequirements, ListingScore, Milestone, Roadmap, RoadmapStatus, RoadmapStep, Variant } from '@ffr/records';
-import { benchmarkOf, fieldsOfPlan, requirementItemsOf, storedGapAnalysis } from '../analysis/gaps.ts';
+import type { Addition, AdditionField, ListingMatches, PlannedAddition, VariantPreview, Coverage, ResumeVersion, RoadmapExport, Lens, LensReading, ListingRequirements, ListingScore, Milestone, Roadmap, RoadmapStatus, RoadmapStep, Variant } from '@ffr/records';
+import { benchmarkOf, fieldsOfPlan, requirementItemsOf, scopeOf, storedGapAnalysis } from '../analysis/gaps.ts';
 import type { AnalysisDeps } from '../analysis/gaps.ts';
 import { isGeneralTrait, isStandardCondition } from '../analysis/knockouts.ts';
 import { hiringManagerTask, recruiterTask } from '../analysis/tasks.ts';
@@ -14,7 +14,7 @@ import { localDate } from '../tracker/dates.ts';
 import { createVersionFromText } from '../tracker/versions.ts';
 import type { VersionDeps } from '../tracker/versions.ts';
 import { getInvestmentPlan } from './plan.ts';
-import { proposeVariantsTask } from './tasks.ts';
+import { proposeAlternativesTask, proposeVariantsTask } from './tasks.ts';
 
 /**
  * M6 Variants (spec 4.3): the roadmap.
@@ -58,11 +58,9 @@ export function wilson(passes: number, n: number): { low: number; high: number }
  * did not look at cannot be judged and is left out. Required counts double;
  * general traits count half; standard conditions of employment are left out.
  */
-export function scoreListings(records: ListingRequirements[], coverage: Map<string, Coverage>, passMark: number): ListingScore {
-  let listings = 0;
-  let passes = 0;
-  let shown = 0;
-  for (const record of records) {
+/** The share of one listing's requirements a resume shows, or null when it asks for nothing the match covers. */
+function shareOf(record: ListingRequirements, coverage: Map<string, Coverage>): number | null {
+  {
     let weight = 0;
     let got = 0;
     const seen = new Set<string>();
@@ -75,10 +73,20 @@ export function scoreListings(records: ListingRequirements[], coverage: Map<stri
       weight += w;
       got += w * WORTH[how];
     }
-    if (weight === 0) continue;
+    return weight === 0 ? null : got / weight;
+  }
+}
+
+export function scoreListings(records: ListingRequirements[], coverage: Map<string, Coverage>, passMark: number): ListingScore {
+  let listings = 0;
+  let passes = 0;
+  let shown = 0;
+  for (const record of records) {
+    const share = shareOf(record, coverage);
+    if (share === null) continue;
     listings += 1;
-    shown += got / weight;
-    if (got / weight >= passMark) passes += 1;
+    shown += share;
+    if (share >= passMark) passes += 1;
   }
   const range = wilson(passes, listings);
   return { listings, passes, passRate: listings ? passes / listings : 0, low: range.low, high: range.high, coverage: listings ? shown / listings : 0 };
@@ -120,12 +128,14 @@ async function stored(deps: RoadmapDeps, ownerId: OwnerId): Promise<Roadmap | un
 
 /** Everything a roadmap is built from, read fresh. */
 async function basisOf(deps: RoadmapDeps, ownerId: OwnerId) {
-  const [resume, target, analysis, planRecord, records] = await Promise.all([deps.resumes.latest(ownerId), deps.targets.get(ownerId), storedGapAnalysis(deps, ownerId), getInvestmentPlan(deps, ownerId), deps.requirements.list(ownerId)]);
-  const current = analysis && resume && analysis.resumeId === resume.id && analysis.resumeConfirmedAt === resume.textConfirmedAt ? analysis : undefined;
+  const [resume, target, analysis, planRecord, scope] = await Promise.all([deps.resumes.latest(ownerId), deps.targets.get(ownerId), storedGapAnalysis(deps, ownerId), getInvestmentPlan(deps, ownerId), scopeOf(deps, ownerId)]);
+  const { records, listings } = scope;
+  // An analysis of other listings (all of them, or another single one) is not this roadmap's.
+  const current = analysis && resume && analysis.resumeId === resume.id && analysis.resumeConfirmedAt === resume.textConfirmedAt && analysis.focusListingId === scope.focusId ? analysis : undefined;
   const fields = fieldsOfPlan(planRecord.plan);
   // Only what the plan's switches and hours allow today, whatever they were when the additions were proposed.
   const additions = (current?.additions?.items ?? []).filter((a) => fields.includes(a.field) && a.effortHours <= planRecord.totalHours);
-  return { resume, target, analysis: current, planRecord, records, additions };
+  return { resume, target, analysis: current, planRecord, records, listings, additions };
 }
 
 const sameBasis = (roadmap: Roadmap, b: Awaited<ReturnType<typeof basisOf>>) =>
@@ -136,6 +146,30 @@ const sameBasis = (roadmap: Roadmap, b: Awaited<ReturnType<typeof basisOf>>) =>
   roadmap.basis.additionsRanAt === b.analysis.additions.ranAt &&
   roadmap.basis.planSavedAt === b.planRecord.savedAt &&
   roadmap.passMark === PASS_MARK;
+
+interface ScoringContext {
+  records: ListingRequirements[];
+  coverage: Map<string, Coverage>;
+  currentScore: ListingScore;
+  passMark: number;
+}
+
+/** What scoring needs: the listings' requirements and how the resume fares on each today. */
+function contextOf(b: Awaited<ReturnType<typeof basisOf>>): ScoringContext {
+  const coverage = new Map((b.analysis?.match?.matches ?? []).map((m) => [m.key, m.coverage]));
+  return { records: b.records, coverage, currentScore: scoreListings(b.records, coverage, PASS_MARK), passMark: PASS_MARK };
+}
+
+function scoreWith(ctx: ScoringContext, items: Pick<Addition, 'evidence'>[]): ListingScore {
+  const after = new Map(ctx.coverage);
+  for (const a of items) for (const e of a.evidence) after.set(e.key, 'exact');
+  return scoreListings(ctx.records, after, ctx.passMark);
+}
+
+function makeVariant(ctx: ScoringContext, v: { id: string; name: string; rationale: string; byRule: boolean; custom: boolean; items: PlannedAddition[]; readings: LensReading[] }): Variant {
+  const score = scoreWith(ctx, v.items);
+  return { id: v.id, name: v.name, rationale: v.rationale, byRule: v.byRule, custom: v.custom, additions: v.items, totalHours: sum(v.items), score, lift: score.passRate - ctx.currentScore.passRate, coverageLift: score.coverage - ctx.currentScore.coverage, readings: v.readings };
+}
 
 const CHARS_PER_TOKEN = 3.5;
 
@@ -231,42 +265,37 @@ export async function runRoadmapStep(deps: RoadmapDeps, model: ModelDeps, ownerI
       budgetHours: totalHours,
       count: plan.variants,
     });
-    const byId = new Map(b.additions.map((a) => [a.id, a]));
     const lines = new Map(output.lines.map((l) => [l.id, l.line.trim()]));
-    const coverage = new Map(analysis.match!.matches.map((m) => [m.key, m.coverage]));
     const competition = analysis.competition;
-    const passMark = PASS_MARK;
-    const currentScore = scoreListings(b.records, coverage, passMark);
+    const ctx = contextOf(b);
+    const same = before !== undefined && sameBasis(before, b);
+    // Alternatives the user asked for are kept while the additions they stand in for are still there.
+    const proposed = new Set(b.additions.map((a) => a.id));
+    const pool: PlannedAddition[] = [
+      ...b.additions.map((a) => ({ ...a, fitsBudget: true, line: lines.get(a.id) || a.name, alternativeTo: null })),
+      ...(same ? before.pool.filter((a) => a.alternativeTo !== null && proposed.has(a.alternativeTo)) : []),
+    ];
+    const byId = new Map(pool.map((a) => [a.id, a]));
     // Readings are carried over only when the same variants came back, lines and all.
-    const old = reused && before && sameBasis(before, b) && before.competition === competition ? new Map(before.variants.map((v) => [setKey(v.additions.map((a) => a.id)), v])) : new Map<string, Variant>();
+    const old = reused && same && before.competition === competition ? new Map(before.variants.map((v) => [setKey(v.additions.map((a) => a.id)), v])) : new Map<string, Variant>();
 
     const seen = new Set<string>();
     const variants: Variant[] = [];
-    const add = (name: string, rationale: string, ids: string[], ruled: boolean) => {
+    const add = (name: string, rationale: string, ids: string[], kind: 'model' | 'rule' | 'custom', id?: string) => {
       // Only additions that were really proposed, each once.
-      const items = [...new Set(ids)].map((id) => byId.get(id)).filter((a) => a !== undefined);
-      const key = setKey(items.map((a) => a.id));
+      const items = [...new Set(ids)].map((x) => byId.get(x)).filter((x) => x !== undefined);
+      const key = setKey(items.map((x) => x.id));
       // Within the hours, not empty, and not the same set as another variant.
-      if (items.length === 0 || sum(items) > totalHours || seen.has(key) || variants.length >= plan.variants) return;
+      if (items.length === 0 || sum(items) > totalHours || seen.has(key) || (kind !== 'custom' && variants.length >= plan.variants)) return;
       seen.add(key);
-      const after = new Map(coverage);
-      for (const a of items) for (const e of a.evidence) after.set(e.key, 'exact');
-      const score = scoreListings(b.records, after, passMark);
-      variants.push({
-        id: `v${variants.length + 1}`,
-        name: name.trim() || `Variant ${variants.length + 1}`,
-        rationale,
-        byRule: ruled,
-        additions: items.map((a) => ({ ...a, fitsBudget: true, line: lines.get(a.id) || a.name })),
-        totalHours: sum(items),
-        score,
-        lift: score.passRate - currentScore.passRate,
-        coverageLift: score.coverage - currentScore.coverage,
-        readings: old.get(key)?.readings ?? [],
-      });
+      variants.push(makeVariant(ctx, { id: id ?? `v${variants.length + 1}`, name: name.trim() || `Variant ${variants.length + 1}`, rationale, byRule: kind === 'rule', custom: kind === 'custom', items, readings: old.get(key)?.readings ?? [] }));
     };
-    for (const v of output.variants) add(v.name, v.rationale, v.additionIds, false);
-    for (const v of byRule(b.additions, totalHours)) add(v.name, v.rationale, v.ids, true);
+    for (const v of output.variants) add(v.name, v.rationale, v.additionIds.filter((x) => proposed.has(x)), 'model');
+    for (const v of byRule(b.additions, totalHours)) add(v.name, v.rationale, v.ids, 'rule');
+    // The user's own variants survive a rebuild while what they are made of is still there.
+    if (same) for (const v of before.variants.filter((x) => x.custom && x.additions.every((x2) => byId.has(x2.id)))) add(v.name, v.rationale, v.additions.map((x) => x.id), 'custom', v.id);
+    const passMark = ctx.passMark;
+    const currentScore = ctx.currentScore;
 
     const chosen = before?.chosenId && before.plan ? variants.find((v) => setKey(v.additions.map((a) => a.id)) === setKey(before.variants.find((o) => o.id === before.chosenId)?.additions.map((a) => a.id) ?? [])) : undefined;
     const roadmap: Roadmap = {
@@ -279,6 +308,7 @@ export async function runRoadmapStep(deps: RoadmapDeps, model: ModelDeps, ownerI
       weeks,
       current: { score: currentScore, readings: analysis.readings.filter((r) => r.competition === competition) },
       variants: rank(variants),
+      pool,
       chosenId: chosen && old.size > 0 ? chosen.id : null,
       plan: chosen && old.size > 0 ? before!.plan : null,
       builtAt: reused && before && sameBasis(before, b) ? before.builtAt : at,
@@ -430,4 +460,114 @@ export async function exportRoadmap(deps: RoadmapDeps, ownerId: OwnerId, variant
   const roadmap = await stored(deps, ownerId);
   if (!roadmap) throw new CoreError('roadmap_not_ready', 'Build the variants first.');
   return roadmapMarkdown(roadmap, variantId);
+}
+
+// ---- The builder: the user's own combinations, and alternatives to an addition -----------
+
+async function current(deps: RoadmapDeps, ownerId: OwnerId) {
+  const [b, roadmap] = await Promise.all([basisOf(deps, ownerId), stored(deps, ownerId)]);
+  if (!roadmap || !sameBasis(roadmap, b)) throw new CoreError('roadmap_not_ready', 'Build the roadmap first; your resume, additions or plan changed since the last one was made.');
+  if (roadmap.pool.length === 0) throw new CoreError('roadmap_not_ready', 'Build the roadmap again to use the builder; this one was made before it existed. Nothing is charged for answers already stored.');
+  return { b, roadmap };
+}
+
+const pick = (roadmap: Roadmap, ids: string[]) => {
+  const byId = new Map(roadmap.pool.map((a) => [a.id, a]));
+  return [...new Set(ids)].map((id) => byId.get(id)).filter((a) => a !== undefined);
+};
+
+/** What a combination would score, by rule and at no cost, before the user decides to keep it. */
+export async function previewVariant(deps: RoadmapDeps, ownerId: OwnerId, additionIds: string[]): Promise<VariantPreview> {
+  const { b, roadmap } = await current(deps, ownerId);
+  const ctx = contextOf(b);
+  const items = pick(roadmap, additionIds);
+  const score = scoreWith(ctx, items);
+  return { totalHours: sum(items), fitsBudget: sum(items) <= roadmap.budgetHours, score, lift: score.passRate - ctx.currentScore.passRate, coverageLift: score.coverage - ctx.currentScore.coverage };
+}
+
+/** Keeps a combination the user chose as a variant of its own, scored like the others. The readers have not read it until asked. */
+export async function saveCustomVariant(deps: RoadmapDeps, ownerId: OwnerId, input: { name: string; additionIds: string[] }): Promise<Roadmap> {
+  const { b, roadmap } = await current(deps, ownerId);
+  const items = pick(roadmap, input.additionIds);
+  if (items.length === 0) throw new CoreError('roadmap_not_ready', 'Tick at least one addition.');
+  if (sum(items) > roadmap.budgetHours) throw new CoreError('invalid_settings', `That comes to ${sum(items)} hours, more than the ${roadmap.budgetHours} your plan allows. Untick something, or raise your hours on the Plan page.`);
+  const key = setKey(items.map((a) => a.id));
+  const twin = roadmap.variants.find((v) => setKey(v.additions.map((a) => a.id)) === key);
+  if (twin) throw new CoreError('duplicate_name', `That is the same combination as “${twin.name}”.`);
+  if (roadmap.variants.length >= 30) throw new CoreError('invalid_settings', 'Remove one of your own variants first; the roadmap holds at most 30.');
+  const used = new Set(roadmap.variants.map((v) => v.id));
+  let n = 1;
+  while (used.has(`c${n}`)) n += 1;
+  const name = input.name.trim().replace(/\s+/g, ' ').slice(0, 80) || `My variant ${n}`;
+  const variant = makeVariant(contextOf(b), { id: `c${n}`, name, rationale: 'Put together by you in the builder.', byRule: false, custom: true, items, readings: [] });
+  return save(deps, ownerId, { ...roadmap, variants: rank([...roadmap.variants, variant]) });
+}
+
+export async function removeCustomVariant(deps: RoadmapDeps, ownerId: OwnerId, variantId: string): Promise<Roadmap> {
+  const roadmap = await stored(deps, ownerId);
+  const variant = roadmap?.variants.find((v) => v.id === variantId);
+  if (!roadmap || !variant) throw new CoreError('not_found', 'That variant is not in the roadmap.');
+  if (!variant.custom) throw new CoreError('invalid_settings', 'Only a variant you built yourself can be removed.');
+  const chosen = roadmap.chosenId === variantId;
+  return save(deps, ownerId, { ...roadmap, variants: roadmap.variants.filter((v) => v.id !== variantId), chosenId: chosen ? null : roadmap.chosenId, plan: chosen ? null : roadmap.plan });
+}
+
+/**
+ * Other ways to answer what one addition answers (one request). Code keeps
+ * only fields the plan allows, things that fit the hours, names not already
+ * listed, and requirements the original really answers.
+ */
+export async function proposeAlternatives(deps: RoadmapDeps, model: ModelDeps, ownerId: OwnerId, additionId: string): Promise<{ roadmap: Roadmap; added: number; reused: boolean }> {
+  const { b, roadmap } = await current(deps, ownerId);
+  const original = roadmap.pool.find((a) => a.id === additionId);
+  if (!original || !b.target) throw new CoreError('not_found', 'That addition is not in the roadmap.');
+  // Alternatives to an alternative are filed under the first one, so the list stays flat.
+  const root = original.alternativeTo ?? original.id;
+  const fields = fieldsOfPlan(b.planRecord.plan);
+  const covers = original.evidence.map((e, i) => ({ id: `c${i + 1}`, name: e.name }));
+  const { output, reused } = await runModelTask(model, ownerId, proposeAlternativesTask, {
+    target: { title: b.target.title, level: b.target.level, employmentType: b.target.employmentType },
+    addition: { field: original.field, name: original.name, what: original.what, effortHours: original.effortHours },
+    covers,
+    fields,
+    existing: roadmap.pool.filter((a) => a.id !== original.id).map((a) => a.name),
+    budgetHours: roadmap.budgetHours,
+  });
+  const evidence = new Map(covers.map((c, i) => [c.id, original.evidence[i]!]));
+  const names = new Set(roadmap.pool.map((a) => a.name.toLowerCase()));
+  const ids = new Set(roadmap.pool.map((a) => a.id));
+  const added: PlannedAddition[] = [];
+  for (const alt of output.alternatives) {
+    const answers = [...new Set(alt.covers)].map((id) => evidence.get(id)).filter((e) => e !== undefined);
+    const name = alt.name.trim();
+    if (!fields.includes(alt.field) || answers.length === 0 || alt.effortHours > roadmap.budgetHours || names.has(name.toLowerCase()) || roadmap.pool.length + added.length >= 80) continue;
+    let n = 1;
+    while (ids.has(`${root}x${n}`)) n += 1;
+    const id = `${root}x${n}`;
+    ids.add(id);
+    names.add(name.toLowerCase());
+    added.push({ id, field: alt.field, name, what: alt.what, effortHours: alt.effortHours, prerequisites: alt.prerequisites.filter((p) => p.trim() !== ''), evidence: answers, fitsBudget: true, line: alt.line.trim() || name, alternativeTo: root });
+  }
+  return { roadmap: added.length > 0 ? await save(deps, ownerId, { ...roadmap, pool: [...roadmap.pool, ...added] }) : roadmap, added: added.length, reused };
+}
+
+/**
+ * The listings behind a score: how much of each one the resume shows today
+ * and with these additions done. By rule, at no cost. Best after first.
+ */
+export async function listingMatches(deps: RoadmapDeps, ownerId: OwnerId, additionIds: string[]): Promise<ListingMatches> {
+  const [b, roadmap] = await Promise.all([basisOf(deps, ownerId), stored(deps, ownerId)]);
+  if (!roadmap || !sameBasis(roadmap, b)) throw new CoreError('roadmap_not_ready', 'Build the roadmap first; your resume, additions or plan changed since the last one was made.');
+  const ctx = contextOf(b);
+  const known = new Map([...roadmap.variants.flatMap((v) => v.additions), ...roadmap.pool].map((a) => [a.id, a]));
+  const after = new Map(ctx.coverage);
+  for (const id of new Set(additionIds)) for (const e of known.get(id)?.evidence ?? []) after.set(e.key, 'exact');
+  const byId = new Map(b.listings.map((l) => [l.id, l]));
+  const listings = b.records.flatMap((record) => {
+    const before = shareOf(record, ctx.coverage);
+    const listing = byId.get(record.listingId);
+    if (before === null || !listing) return [];
+    return [{ listingId: listing.id, title: listing.title.slice(0, 200), company: listing.company.slice(0, 200), before, after: shareOf(record, after) ?? before }];
+  });
+  return { passMark: ctx.passMark, listings: listings.sort((x, y) => y.after - x.after || y.before - x.before) };
 }

@@ -123,8 +123,17 @@ const VARIANTS = {
     { name: 'Too much', rationale: 'Over the hours.', additionIds: ['a1', 'a2', 'a3'] },
   ],
 };
+const ALTERNATIVES = {
+  alternatives: [
+    { field: 'certification', name: 'Tableau Certified Data Analyst', what: 'Sit the longer Tableau exam.', effortHours: 80, prerequisites: [''], line: 'Tableau Certified Data Analyst', covers: ['c1', 'c1'] },
+    { field: 'masters', name: 'MS in Analytics', what: 'A field the plan has switched off.', effortHours: 60, prerequisites: [], line: 'MS Analytics', covers: ['c1'] },
+    { field: 'project', name: 'sales dashboard from public retail data', what: 'Already in the list.', effortHours: 30, prerequisites: [], line: 'Again', covers: ['c1'] },
+    { field: 'certification', name: 'A year-long diploma', what: 'Far over the hours.', effortHours: 9000, prerequisites: [], line: 'Diploma', covers: ['c1'] },
+  ],
+};
 const reply = (request: ModelRequest): unknown =>
-  request.system.startsWith('You plan how a job seeker') ? VARIANTS
+  request.system.startsWith('A job seeker in the United States is considering') ? ALTERNATIVES
+  : request.system.startsWith('You plan how a job seeker') ? VARIANTS
   // The hiring manager is won over only by a resume that shows the project.
   : request.system.startsWith('You are the hiring manager') && request.prompt.includes('Sales dashboard built') ? { ...MANAGER, verdict: 'advance', summary: 'The published dashboard shows independent work.' }
   :
@@ -305,5 +314,88 @@ describe('the plan (RR-23)', () => {
     await expect(run({ step: 'read', variantId: 'v1', lens: 'recruiter' })).rejects.toMatchObject({ code: 'roadmap_not_ready' });
     expect((await run({ step: 'variants' })).hoursPerWeek).toBe(5);
     expect((await api.getRoadmap({})).stale).toBe(false);
+  });
+});
+
+describe('the builder', () => {
+  it('previews any combination by rule at no cost, and refuses one that is already a variant', async () => {
+    const { roadmap } = await api.getRoadmap({});
+    expect(roadmap!.pool.map((a) => [a.id, a.alternativeTo])).toEqual([['a1', null], ['a2', null]]);
+    modelRequests.length = 0;
+    expect(await api.previewVariant({ additionIds: ['a2', 'a2', 'a77'] })).toMatchObject({ totalHours: 30, fitsBudget: true, score: { coverage: 0.625 }, coverageLift: 0.125 });
+    expect(await api.previewVariant({ additionIds: [] })).toMatchObject({ totalHours: 0, coverageLift: 0 });
+    // Every combination of the two additions is already a variant.
+    await expect(api.saveCustomVariant({ name: 'Again', additionIds: ['a2'] })).rejects.toMatchObject({ code: 'duplicate_name' });
+    await expect(api.saveCustomVariant({ name: 'Same as the first', additionIds: ['a2', 'a1'] })).rejects.toMatchObject({ code: 'duplicate_name' });
+    await expect(api.saveCustomVariant({ name: 'Empty', additionIds: ['a77'] })).rejects.toMatchObject({ code: 'roadmap_not_ready' });
+    expect(modelRequests).toHaveLength(0);
+  });
+
+  it('adds alternatives to an addition, keeping only what the plan allows and what is new', async () => {
+    const { roadmap, added } = await api.proposeAlternatives({ additionId: 'a1' });
+    expect(added).toBe(1);
+    expect(roadmap.pool.at(-1)).toMatchObject({ id: 'a1x1', alternativeTo: 'a1', field: 'certification', name: 'Tableau Certified Data Analyst', effortHours: 80, prerequisites: [] });
+    expect(roadmap.pool.at(-1)!.evidence.map((e) => e.name)).toEqual(['Tableau Desktop Specialist']);
+    const sent = sentTo('A job seeker in the United States is considering').at(-1)!;
+    expect(sent.prompt).toContain('Considering: certification | Tableau Desktop Specialist | 40 hours');
+    expect(sent.prompt).toContain('Allowed fields: skill, certification, project');
+    for (const absent of ['Ada', 'Globex', 'ada@example.com']) expect(sent.prompt).not.toContain(absent);
+    await expect(api.proposeAlternatives({ additionId: 'a77' })).rejects.toMatchObject({ code: 'not_found' });
+
+    const saved = await api.saveCustomVariant({ name: ' ', additionIds: ['a1x1'] });
+    expect(saved.variants.find((v) => v.id === 'c1')).toMatchObject({ name: 'My variant 1', custom: true, byRule: false, totalHours: 80, readings: [] });
+    // 80 + 30 hours fits the 130 the plan now allows; with the first certificate as well it does not.
+    expect((await api.saveCustomVariant({ name: 'The longer exam', additionIds: ['a1x1', 'a2'] })).variants.find((v) => v.id === 'c2')).toMatchObject({ totalHours: 110, custom: true });
+    await expect(api.saveCustomVariant({ name: 'Too much', additionIds: ['a1x1', 'a2', 'a1'] })).rejects.toMatchObject({ code: 'invalid_settings' });
+  });
+
+  it('keeps the user\'s variants and alternatives through a rebuild, and removes only the user\'s own', async () => {
+    const rebuilt = await run({ step: 'variants' });
+    expect(rebuilt.pool.map((a) => a.id)).toEqual(['a1', 'a2', 'a1x1']);
+    expect(rebuilt.variants.filter((v) => v.custom).map((v) => v.id).sort()).toEqual(['c1', 'c2']);
+    expect((await run({ step: 'read', variantId: 'c2', lens: 'recruiter' })).variants.find((v) => v.id === 'c2')!.readings).toHaveLength(1);
+    await api.chooseVariant({ variantId: 'c1' });
+    const after = await api.removeCustomVariant({ variantId: 'c1' });
+    expect(after).toMatchObject({ chosenId: null, plan: null });
+    expect(after.variants.some((v) => v.id === 'c1')).toBe(false);
+    await expect(api.removeCustomVariant({ variantId: 'v1' })).rejects.toMatchObject({ code: 'invalid_settings' });
+  });
+});
+
+describe('the listings behind a score, and one listing in focus', () => {
+  it('names each listing with what the resume shows of it today and with the additions done', async () => {
+    const { roadmap } = await api.getRoadmap({});
+    const today = await api.listingMatches({ additionIds: [] });
+    expect(today.passMark).toBe(0.5);
+    expect(today.listings).toHaveLength(roadmap!.current.score.listings);
+    expect(today.listings.every((l) => l.before === l.after && l.title !== '' && l.company !== '')).toBe(true);
+    expect(today.listings.filter((l) => l.before >= today.passMark)).toHaveLength(roadmap!.current.score.passes);
+    const v = roadmap!.variants[0]!;
+    const withIt = await api.listingMatches({ additionIds: v.additions.map((a) => a.id) });
+    expect(withIt.listings.filter((l) => l.after >= withIt.passMark)).toHaveLength(v.score.passes);
+    expect(withIt.listings.every((l) => l.after >= l.before)).toBe(true);
+  });
+
+  it('points the analysis and the roadmap at one listing, and back', async () => {
+    const focus = await api.getFocus({});
+    expect(focus.listingId).toBeNull();
+    expect(focus.options.length).toBeGreaterThan(1);
+    await expect(api.saveFocus({ listingId: '00000000-0000-4000-8000-000000000000' })).rejects.toMatchObject({ code: 'not_found' });
+
+    const one = focus.options[0]!.id;
+    expect((await api.saveFocus({ listingId: one })).listingId).toBe(one);
+    const gaps = await api.getGapAnalysis({});
+    expect(gaps).toMatchObject({ stale: true, ready: { listingsRead: 1 } });
+    expect(await api.getRoadmap({})).toMatchObject({ stale: true, ready: { additions: 0, listingsRead: 1 } });
+    await expect(run({ step: 'variants' })).rejects.toMatchObject({ code: 'roadmap_not_ready' });
+
+    // Run against that one listing: a fresh analysis that remembers which listing it was for.
+    const { analysis } = await api.runAnalysisStep({ step: 'match' });
+    expect(analysis.focusListingId).toBe(one);
+    expect(analysis.readings).toEqual([]);
+    expect(analysis.additions).toBeNull();
+
+    expect((await api.saveFocus({ listingId: null })).listingId).toBeNull();
+    expect((await api.getGapAnalysis({})).stale).toBe(true);
   });
 });

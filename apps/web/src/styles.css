@@ -1370,3 +1370,33 @@ ol.milestones > li.done h3 { color: var(--muted); }
   body, .card { background: #fff; box-shadow: none; border: none; }
   main { max-width: none; padding: 0; }
 }
+
+/* Roadmap controls and the builder. */
+.narrow { display: flex; flex-wrap: wrap; gap: 0.75rem 2rem; align-items: end; padding: 0.75rem 1rem; margin: 0.5rem 0; background: var(--wash); border-radius: 6px; }
+.narrow .field { margin: 0; }
+.narrow .field.hours { flex: 1 1 22rem; max-width: 34rem; }
+.narrow input[type='range'] { width: 100%; padding: 0; accent-color: var(--accent); }
+.narrow .row { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; }
+.badge.yours { background: var(--accent-dark); color: #fff; }
+.builder { display: grid; grid-template-columns: minmax(0, 1fr) minmax(16rem, 24rem); gap: 1.5rem; align-items: start; }
+@media (max-width: 900px) { .builder { grid-template-columns: 1fr; } }
+.builder-side { position: sticky; top: 1rem; border: 1px solid var(--line); border-radius: 8px; padding: 0.75rem 1rem; background: var(--wash); }
+.builder-side p { margin: 0.3rem 0; }
+ul.picks > li.pick { display: flex; gap: 0.75rem; justify-content: space-between; align-items: flex-start; padding: 0.5rem 0.6rem; border: 1px solid var(--line); border-radius: 6px; margin-bottom: 0.4rem; background: #fff; }
+ul.picks > li.pick.on { border-color: var(--accent); background: #f3f7fb; }
+ul.picks > li.pick.alt { margin-left: 1.75rem; border-style: dashed; }
+ul.picks label { display: flex; gap: 0.6rem; align-items: flex-start; cursor: pointer; min-width: 0; }
+ul.picks label input { margin-top: 0.3rem; flex: none; }
+ul.picks .link { white-space: nowrap; flex: none; }
+
+/* One listing in focus, and the listings behind a score. */
+.focus { padding: 0.75rem 1rem; margin-bottom: 1rem; background: var(--wash); border-left: 4px solid var(--accent); border-radius: 4px; }
+.focus .field { margin: 0 0 0.4rem; }
+.focus select { max-width: 100%; width: 44rem; }
+.focus p { margin: 0; }
+.match-panel { margin-top: 0.5rem; padding: 0.6rem 0.8rem; border: 1px solid var(--line); border-radius: 6px; background: #fff; max-height: 22rem; overflow-y: auto; }
+.match-panel h4 { margin: 0.6rem 0 0.25rem; font-size: 0.85rem; }
+.match-panel h4.ok { color: var(--ok); }
+.match-panel h4.muted { color: var(--muted); }
+ul.match-list > li { display: flex; gap: 0.5rem; align-items: baseline; padding: 0.15rem 0; font-size: 0.9rem; }
+ul.match-list .share { margin-left: auto; white-space: nowrap; }

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { FocusPicker } from './FocusPicker';
 import type { AdditionField, AnalysisStep, Competition, RivalArea, RivalComparison, Coverage, GapAnalysis, GapAnalysisStatus, KnockoutCheck, KnockoutTopic, Lens, LensReading, Consensus as ConsensusRecord } from '@ffr/contract';
 import { api } from '../api.ts';
 import { message, when } from '../util.ts';
@@ -345,6 +346,7 @@ export function GapsPage({ keyConfigured }: { keyConfigured: boolean | undefined
       </p>
 
       <section className="card">
+        <FocusPicker disabled={doing !== ''} onChange={() => void load()} />
         <h2>Run the analysis</h2>
         {blockers.length > 0 ? (
           <>
@@ -355,12 +357,12 @@ export function GapsPage({ keyConfigured }: { keyConfigured: boolean | undefined
           <>
             <p className="fine">
               Compared against the <strong>{ready.listingsRead}</strong> listing{ready.listingsRead === 1 ? '' : 's'} read so far
-              {ready.listingsRead < 5 && '. That is a small sample: read more listings for shares you can rely on'}. Six
+              {ready.listingsRead > 1 && ready.listingsRead < 5 && '. That is a small sample: read more listings for shares you can rely on'}. Six
               requests to the model ({estimate.model}){estimate.usd !== null && <>, about <strong>${estimate.usd.toFixed(2)}</strong> in all</>}. It
               sends your resume text without your email and phone, and your profile without contact details. A part that has
               not changed is not paid for again.
             </p>
-            {status.stale && <p className="callout">Your resume has changed since the last analysis, so its results are no longer shown. Run it again.</p>}
+            {status.stale && <p className="callout">Your resume, or the listing you compare against, has changed since the last analysis, so its results are no longer shown. Run it again.</p>}
             <div className="dial" role="radiogroup" aria-label="How competitive the employer is">
               <span className="dial-label">The readers and the rival assume the employer is</span>
               {(Object.keys(COMPETITION) as Competition[]).map((c) => (

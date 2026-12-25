@@ -44,7 +44,7 @@ export * from './variants/plan.ts';
 export * from './variants/roadmap.ts';
 export * from './resume/tailor.ts';
 export * from './listings/freshness.ts';
-export { proposeVariantsTask } from './variants/tasks.ts';
+export { proposeAlternativesTask, proposeVariantsTask } from './variants/tasks.ts';
 
 export * from './analysis/gaps.ts';
 export * from './analysis/knockouts.ts';

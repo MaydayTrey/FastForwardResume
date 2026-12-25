@@ -7,7 +7,7 @@ import type { Clock, OwnerId, SettingsRepository } from './ports.ts';
  * Raise NOTICE_VERSION whenever what leaves the machine changes; the user is
  * then asked to read it again.
  */
-export const NOTICE_VERSION = 11;
+export const NOTICE_VERSION = 12;
 
 export interface NoticeItem {
   what: string;
@@ -51,7 +51,7 @@ const NOTICE: Omit<PrivacyNotice, 'acknowledgedAt'> = {
     {
       what: 'Your resume with planned additions, to build a roadmap',
       detail:
-        'When you choose "Build roadmap" on the Roadmap page: your target, the additions proposed on the Gaps page and the hours of your plan, to combine them into variants; then, for each variant, your confirmed resume text with the email address and phone number removed with the variant\'s planned lines placed in it, so the two readers can read it.',
+        'On the Roadmap page: your target, the proposed additions and your plan\'s hours, to combine them into variants or, when you ask, to suggest alternatives to one addition. Then, for each variant, your confirmed resume text with the email address and phone number removed and the planned lines placed in it, for the two readers.',
     },
     {
       what: 'Your resume and one listing, to tailor the resume',

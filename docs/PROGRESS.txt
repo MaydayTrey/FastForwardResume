@@ -920,6 +920,39 @@ API key has been available during development.
   - 298 tests pass. Seen on a throwaway copy with a stand-in model.
     Tailoring has not been run against the real model.
 
+24 Dec 2026 (late night) - Sprint 8 review: the owner's notes on the Roadmap
+  - The owner reviewed Sprint 8 ("Looks good") and asked for more control
+    over the roadmap. Built on sprint-8, outside the spec's stories:
+  - Hours and order. A slider narrows the variants to those within the
+    hours the user is willing to invest (never above the plan's hours;
+    raising those is still the Plan page). Order by best overall, biggest
+    increase, most gain per hour, fewest hours or most strong matches.
+    Filters: both readers would advance; leave out variants that need a
+    given kind of addition.
+  - Build your own. The roadmap now keeps a pool of every addition a
+    variant may be made from. The user ticks what they would do; the
+    score is worked out by rule as they tick, at no cost (previewVariant)
+    and can be saved as their own variant (marked "Yours", removable,
+    kept through a rebuild). "Change it" on any variant opens it in the
+    builder. The readers read a saved variant only when asked.
+  - Alternatives. "Show alternatives" on an addition is one request
+    (variants.alternatives): other ways to answer the same requirements,
+    such as a different certificate. Code keeps only fields the plan
+    allows, things within the hours, new names, and requirements the
+    original really answers. Notice raised to 12.
+  - The listings behind a score. "Strong match on X of Y listings" opens
+    the list: which would become a strong match, which already are, which
+    stay short, each with its share before and after. By rule, no cost.
+  - One listing in focus. The Gaps and Roadmap pages can be pointed at a
+    single listing the user really wants (settings key focusListing). The
+    benchmark, readers, additions and scores then come from that listing
+    alone. The analysis records which listing it was for; changing the
+    choice makes the analysis and roadmap out of date until run again.
+    Stored answers are reused, so going back to an earlier choice is free.
+  - 303 tests pass. Seen on a throwaway copy with a stand-in model.
+    Alternatives and a single-listing run have not been run against the
+    real model; the cost figures shown for them are rough.
+
 
 3. How the concepts have developed
 ----------------------------------
