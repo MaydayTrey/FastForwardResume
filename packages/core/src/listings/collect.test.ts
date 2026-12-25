@@ -604,3 +604,14 @@ describe('choosing how much a run does', () => {
     expect((s.linkedinSearch(['A'], { location: '' }, [], 9999) as { limit_per_input: number }).limit_per_input).toBe(250);
   });
 });
+
+describe('searching every title of the target', () => {
+  it('asks each search site for every chosen title, not only the first few', async () => {
+    const chosen = ['Title B', 'Title C', 'Title D', 'Title E', 'Title F', 'Title G'];
+    const { deps, http, targets } = setup();
+    const target = { ...TARGET, title: 'Title A', chosenTitles: chosen };
+    await targets.save(OWNER, target);
+    await collectListings(deps, OWNER);
+    for (const title of ['Title A', ...chosen]) expect(http.requests).toContain(himalayasUrl(title, target, 1));
+  });
+});

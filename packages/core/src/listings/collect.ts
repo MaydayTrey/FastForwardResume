@@ -58,10 +58,8 @@ export interface CollectDeps {
 export const MAX_BOARDS = 300;
 /** The most listings one run adds, so a broad title cannot flood the collection or the cost of reading it. */
 export const MAX_ADDED_PER_RUN = 150;
-const MAX_SEARCH_TITLES = 4;
-// LinkedIn takes every title in one search and charges by posting, not by title, and the
-// narrower titles ("… Intern") return only a few postings each, so more of them are sent.
-const MAX_LINKEDIN_TITLES = 8;
+// Every title the user chose for the target is searched on every source: a title that is
+// never searched can never be found. The target allows at most thirteen.
 const HIMALAYAS_PAGES = 2;
 const WORKDAY_PAGES = 2;
 /** The most job pages opened on one Workday site in one run; each is a separate request. */
@@ -280,7 +278,7 @@ export async function collectListings(deps: CollectDeps, ownerId: OwnerId, run: 
       }
     } else {
       // Not catalogued: the company's site is searched for each title.
-      for (const title of titles.slice(0, MAX_SEARCH_TITLES)) {
+      for (const title of titles) {
         for (let page = 1; page <= WORKDAY_PAGES; page += 1) {
           const { rows } = readWorkdayList(await deps.http.getJson(workdayListUrl(board.token), workdaySearch(title, page), keep));
           rows.forEach(consider);
@@ -304,7 +302,7 @@ export async function collectListings(deps: CollectDeps, ownerId: OwnerId, run: 
     searches.push({
       source: 'himalayas',
       read: async (result) => {
-        for (const title of titles.slice(0, MAX_SEARCH_TITLES)) {
+        for (const title of titles) {
           for (let page = 1; page <= HIMALAYAS_PAGES; page += 1) {
             const rows = readHimalayas(await deps.http.getJson(himalayasUrl(title, target, page), undefined, keep));
             await take(rows, result);
@@ -320,7 +318,7 @@ export async function collectListings(deps: CollectDeps, ownerId: OwnerId, run: 
     searches.push({
       source: 'usajobs',
       read: async (result) => {
-        for (const title of titles.slice(0, MAX_SEARCH_TITLES)) {
+        for (const title of titles) {
           for (let page = 1; page <= KEYED_PAGES; page += 1) {
             const rows = readUsajobs(await deps.http.getJson(usajobsUrl(title, target, page), undefined, keep), target.employmentType === 'internship');
             await take(rows, result);
@@ -334,7 +332,7 @@ export async function collectListings(deps: CollectDeps, ownerId: OwnerId, run: 
     searches.push({
       source: 'adzuna',
       read: async (result) => {
-        for (const title of titles.slice(0, MAX_SEARCH_TITLES)) {
+        for (const title of titles) {
           for (let page = 1; page <= KEYED_PAGES; page += 1) {
             const rows = readAdzuna(await deps.http.getJson(adzunaUrl(title, target, page), undefined, keep));
             await take(rows, result);
@@ -359,7 +357,7 @@ export async function collectListings(deps: CollectDeps, ownerId: OwnerId, run: 
           .filter((id) => id !== '')
           .sort()
           .slice(0, MAX_LINKEDIN_EXCLUDED);
-        const snapshot = readBrightDataTrigger(await deps.http.getJson(linkedinTriggerUrl(), linkedinSearch(titles.slice(0, MAX_LINKEDIN_TITLES), target, held, run.linkedinLimit), keep));
+        const snapshot = readBrightDataTrigger(await deps.http.getJson(linkedinTriggerUrl(), linkedinSearch(titles, target, held, run.linkedinLimit), keep));
         if (snapshot === '') throw new Error('Bright Data did not start the search.');
         // Bright Data collects in the background; the fetcher spaces these questions a few seconds apart.
         for (let asked = 0; ; asked += 1) {

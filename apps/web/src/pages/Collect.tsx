@@ -354,7 +354,7 @@ function SourceKeys({ keys, disabled, onChange }: { keys: SourceKeyStatus; disab
       source: 'brightdata',
       name: 'Bright Data',
       about:
-        'LinkedIn postings with the full text, collected by Bright Data, a paid service: each posting it returns counts against your Bright Data account (5,000 a month were free in December 2026). The app asks for at most the number you choose for each job title (50 unless you change it), up to eight titles, and does not repeat a search within a day unless you tick the box to ask again. A search takes a minute or two.',
+        'LinkedIn postings with the full text, collected by Bright Data, a paid service: each posting it returns counts against your Bright Data account (5,000 a month were free in December 2026). The app asks for at most the number you choose for each job title (50 unless you change it), for every title in your target, and does not repeat a search within a day unless you tick the box to ask again. A search takes a minute or two.',
       signUp: 'https://brightdata.com/cp/setting/users',
       secondLabel: 'Bright Data API key',
     },

@@ -439,6 +439,18 @@ API key has been available during development.
   - Checks: 234 tests pass, typecheck clean.
 
 
+24 Dec 2026 (night) - Every chosen title is searched
+  - The owner pointed out that the titles chosen on the Target page exist
+    to be searched, all of them. Matching already used every title, but
+    each search site was sent only the first four (eight for LinkedIn).
+    The limit is removed: every source is asked for every title, up to the
+    thirteen a target allows.
+  - Cost effect: a LinkedIn search can now return up to the cap for each
+    of thirteen titles (650 postings, about $1, at a cap of 50). In
+    practice narrow titles return a handful each.
+  - Checks: 235 tests pass, typecheck clean.
+
+
 3. How the concepts have developed
 ----------------------------------
 
