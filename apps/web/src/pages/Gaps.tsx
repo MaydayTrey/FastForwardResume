@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { AdditionField, AnalysisStep, Coverage, GapAnalysis, GapAnalysisStatus, KnockoutCheck, KnockoutTopic, Lens } from '@ffr/contract';
+import type { AdditionField, AnalysisStep, Competition, Coverage, GapAnalysis, GapAnalysisStatus, KnockoutCheck, KnockoutTopic, Lens } from '@ffr/contract';
 import { api } from '../api.ts';
 import { message, when } from '../util.ts';
 import { KIND_LABELS } from './Patterns.tsx';
@@ -19,6 +19,11 @@ const LENSES: Record<Lens, { title: string; model: string }> = {
   recruiter: { title: 'Recruiter skim', model: 'Modelled on a recruiter’s first screen: under a minute, top of the page first, looking for the title, level and must-have keywords.' },
   hiring_manager: { title: 'Hiring manager', model: 'Modelled on the manager’s read of a resume the recruiter passed on: a few minutes, looking for proof you can do the work.' },
 };
+const COMPETITION: Record<Competition, { label: string; note: string }> = {
+  few: { label: 'Few applicants', note: 'A small or local employer. A plausible match advances.' },
+  typical: { label: 'Typical', note: 'Applicants far outnumber openings. Only the stronger resumes advance.' },
+  high: { label: 'Highly competitive', note: 'A well-known employer with many hundreds of applicants. Only a clear standout advances.' },
+};
 const FIELDS: Record<AdditionField, string> = { skill: 'Skill', certification: 'Certification', bachelors: 'Bachelor’s degree', masters: 'Master’s degree', project: 'Project', work_experience: 'Work experience' };
 const KNOCKOUT: Record<KnockoutCheck['status'], string> = { unmet: 'Not met', unknown: 'Check yourself', met: 'Met' };
 const TOPICS: Record<KnockoutTopic, string> = { authorization: 'Work authorisation', location: 'Place, travel and relocation', screening: 'Background and drug screening', driving: 'Driving and vehicle', physical: 'Physical demands', dates: 'Dates and availability', other: 'Other' };
@@ -32,6 +37,7 @@ export function GapsPage({ keyConfigured }: { keyConfigured: boolean | undefined
   const [status, setStatus] = useState<GapAnalysisStatus>();
   const [doing, setDoing] = useState('');
   const [error, setError] = useState<string>();
+  const [competition, setCompetition] = useState<Competition>();
 
   const load = () =>
     api
@@ -40,12 +46,13 @@ export function GapsPage({ keyConfigured }: { keyConfigured: boolean | undefined
       .catch((err) => setError(message(err)));
   useEffect(() => void load(), []);
 
+  const bar: Competition = competition ?? status?.analysis?.competition ?? 'typical';
   const run = async (steps: AnalysisStep[]) => {
     setError(undefined);
     try {
       for (const step of steps) {
         setDoing(STEPS.find((s) => s.step === step)!.doing);
-        const analysis = await api.runAnalysisStep({ step });
+        const analysis = await api.runAnalysisStep({ step, competition: bar });
         setStatus((s) => (s ? { ...s, analysis, stale: false } : s));
       }
     } catch (err) {
@@ -109,6 +116,18 @@ export function GapsPage({ keyConfigured }: { keyConfigured: boolean | undefined
               not changed is not paid for again.
             </p>
             {status.stale && <p className="callout">Your resume has changed since the last analysis, so its results are no longer shown. Run it again.</p>}
+            <div className="dial" role="radiogroup" aria-label="How competitive the employer is">
+              <span className="dial-label">The two readers judge as if the employer is</span>
+              {(Object.keys(COMPETITION) as Competition[]).map((c) => (
+                <label key={c} className={c === bar ? 'chosen' : ''}>
+                  <input type="radio" name="competition" checked={c === bar} disabled={doing !== ''} onChange={() => setCompetition(c)} /> {COMPETITION[c].label}
+                </label>
+              ))}
+            </div>
+            <p className="fine">
+              {COMPETITION[bar].note} This moves only the line between advance and reject; the reasons stay as candid. The verdicts are a model following a description of how each reader works, not measured against real hiring decisions.
+              {analysis && analysis.readings.length > 0 && analysis.readings.some((r) => r.competition !== bar) && ' Run again to re-read at this setting: only the two readings are paid for.'}
+            </p>
             <p>
               <button type="button" disabled={doing !== ''} onClick={() => void run(all)}>
                 {doing ? 'Running…' : analysis ? 'Run again' : 'Run analysis'}
@@ -209,7 +228,7 @@ export function GapsPage({ keyConfigured }: { keyConfigured: boolean | undefined
             {analysis.readings.map((r) => (
               <article key={r.lens} className={`lens verdict-${r.verdict}`}>
                 <h3>{LENSES[r.lens].title} <span className={`status verdict-${r.verdict}`}>{r.verdict === 'advance' ? 'Advance' : 'Reject'}</span></h3>
-                <p className="fine">{LENSES[r.lens].model}</p>
+                <p className="fine">{LENSES[r.lens].model} Bar: {COMPETITION[r.competition].label.toLowerCase()}.</p>
                 <p>{r.summary}</p>
                 <ul className="plain reasons">
                   {r.reasons.map((reason, i) => (

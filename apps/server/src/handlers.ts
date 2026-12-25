@@ -350,7 +350,7 @@ export function createHandlers(deps: Dependencies): Handlers<RequestContext> {
     getPatternReport: ({ title }, { owner }) => getPatternReport(requirementsDeps, owner.id, title),
 
     getGapAnalysis: (_input, { owner }) => getGapAnalysisStatus(analysisDeps, modelDeps, owner.id),
-    runAnalysisStep: ({ step }, { owner }) => runAnalysisStep(analysisDeps, modelDeps, owner.id, step),
+    runAnalysisStep: ({ step, competition }, { owner }) => runAnalysisStep(analysisDeps, modelDeps, owner.id, step, competition),
 
     getParserView: ({ resumeId }, { owner }) => getParserView(resumeDeps, owner.id, resumeId),
     getInvestmentPlan: (_input, { owner }) => getInvestmentPlan(kitDeps, owner.id),

@@ -640,6 +640,20 @@ API key has been available during development.
     a model following a written description of how each reader reads,
     not calibrated against real decisions. A dial is proposed, not built.
 
+24 Dec 2026 (night) - Sprint 6 review, second note: the competitiveness dial
+  - Owner chose to add the dial. Three settings for how competitive the
+    employer is: few applicants, typical (as before), highly competitive.
+  - It moves only the bar for advance or reject, stated to the reader in
+    the request; the instruction to keep observations candid is fixed.
+  - The setting travels with the run request and is remembered with the
+    analysis; each reading records the bar it was read at. Changing it
+    re-pays for the two readings only (about 10 cents); the match and the
+    additions do not depend on it.
+  - Reader prompt and schema versions raised to 2, so the first run after
+    this pays for both readings once more. Privacy notice version 9.
+  - The page now says the verdicts are not measured against real hiring
+    decisions.
+
 
 3. How the concepts have developed
 ----------------------------------

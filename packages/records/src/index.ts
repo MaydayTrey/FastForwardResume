@@ -931,7 +931,11 @@ export const ReviewerVerdictSchema = z.object({
 });
 export type ReviewerVerdict = z.infer<typeof ReviewerVerdictSchema>;
 
-export const LensReadingSchema = ReviewerVerdictSchema.extend({ lens: LensSchema, readAt: Timestamp });
+/** How many applicants the reader is choosing among, which sets how high the bar for advancing is. */
+export const CompetitionSchema = z.enum(['few', 'typical', 'high']);
+export type Competition = z.infer<typeof CompetitionSchema>;
+
+export const LensReadingSchema = ReviewerVerdictSchema.extend({ lens: LensSchema, readAt: Timestamp, competition: CompetitionSchema.default('typical') });
 export type LensReading = z.infer<typeof LensReadingSchema>;
 
 /** The parts of a resume an addition can go in. Each maps to a toggle of the plan (RR-19). */
@@ -964,6 +968,8 @@ export type AnalysisStep = z.infer<typeof AnalysisStepSchema>;
 
 /** The latest analysis of the current resume against the listings read. Each part is null until its step has run. */
 export const GapAnalysisSchema = z.object({
+  /** The setting the readers were last asked to read at. */
+  competition: CompetitionSchema.default('typical'),
   /** The target title it was run for. */
   title: text(160),
   /** The resume it read, and the confirmed text's date, so a changed resume shows as out of date. */

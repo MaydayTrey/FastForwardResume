@@ -275,9 +275,30 @@ describe('RR-16 recruiter and hiring manager readings', () => {
     expect([recruiter.length, manager.length]).toEqual([1, 1]);
     for (const sent of [recruiter[0]!, manager[0]!]) {
       expect(sent.prompt).toContain('Role: Data Analyst (entry-level, internship, United States)');
+      expect(sent.prompt).toContain('Bar: Applicants far outnumber openings.');
       expect(sent.prompt).toContain('r1 | skill | SQL');
       expect(sent.prompt).not.toContain('ada@example.com');
     }
+  });
+});
+
+describe('the competitiveness dial', () => {
+  it('re-reads at the bar asked for, remembers it, and pays again only when it changes', async () => {
+    const high = await api.runAnalysisStep({ step: 'recruiter', competition: 'high' });
+    expect(high.competition).toBe('high');
+    expect(high.readings.map((r) => [r.lens, r.competition])).toEqual([['recruiter', 'high'], ['hiring_manager', 'typical']]);
+    expect(sentTo('You are a recruiter').at(-1)!.prompt).toContain('fewer than one in twenty advance');
+    // With no setting given, the one last used is kept.
+    await api.runAnalysisStep({ step: 'hiring_manager' });
+    expect(sentTo('You are the hiring manager').at(-1)!.prompt).toContain('fewer than one in twenty advance');
+    const sent = modelRequests.length;
+    await api.runAnalysisStep({ step: 'recruiter', competition: 'high' });
+    expect(modelRequests).toHaveLength(sent);
+    await api.runAnalysisStep({ step: 'recruiter', competition: 'few' });
+    expect(sentTo('You are a recruiter').at(-1)!.prompt).toContain('few applicants');
+    // The bar is not part of the match, so the match is not paid for again.
+    await api.runAnalysisStep({ step: 'match', competition: 'few' });
+    expect(sentTo('You check a resume')).toHaveLength(1);
   });
 });
 

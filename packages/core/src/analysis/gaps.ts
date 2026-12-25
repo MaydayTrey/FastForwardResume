@@ -1,5 +1,5 @@
 import { GapAnalysisSchema } from '@ffr/records';
-import type { Addition, AdditionField, AnalysisStep, GapAnalysis, GapAnalysisStatus, InvestmentPlan, KnockoutCheck, Lens, Pattern, RequirementMatch, Resume, Target } from '@ffr/records';
+import type { Addition, AdditionField, AnalysisStep, Competition, GapAnalysis, GapAnalysisStatus, InvestmentPlan, KnockoutCheck, Lens, Pattern, RequirementMatch, Resume, Target } from '@ffr/records';
 import { CoreError } from '../errors.ts';
 import type { ListingRepository, RequirementsRepository } from '../listings/ports.ts';
 import { buildPatternReport, PRICES, requirementKey } from '../listings/requirements.ts';
@@ -109,7 +109,7 @@ const FIELDS_OF = (plan: InvestmentPlan): AdditionField[] => [
  * steps in turn, so progress shows and a failed step can be run again alone.
  * A result for the same resume, benchmark and settings is reused, not paid for twice.
  */
-export async function runAnalysisStep(deps: AnalysisDeps, model: ModelDeps, ownerId: OwnerId, step: AnalysisStep): Promise<GapAnalysis> {
+export async function runAnalysisStep(deps: AnalysisDeps, model: ModelDeps, ownerId: OwnerId, step: AnalysisStep, competition?: Competition): Promise<GapAnalysis> {
   const resume = await deps.resumes.latest(ownerId);
   if (!resume?.textConfirmedAt) throw new CoreError('text_not_confirmed', 'Upload your resume and confirm its text first, on the Resume page.');
   const target: Target | undefined = await deps.targets.get(ownerId);
@@ -123,7 +123,7 @@ export async function runAnalysisStep(deps: AnalysisDeps, model: ModelDeps, owne
   // A changed resume starts a new analysis: nothing from the old text is carried over.
   const analysis: GapAnalysis = sameResume(before, resume)
     ? { ...before!, title: target.title }
-    : { title: target.title, resumeId: resume.id, resumeConfirmedAt: resume.textConfirmedAt, match: null, readings: [], additions: null };
+    : { title: target.title, competition: before?.competition ?? 'typical', resumeId: resume.id, resumeConfirmedAt: resume.textConfirmedAt, match: null, readings: [], additions: null };
   const at = deps.clock().toISOString();
   const resumeText = withoutContact(resume.extractedText);
   const targetFields = { title: target.title, level: target.level, employmentType: target.employmentType };
@@ -150,8 +150,11 @@ export async function runAnalysisStep(deps: AnalysisDeps, model: ModelDeps, owne
     analysis.additions = null;
   } else if (step === 'recruiter' || step === 'hiring_manager') {
     const lens: Lens = step;
-    const { output } = await runModelTask(model, ownerId, lens === 'recruiter' ? recruiterTask : hiringManagerTask, { target: targetFields, resumeText, requirements: requirementItems });
-    analysis.readings = [...analysis.readings.filter((r) => r.lens !== lens), { ...output, lens, readAt: at }].sort((a, b) => (a.lens === 'recruiter' ? -1 : 1) - (b.lens === 'recruiter' ? -1 : 1));
+    // The bar the reader applies: the one asked for, else the one last used.
+    const bar = competition ?? analysis.competition;
+    analysis.competition = bar;
+    const { output } = await runModelTask(model, ownerId, lens === 'recruiter' ? recruiterTask : hiringManagerTask, { target: targetFields, resumeText, requirements: requirementItems, competition: bar });
+    analysis.readings = [...analysis.readings.filter((r) => r.lens !== lens), { ...output, lens, readAt: at, competition: bar }].sort((a, b) => (a.lens === 'recruiter' ? -1 : 1) - (b.lens === 'recruiter' ? -1 : 1));
   } else {
     if (!analysis.match) throw new CoreError('analysis_not_ready', 'Run the match against the listings first; the additions are worked out from what it finds missing.');
     const profile = await deps.profiles.get(ownerId, resume.id);

@@ -1231,3 +1231,7 @@ ol.additions h3 { margin-top: 0.2rem; }
 ol.additions p { margin: 0.2rem 0 0.4rem; }
 details.fine-print { margin: 0.75rem 0; }
 details.fine-print > summary { cursor: pointer; font-weight: 600; }
+.dial { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.5rem; margin: 0.75rem 0 0.25rem; }
+.dial .dial-label { font-size: 0.93rem; margin-right: 0.25rem; }
+.dial label { border: 1px solid var(--line); border-radius: 999px; padding: 0.2rem 0.7rem; font-size: 0.9rem; cursor: pointer; }
+.dial label.chosen { border-color: var(--accent); background: var(--wash); font-weight: 600; }

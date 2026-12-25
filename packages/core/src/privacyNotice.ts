@@ -7,7 +7,7 @@ import type { Clock, OwnerId, SettingsRepository } from './ports.ts';
  * Raise NOTICE_VERSION whenever what leaves the machine changes; the user is
  * then asked to read it again.
  */
-export const NOTICE_VERSION = 8;
+export const NOTICE_VERSION = 9;
 
 export interface NoticeItem {
   what: string;
@@ -46,7 +46,7 @@ const NOTICE: Omit<PrivacyNotice, 'acknowledgedAt'> = {
     {
       what: 'Your resume, to analyse it against listings',
       detail:
-        'When you choose "Run analysis" on the Gaps page: your confirmed resume text with the email address and phone number removed, your target, the names of the requirements gathered from listings, and, to propose additions, your profile without contact details and the hours and options of your plan.',
+        'When you choose "Run analysis" on the Gaps page: your confirmed resume text with the email address and phone number removed, your target, how competitive you set the employer to be, the names of the requirements gathered from listings, and, to propose additions, your profile without contact details and the hours and options of your plan.',
     },
     {
       what: 'Your target and plan settings',
