@@ -179,7 +179,11 @@ function Builder({ roadmap, picked, setPicked, maxHours, busy, onRoadmap }: { ro
     return () => { live = false; };
   }, [key, roadmap.pool.length]);
 
-  const toggle = (id: string) => setPicked(picked.includes(id) ? picked.filter((x) => x !== id) : [...picked, id]);
+  const [open, setOpen] = useState<string[]>([]);
+  const [lead, setLead] = useState<Record<string, string>>({});
+  const groupOf = (id: string) => { const a = roadmap.pool.find((x) => x.id === id); return a ? a.alternativeTo ?? a.id : id; };
+  // An alternative stands in for what it is an alternative to: ticking one unticks the rest of its group.
+  const toggle = (id: string) => setPicked(picked.includes(id) ? picked.filter((x) => x !== id) : [...picked.filter((x) => groupOf(x) !== groupOf(id)), id]);
   const alternatives = async (a: PlannedAddition) => {
     setAsking(a.id);
     setError(undefined);
@@ -187,6 +191,7 @@ function Builder({ roadmap, picked, setPicked, maxHours, busy, onRoadmap }: { ro
     try {
       const { roadmap: next, added, reused } = await api.proposeAlternatives({ additionId: a.id });
       onRoadmap(next);
+      if (added > 0) setOpen((o) => (o.includes(a.alternativeTo ?? a.id) ? o : [...o, a.alternativeTo ?? a.id]));
       setNote(added === 0 ? `No further alternatives to “${a.name}” that fit your plan${reused ? ' (this was asked before, so nothing was charged)' : ''}.` : `${added} alternative${added === 1 ? '' : 's'} to “${a.name}” added below it.`);
     } catch (err) {
       setError(message(err));
@@ -208,21 +213,53 @@ function Builder({ roadmap, picked, setPicked, maxHours, busy, onRoadmap }: { ro
 
   const litReq = (preview?.requirements ?? []).find((r) => r.key === lit);
   const originals = roadmap.pool.filter((a) => a.alternativeTo === null);
-  const row = (a: PlannedAddition, alt: boolean) => (
-    <li key={a.id} className={`pick ${alt ? 'alt' : ''} ${picked.includes(a.id) ? 'on' : ''} ${litReq?.canCover.includes(a.id) ? 'lit' : ''}`}>
-      <label>
-        <input type="checkbox" checked={picked.includes(a.id)} onChange={() => toggle(a.id)} />
-        <span>
-          <strong>{a.name}</strong> <span className="badge">{FIELDS[a.field]}</span> <span className="fine">{a.effortHours.toLocaleString()} hours{alt ? ' · alternative' : ''}</span>
-          <br />
-          <span className="fine">{a.what}</span>
-          <br />
-          <span className="fine">Answers: {a.evidence.map((e) => `${e.name} (${e.listings} listing${e.listings === 1 ? '' : 's'})`).join(', ')}</span>
-        </span>
-      </label>
-      {!alt && <button type="button" className="link" disabled={busy || asking !== ''} onClick={() => void alternatives(a)}>{asking === a.id ? 'Looking…' : 'Show alternatives'}</button>}
-    </li>
+  const body = (a: PlannedAddition) => (
+    <span>
+      <strong>{a.name}</strong> <span className="badge">{FIELDS[a.field]}</span> <span className="fine">{a.effortHours.toLocaleString()} hours</span>
+      <br />
+      <span className="fine">{a.what}</span>
+      <br />
+      <span className="fine">Answers: {a.evidence.map((e) => `${e.name} (${e.listings} listing${e.listings === 1 ? '' : 's'})`).join(', ')}</span>
+    </span>
   );
+  // One card per group: the member in use takes the main place, and the rest wait in the group beneath it.
+  const group = (root: PlannedAddition) => {
+    const members = [root, ...roadmap.pool.filter((x) => x.alternativeTo === root.id)];
+    const main = members.find((x) => x.id === lead[root.id]) ?? members.find((x) => picked.includes(x.id)) ?? root;
+    const others = members.filter((x) => x.id !== main.id);
+    const shown = open.includes(root.id);
+    const flip = () => setOpen(shown ? open.filter((x) => x !== root.id) : [...open, root.id]);
+    const swap = (x: PlannedAddition) => { setLead({ ...lead, [root.id]: x.id }); setPicked([...picked.filter((p) => groupOf(p) !== root.id), x.id]); };
+    return (
+      <li key={root.id} className={`pick ${picked.includes(main.id) ? 'on' : ''} ${litReq?.canCover.includes(main.id) ? 'lit' : ''}`}>
+        <div className="pick-main">
+          <label>
+            <input type="checkbox" checked={picked.includes(main.id)} onChange={() => toggle(main.id)} />
+            {body(main)}
+          </label>
+          {others.length > 0
+            ? <button type="button" className="link" aria-expanded={shown} onClick={flip}>{shown ? 'Hide' : 'Show'} alternatives ({others.length}) {shown ? '▴' : '▾'}</button>
+            : <button type="button" className="link" disabled={busy || asking !== ''} onClick={() => void alternatives(root)}>{asking === root.id ? 'Looking…' : 'Find alternatives'}</button>}
+        </div>
+        {others.length > 0 && shown && (
+          <div className="alt-group">
+            <p className="fine"><strong>Instead of “{main.name}”</strong>, you could do one of these. “Use this instead” swaps it into the place above; the one it replaces comes down here.</p>
+            <ul className="plain">
+              {others.map((x) => (
+                <li key={x.id} className={`pick alt ${litReq?.canCover.includes(x.id) ? 'lit' : ''}`}>
+                  <div className="pick-main">
+                    {body(x)}
+                    <button type="button" className="secondary small" onClick={() => swap(x)}>Use this instead</button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+            <button type="button" className="link" disabled={busy || asking !== ''} onClick={() => void alternatives(root)}>{asking === root.id ? 'Looking…' : 'Find more alternatives (one request)'}</button>
+          </div>
+        )}
+      </li>
+    );
+  };
   const over = preview !== undefined && preview.totalHours > maxHours;
   const reqs = preview?.requirements ?? [];
   const count = (s: string) => reqs.filter((r) => r.state === s).length;
@@ -231,13 +268,13 @@ function Builder({ roadmap, picked, setPicked, maxHours, busy, onRoadmap }: { ro
   return (
     <section className="card" id="builder">
       <h2>Build your own</h2>
-      <p className="fine">Tick what you would actually do; untick what you would not. The score updates as you go and costs nothing. “Show alternatives” asks for other ways to answer the same requirements, such as a different certificate (one request, about 3 cents each).</p>
+      <p className="fine">Tick what you would actually do; untick what you would not. The score updates as you go and costs nothing. “Find alternatives” asks for other ways to answer the same requirements, such as a different certificate (one request, about 3 cents each).</p>
       {roadmap.pool.length === 0 ? (
         <p className="callout">Press “Build again” above to use the builder. This roadmap was made before it existed; answers already stored are not charged again.</p>
       ) : (
         <div className="builder">
           <ul className="plain picks">
-            {originals.map((a) => [row(a, false), ...roadmap.pool.filter((x) => x.alternativeTo === a.id).map((x) => row(x, true))])}
+            {originals.map((a) => group(a))}
           </ul>
           <div className="builder-side">
             <p className="big"><strong>{(preview?.totalHours ?? 0).toLocaleString()}</strong> of {maxHours.toLocaleString()} hours</p>
@@ -253,32 +290,27 @@ function Builder({ roadmap, picked, setPicked, maxHours, busy, onRoadmap }: { ro
             </div>
             {note && <p className="ok" role="status">{note}</p>}
             {error && <p className="error" role="alert">{error}</p>}
+            {reqs.length > 0 && (
+              <div className="checklist">
+                <h3>What the listings ask for</h3>
+                <p className="fine"><span className="chip missing">{count('missing')} missing</span><span className="chip covered">{count('covered')} covered</span><span className="chip near">{count('near')} reword</span><span className="chip have">{count('have')} have</span></p>
+                <ul className="plain reqs">
+                  {reqs.filter((r) => !hideHave || r.state !== 'have').map((r) => (
+                    <li key={r.key} className={`req ${r.state} ${lit === r.key ? 'lit' : ''}`} title={r.state === 'near' ? 'On your resume in other words. No addition needed: reword it to use the listings’ own term.' : STATE[r.state]}>
+                      <span className="mark" aria-hidden="true">{r.state === 'have' || r.state === 'covered' ? '✓' : r.state === 'near' ? '≈' : '○'}</span>
+                      <span className="what">
+                        <strong>{r.name}</strong> <span className="fine">{r.listings} listing{r.listings === 1 ? '' : 's'}{r.state === 'near' ? ' · reword' : ''}</span>
+                        {r.by.length > 0 && <><br /><span className="fine">By: {r.by.map(nameOf).join('; ')}{r.by.length > 1 && <strong> (twice: you could drop one)</strong>}</span></>}
+                        {r.state === 'missing' && r.canCover.length === 0 && <><br /><span className="fine">Nothing proposed covers this yet</span></>}
+                      </span>
+                      {(r.state === 'missing' || r.state === 'covered') && r.canCover.length > 0 && <button type="button" className="link" aria-pressed={lit === r.key} onClick={() => setLit(lit === r.key ? undefined : r.key)}>{lit === r.key ? 'Clear' : `Covers (${r.canCover.length})`}</button>}
+                    </li>
+                  ))}
+                </ul>
+                <p className="fine"><label><input type="checkbox" checked={hideHave} onChange={(e) => setHideHave(e.target.checked)} /> Hide what is already on your resume</label><br />✓ covered · ○ missing · ≈ there in other words (reword, no addition needed). “Covers” lights up the additions that would answer it.</p>
+              </div>
+            )}
           </div>
-        </div>
-      )}
-      {roadmap.pool.length > 0 && reqs.length > 0 && (
-        <div className="checklist">
-          <h3>What the listings ask for <span className="count">{reqs.length}</span></h3>
-          <p className="fine">
-            <span className="chip missing">{count('missing')} still missing</span> <span className="chip covered">{count('covered')} covered by your picks</span> <span className="chip near">{count('near')} in other words</span> <span className="chip have">{count('have')} on your resume</span>{' '}
-            <label><input type="checkbox" checked={hideHave} onChange={(e) => setHideHave(e.target.checked)} /> Hide what is already on your resume</label>
-          </p>
-          <p className="fine">Updates as you tick. The most asked-for come first. “What covers this” lights up the additions above that would answer it.</p>
-          <ul className="plain reqs">
-            {reqs.filter((r) => !hideHave || r.state !== 'have').map((r) => (
-              <li key={r.key} className={`req ${r.state} ${lit === r.key ? 'lit' : ''}`}>
-                <span className="mark" aria-hidden="true">{r.state === 'have' || r.state === 'covered' ? '✓' : r.state === 'near' ? '≈' : '○'}</span>
-                <span className="what">
-                  <strong>{r.name}</strong> <span className="fine">{r.listings} listing{r.listings === 1 ? '' : 's'} · {STATE[r.state]}</span>
-                  {r.by.length > 0 && <><br /><span className="fine">By: {r.by.map(nameOf).join('; ')}{r.by.length > 1 && <strong> — covered {r.by.length} times; you could drop one and save the hours</strong>}</span></>}
-                  {r.state === 'near' && <><br /><span className="fine">No addition needed: reword your resume to use the listings’ own term.</span></>}
-                </span>
-                {(r.state === 'missing' || r.state === 'covered') && (r.canCover.length > 0
-                  ? <button type="button" className="link" aria-pressed={lit === r.key} onClick={() => { setLit(lit === r.key ? undefined : r.key); document.getElementById('builder')?.scrollIntoView({ behavior: 'smooth' }); }}>{lit === r.key ? 'Clear' : `What covers this (${r.canCover.length})`}</button>
-                  : <span className="fine">Nothing proposed covers this yet</span>)}
-              </li>
-            ))}
-          </ul>
         </div>
       )}
     </section>

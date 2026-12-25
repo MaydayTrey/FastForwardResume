@@ -1426,3 +1426,45 @@ ul.reqs .link { white-space: nowrap; flex: none; }
 .filter-panel .row select { flex: 1; min-width: 0; }
 .filter-panel p { margin: 0; }
 .filter-panel input[type='number'] { width: 6rem; }
+
+/* Builder: alternatives as a group under what they replace; the checklist beside the picks. */
+.builder { grid-template-columns: minmax(0, 1fr) minmax(20rem, 28rem); }
+.builder-side { max-height: calc(100vh - 2rem); overflow-y: auto; }
+ul.picks > li.pick { display: block; }
+.pick-main { display: flex; gap: 0.75rem; justify-content: space-between; align-items: flex-start; }
+ul.picks > li.pick.replaced > .pick-main strong { text-decoration: line-through; color: var(--muted); }
+.badge.swapped { background: var(--ok); color: #fff; text-decoration: none; }
+.alt-group { margin: 0.6rem 0 0.2rem 1.6rem; padding: 0.6rem 0.75rem; background: #f3f0fa; border-left: 4px solid #7a5cc0; border-radius: 0 6px 6px 0; }
+.alt-group > p { margin: 0 0 0.4rem; }
+.alt-group li.pick { display: block; padding: 0.45rem 0.6rem; border: 1px dashed #b9a8e0; border-radius: 6px; margin: 0 0 0.35rem; background: #fff; }
+.alt-group li.pick.on { border-style: solid; border-color: #7a5cc0; background: #faf8ff; }
+.alt-group li.pick.alt { margin-left: 0; }
+.builder-side .checklist { margin-top: 0.75rem; padding-top: 0.6rem; }
+.builder-side .checklist h3 { font-size: 0.95rem; }
+.builder-side ul.reqs { columns: auto; }
+.builder-side ul.reqs > li.req { padding: 0.25rem 0.3rem; font-size: 0.86rem; background-clip: padding-box; }
+.builder-side .chip { font-size: 0.72rem; padding: 0.02rem 0.4rem; }
+
+/* Listings: the filters, inline. */
+.filterbar .row { display: flex; flex-wrap: wrap; gap: 0.6rem 1.25rem; align-items: flex-end; }
+.filterbar .field { margin: 0; flex: 0 1 auto; }
+.filterbar .pair { display: flex; gap: 0.4rem; }
+.filterbar input[type='number'] { width: 6rem; }
+.filterbar p { margin: 0.5rem 0 0; }
+
+button.small { padding: 0.2rem 0.6rem; font-size: 0.82rem; white-space: nowrap; flex: none; }
+
+/* Gaps: one card per requirement, with its parts set apart. */
+ul.req-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(26rem, 1fr)); gap: 0.75rem; margin: 0.5rem 0 1.25rem; }
+li.req-card { border: 1px solid var(--line); border-left: 4px solid var(--muted); border-radius: 6px; background: #fff; padding: 0.7rem 0.9rem; display: flex; flex-direction: column; gap: 0.55rem; }
+li.req-card.missing { border-left-color: #b7791f; }
+li.req-card.near { border-left-color: #7a5cc0; }
+li.req-card.exact { border-left-color: var(--ok); }
+.req-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.3rem 0.6rem; }
+.req-head > strong { font-size: 1.02rem; }
+.req-head .asked { margin-left: auto; white-space: nowrap; font-size: 0.88rem; }
+.req-part { background: var(--wash); border-radius: 4px; padding: 0.45rem 0.65rem; }
+.req-part .part-label { display: block; font-size: 0.7rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); margin-bottom: 0.15rem; }
+.req-part blockquote, .req-part p { margin: 0; font-size: 0.92rem; }
+.req-part blockquote { font-style: italic; }
+@media (max-width: 520px) { ul.req-cards { grid-template-columns: 1fr; } .req-head .asked { margin-left: 0; white-space: normal; } }

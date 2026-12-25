@@ -977,6 +977,31 @@ API key has been available during development.
     longer hidden by an age filter. The earlier "Posted: last N days"
     select is replaced by it. Interface only; no route changed.
 
+25 Dec 2026 - Review notes: alternatives as a group, checklist beside the picks, filters inline
+  - Builder. Alternatives now sit in a tinted group under the addition
+    they stand in for, with Show / Hide. Choosing one replaces that
+    addition in the picks (one of a group at a time; click again to go
+    back) and the addition is struck through as "Replaced by". "Find
+    alternatives" is the paid request; showing ones already found is free.
+  - The requirements checklist moved into the side panel under "Save as
+    my variant", so it changes in view as boxes are ticked.
+  - Listings. The owner found the "Keeping these fresh" box redundant
+    beside the filter menu; the menu is gone too and that space is now
+    the filters themselves (arrangement, age, flag limit, hide applied),
+    with one line to show or remove flagged and duplicate listings.
+  - Interface only; no route changed.
+  - Changed the same day at the owner's word: a chosen alternative is not
+    struck through beside the original. It swaps into the main card's
+    place ("Use this instead") and the one it replaces moves down into
+    the group, so the alternatives can still be hidden.
+  - Gaps: the requirements table (which wrapped badly) is now one card
+    per requirement, with the share of listings in the header and
+    "In your resume" and "What to change" as separate blocks.
+  - Tests: two server test files sometimes failed to load. The cause was
+    the 10 second limit on test setup (starting the embedded database)
+    being passed when all 26 files start together. hookTimeout is now 60
+    seconds; three full runs in a row passed (303 tests).
+
 
 3. How the concepts have developed
 ----------------------------------

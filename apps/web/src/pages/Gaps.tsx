@@ -454,23 +454,31 @@ export function GapsPage({ keyConfigured }: { keyConfigured: boolean | undefined
               <div key={coverage}>
                 <h3>{COVERAGE[coverage].label} <span className="count">{rows.length}</span></h3>
                 <p className="fine">{COVERAGE[coverage].note}</p>
-                <table className="data">
-                  <thead>
-                    <tr><th scope="col">Requirement</th><th scope="col">Asked by</th><th scope="col">{coverage === 'missing' ? 'Note' : 'In your resume'}</th></tr>
-                  </thead>
-                  <tbody>
-                    {rows.map((m) => (
-                      <tr key={m.key}>
-                        <th scope="row">{m.name}<br /><span className="fine">{KIND_LABELS[m.kind]}</span></th>
-                        <td>{pct(m.share)}<br /><span className="fine">{m.listings} of {match.sampleSize}{m.required > 0 && `, ${m.required} require it`}</span></td>
-                        <td>
-                          {m.evidence && <>“{m.evidence}”</>}
-                          {m.note && <><br /><span className="fine">{m.note}</span></>}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                <ul className="plain req-cards">
+                  {rows.map((m) => (
+                    <li key={m.key} className={`req-card ${coverage}`}>
+                      <div className="req-head">
+                        <strong>{m.name}</strong>
+                        <span className="badge">{KIND_LABELS[m.kind]}</span>
+                        <span className="asked" title="The share of the listings read that ask for this">
+                          <strong>{pct(m.share)}</strong> of listings <span className="fine">({m.listings} of {match.sampleSize}{m.required > 0 && ` · ${m.required} require it`})</span>
+                        </span>
+                      </div>
+                      {m.evidence && (
+                        <div className="req-part">
+                          <span className="part-label">In your resume</span>
+                          <blockquote>“{m.evidence}”</blockquote>
+                        </div>
+                      )}
+                      {m.note && (
+                        <div className="req-part">
+                          <span className="part-label">{coverage === 'near' ? 'What to change' : 'Note'}</span>
+                          <p>{m.note}</p>
+                        </div>
+                      )}
+                    </li>
+                  ))}
+                </ul>
               </div>
             );
           })}
