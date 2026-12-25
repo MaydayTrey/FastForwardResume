@@ -241,6 +241,7 @@ export const contract = {
   setBrightDataKey: route('POST', '/api/settings/source-keys/brightdata', z.object({ token: z.string().min(1).max(300) }).strict(), SourceKeyStatusSchema),
   removeSourceKey: route('DELETE', '/api/settings/source-keys', z.object({ source: KeyedSourceSchema }).strict(), SourceKeyStatusSchema),
   getStarterLists: route('GET', '/api/boards/starter', NoInput, z.object({ lists: z.array(StarterListSchema).max(10) })),
+  removeBoards: route('POST', '/api/boards/remove', z.object({ listId: z.string().min(1).max(40).nullable() }).strict(), z.object({ removed: z.number().int().nonnegative(), boards: z.array(BoardSchema).max(400) })),
   addStarterCompanies: route('POST', '/api/boards/starter', z.object({ listId: z.string().min(1).max(40) }).strict(), z.object({ added: z.number().int().nonnegative(), boards: z.array(BoardSchema).max(400) })),
   startCatalogue: route('POST', '/api/catalogue/start', NoInput, IndexProgressSchema),
   getCatalogueProgress: route('GET', '/api/catalogue/progress', NoInput, IndexProgressSchema),

@@ -359,7 +359,8 @@ describe('Workday, USAJOBS and Adzuna', () => {
     const progress: string[] = [];
     const first = await collectListings(deps, OWNER, { postedWithinDays: 14, onProgress: (p) => progress.push(`${p.done}/${p.total} ${p.current}`) });
     expect(first.sources.map((r) => [r.fetched, r.matched, r.added, r.duplicates])).toEqual([[2, 1, 1, 0]]);
-    expect(progress).toEqual(['0/1 Acme', '1/1 ']);
+    // The run says which title it is searching where, and again each time it adds a listing.
+    expect(progress).toEqual(['0/1 Reading Acme on Workday', '0/1 Searching Acme (Workday) for “Data Analyst”', '0/1 Searching Acme (Workday) for “Business Intelligence Analyst”', '0/1 Opening 1 matching job at Acme', '0/1 Opening 1 matching job at Acme', '1/1 ']);
     // The searches may reuse a day-old answer; the job's own page is kept for good.
     expect(keeps).toEqual(['day', 'day', 'long']);
     expect((await deps.listings.list(OWNER))[0]!.link).toBe('https://acme.wd5.myworkdayjobs.com/Careers/job/Austin/Data-Analyst_R1');
@@ -613,5 +614,20 @@ describe('searching every title of the target', () => {
     await targets.save(OWNER, target);
     await collectListings(deps, OWNER);
     for (const title of ['Title A', ...chosen]) expect(http.requests).toContain(himalayasUrl(title, target, 1));
+  });
+});
+
+describe('removing companies in one step', () => {
+  it('removes one starter list or every company, and leaves the others', async () => {
+    const { removeBoards, addStarterCompanies } = await import('./collect.ts');
+    const { deps } = setup();
+    await addBoard(deps, OWNER, 'boards.greenhouse.io/globex');
+    const { added } = await addStarterCompanies(deps, OWNER, 'workday-tech');
+    expect(added).toBeGreaterThan(50);
+    const afterList = await removeBoards(deps, OWNER, 'workday-tech');
+    expect(afterList.removed).toBe(added);
+    expect(afterList.boards.map((b) => b.company)).toEqual(['Globex']);
+    await expect(removeBoards(deps, OWNER, 'no-such-list')).rejects.toThrow(/not found/);
+    expect(await removeBoards(deps, OWNER, null)).toMatchObject({ removed: 1, boards: [] });
   });
 });

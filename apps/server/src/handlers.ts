@@ -18,6 +18,7 @@ import {
   getPatternReport,
   listBoards,
   removeBoard,
+  removeBoards,
   addStage,
   deleteListing,
   draftListingFromFile,
@@ -250,6 +251,7 @@ export function createHandlers(deps: Dependencies): Handlers<RequestContext> {
     setBrightDataKey: (input, { owner }) => setBrightDataKey(secrets, clock, owner.id, input),
     removeSourceKey: ({ source }, { owner }) => removeSourceKey(secrets, owner.id, source),
     getStarterLists: async (_input, { owner }) => ({ lists: await getStarterLists(collectDeps, owner.id) }),
+    removeBoards: ({ listId }, { owner }) => removeBoards(collectDeps, owner.id, listId),
     addStarterCompanies: ({ listId }, { owner }) => addStarterCompanies(collectDeps, owner.id, listId),
     collectListings: (input, { owner }) => collectListings(collectDeps, owner.id, input),
     startCatalogue: async (_input, { owner }) => {

@@ -27,7 +27,6 @@ export function CollectCard({ go, onCollected }: { go: Go; onCollected: () => vo
   const [progress, setProgress] = useState<CollectionProgress>();
   const [within, setWithin] = useState('');
   const [refresh, setRefresh] = useState(false);
-  const [includeWorkday, setIncludeWorkday] = useState(false);
   const [linkedinLimit, setLinkedinLimit] = useState<50 | 100 | 250>(50);
   const timer = useRef<number | undefined>(undefined);
   const [hasTarget, setHasTarget] = useState(true);
@@ -105,11 +104,20 @@ export function CollectCard({ go, onCollected }: { go: Go; onCollected: () => vo
     });
   const collect = () =>
     void run('collect', async () => {
-      watch(await api.startCollection({ postedWithinDays: within === '' ? null : Number(within), refresh, includeWorkday, linkedinLimit }));
+      watch(await api.startCollection({ postedWithinDays: within === '' ? null : Number(within), refresh, linkedinLimit }));
     });
   const stop = () => void api.stopCollection({}).catch((err) => setError(message(err)));
   const running = progress?.state === 'running';
   const uncatalogued = boards.filter((b) => b.source === 'workday' && !b.indexedAt).length;
+  const removeMany = (list: StarterList | null) => {
+    const count = list ? list.readable.filter((c) => c.added).length : boards.length;
+    if (!window.confirm(`Remove ${count} ${count === 1 ? 'company' : 'companies'}${list ? ` from “${list.name}”` : ''}? Listings already collected are kept.`)) return;
+    void run('add', async () => {
+      const result = await api.removeBoards({ listId: list ? list.id : null });
+      setNotice(`Removed ${result.removed} ${result.removed === 1 ? 'company' : 'companies'}.`);
+      await load();
+    });
+  };
   const report = progress?.report ?? undefined;
   const rows: SourceResult[] = progress ? (report?.sources ?? progress.sources) : [];
 
@@ -133,9 +141,18 @@ export function CollectCard({ go, onCollected }: { go: Go; onCollected: () => vo
                   {starter.readable.length} companies this app can read{starter.pasteOnly.length > 0 && `, of ${starter.readable.length + starter.pasteOnly.length} on the list`}. {starter.note}
                 </p>
               </div>
-              <button type="button" disabled={busy !== undefined || left === 0} onClick={() => addStarter(starter)}>
-                {left === 0 ? 'All added' : `Add all ${left}`}
-              </button>
+              <div className="row">
+                {left > 0 && (
+                  <button type="button" disabled={busy !== undefined || running} onClick={() => addStarter(starter)}>
+                    Add all {left}
+                  </button>
+                )}
+                {left < starter.readable.length && (
+                  <button type="button" className="secondary" disabled={busy !== undefined || running} onClick={() => removeMany(starter)}>
+                    Remove {left === 0 ? 'all' : 'the'} {starter.readable.length - left} added
+                  </button>
+                )}
+              </div>
             </div>
             <details>
               <summary>Which companies</summary>
@@ -160,7 +177,19 @@ export function CollectCard({ go, onCollected }: { go: Go; onCollected: () => vo
       })}
       {notice && <p className="ok" role="status">{notice}</p>}
 
-      <h3>Companies <span className="count">{boards.length}</span></h3>
+      <h3>
+        Companies searched in each run <span className="count">{boards.length}</span>{' '}
+        {boards.length > 1 && (
+          <button type="button" className="link danger" disabled={busy !== undefined || running} onClick={() => removeMany(null)}>
+            Remove all
+          </button>
+        )}
+      </h3>
+      {uncatalogued > 0 && (
+        <p className="fine">
+          {uncatalogued} of these {uncatalogued === 1 ? 'is a Workday company that is' : 'are Workday companies that are'} searched slowly, title by title: allow about {Math.max(1, Math.round(uncatalogued / 5))} {Math.round(uncatalogued / 5) <= 1 ? 'minute' : 'minutes'} for each job title. Remove them for a quick run, or catalogue them below.
+        </p>
+      )}
       {boards.length === 0 && <p className="fine">None yet. Without companies, only remote roles from Himalayas are collected.</p>}
       {boards.length > 0 && (
         <ul className="plain boards">
@@ -226,12 +255,6 @@ export function CollectCard({ go, onCollected }: { go: Go; onCollected: () => vo
                 </select>
               </label>
             )}
-            {uncatalogued > 0 && (
-              <label className="check">
-                <input type="checkbox" checked={includeWorkday} onChange={(e) => setIncludeWorkday(e.target.checked)} disabled={running} />
-                <span>Also search my {uncatalogued} Workday {uncatalogued === 1 ? 'company' : 'companies'} (slow: several minutes for each job title)</span>
-              </label>
-            )}
             {running ? (
               <button type="button" className="secondary" onClick={stop}>Stop</button>
             ) : (
@@ -240,7 +263,7 @@ export function CollectCard({ go, onCollected }: { go: Go; onCollected: () => vo
           </div>
           <p className="fine">
             The app remembers what it has read. A source's answer is reused for a day unless you tick the box, a job that was opened once is never opened again, and jobs you already hold are skipped.
-            Workday companies are left out unless you tick their box or have catalogued them, because searching them is slow; you can leave this page while a run goes on.
+            Every company in the list above is searched; Workday companies come last because they are slow. You can leave this page while a run goes on.
             If your target is an internship, full-time jobs that are plainly entry-level are kept as well.
             LinkedIn prices are Bright Data's rate in December 2026 ($1.50 for 1,000 postings), charged for every posting returned, and changing the number starts a new search.
             Collecting sends the job titles searched for and, to USAJOBS only, the email address saved with its key.
@@ -252,7 +275,9 @@ export function CollectCard({ go, onCollected }: { go: Go; onCollected: () => vo
 
       {running && progress && (
         <p className="callout" role="status">
-          <strong>Collecting…</strong> {progress.done} of {progress.total} sources read{progress.current && `, now ${progress.current}`}. {progress.added} new so far.
+          <strong>{progress.current || 'Starting'}…</strong>
+          <br />
+          Found {progress.added} new {progress.added === 1 ? 'listing' : 'listings'} so far. {progress.done} of {progress.total} sources finished.
         </p>
       )}
       {progress?.state === 'failed' && <p className="error" role="alert">The collection stopped: {progress.error}</p>}

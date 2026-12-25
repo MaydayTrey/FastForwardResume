@@ -451,6 +451,27 @@ API key has been available during development.
   - Checks: 235 tests pass, typecheck clean.
 
 
+24 Dec 2026 (night) - Live search progress; one way to choose companies
+  - Owner feedback: a run gave no sign of what it was doing, companies
+    had to be chosen twice (add the list, then tick a box), and there was
+    no way to remove a whole list.
+  - Progress now says what is happening as it happens: "Searching
+    Himalayas for (title)", "Searching (company) (Workday) for (title)",
+    "Waiting for Bright Data to finish searching LinkedIn", "Opening 2
+    matching jobs at (company)", with a count of listings found so far
+    that rises as each is added.
+  - Plan change: the "Also search my Workday companies" tick box, added
+    earlier the same day, is removed. The list of companies is the one
+    control: every company in it is searched. To leave Workday out,
+    remove those companies. The page says how long the Workday ones will
+    take.
+  - Each starter list now has "Remove the N added", and the company list
+    has "Remove all". A removed company's catalogue goes with it;
+    collected listings are kept.
+  - Checks: 236 tests pass, typecheck clean; progress and remove-all
+    viewed in the browser on a sample copy.
+
+
 3. How the concepts have developed
 ----------------------------------
 

@@ -162,6 +162,18 @@ export async function addStarterCompanies(deps: Pick<CollectDeps, 'boards' | 'cl
   return { added: missing.length, boards: await deps.boards.list(ownerId) };
 }
 
+/**
+ * Removes many companies in one step: those of one starter list, or every
+ * company when no list is named. A company's catalogue goes with it.
+ */
+export async function removeBoards(deps: Pick<CollectDeps, 'boards'>, ownerId: OwnerId, listId: string | null): Promise<{ removed: number; boards: Board[] }> {
+  const list = listId === null ? undefined : STARTER_LISTS.find((l) => l.id === listId);
+  if (listId !== null && !list) throw new CoreError('not_found', 'That starter list was not found.');
+  const going = (await deps.boards.list(ownerId)).filter((board) => !list || list.readable.some((entry) => sameBoard(board, entry)));
+  for (const board of going) await deps.boards.delete(ownerId, board.id);
+  return { removed: going.length, boards: await deps.boards.list(ownerId) };
+}
+
 const sameJob = (company: string, title: string) => `${companyKey(company)}|${title.toLowerCase().replace(/\s+/g, ' ').trim()}`;
 
 /** What a run reports while it is under way. */
@@ -211,6 +223,14 @@ export async function collectListings(deps: CollectDeps, ownerId: OwnerId, run: 
   const sources: SourceResult[] = [];
   let added = 0;
   let stopped = false;
+  // What the run is doing right now, in words for the page, told to the caller each time it changes.
+  let total = 0;
+  let current = '';
+  const emit = () => run.onProgress?.({ done: sources.length, total, current, added, sources: [...sources] });
+  const say = (text: string) => {
+    current = text.slice(0, 160);
+    emit();
+  };
 
   const take = async (rows: SourceListing[], result: SourceResult) => {
     result.fetched += rows.length;
@@ -249,6 +269,7 @@ export async function collectListings(deps: CollectDeps, ownerId: OwnerId, run: 
       links.add(listing.link);
       result.added += 1;
       added += 1;
+      emit();
     }
   };
 
@@ -272,6 +293,7 @@ export async function collectListings(deps: CollectDeps, ownerId: OwnerId, run: 
     if (board.indexedAt) {
       // Every job here is already catalogued, so the titles are matched without asking the company.
       // A refresh looks at the newest few pages first.
+      say(`Checking the catalogue of ${board.company} for your titles`);
       if (run.refresh) await refreshCatalogue(deps, ownerId, board);
       for (const job of await deps.catalogue.list(ownerId, board.id)) {
         consider({ title: job.title, path: job.path, location: job.location, postedDaysAgo: job.postedOn ? Math.max(0, Math.round((started.getTime() - new Date(job.postedOn).getTime()) / 86_400_000)) : null });
@@ -279,6 +301,7 @@ export async function collectListings(deps: CollectDeps, ownerId: OwnerId, run: 
     } else {
       // Not catalogued: the company's site is searched for each title.
       for (const title of titles) {
+        say(`Searching ${board.company} (Workday) for “${title}”`);
         for (let page = 1; page <= WORKDAY_PAGES; page += 1) {
           const { rows } = readWorkdayList(await deps.http.getJson(workdayListUrl(board.token), workdaySearch(title, page), keep));
           rows.forEach(consider);
@@ -287,6 +310,7 @@ export async function collectListings(deps: CollectDeps, ownerId: OwnerId, run: 
       }
     }
     const opened: SourceListing[] = [];
+    if (wanted.length > 0) say(`Opening ${Math.min(wanted.length, MAX_WORKDAY_JOBS)} matching ${wanted.length === 1 ? 'job' : 'jobs'} at ${board.company}`);
     for (const row of wanted.slice(0, MAX_WORKDAY_JOBS)) {
       // A job's page is kept once read, so it is never asked for twice.
       const job = readWorkdayJob(board.token, board.company, row.path, await deps.http.getJson(workdayJobUrl(board.token, row.path), undefined, 'long'));
@@ -303,6 +327,7 @@ export async function collectListings(deps: CollectDeps, ownerId: OwnerId, run: 
       source: 'himalayas',
       read: async (result) => {
         for (const title of titles) {
+          say(`Searching Himalayas for “${title}”`);
           for (let page = 1; page <= HIMALAYAS_PAGES; page += 1) {
             const rows = readHimalayas(await deps.http.getJson(himalayasUrl(title, target, page), undefined, keep));
             await take(rows, result);
@@ -319,6 +344,7 @@ export async function collectListings(deps: CollectDeps, ownerId: OwnerId, run: 
       source: 'usajobs',
       read: async (result) => {
         for (const title of titles) {
+          say(`Searching USAJOBS for “${title}”`);
           for (let page = 1; page <= KEYED_PAGES; page += 1) {
             const rows = readUsajobs(await deps.http.getJson(usajobsUrl(title, target, page), undefined, keep), target.employmentType === 'internship');
             await take(rows, result);
@@ -333,6 +359,7 @@ export async function collectListings(deps: CollectDeps, ownerId: OwnerId, run: 
       source: 'adzuna',
       read: async (result) => {
         for (const title of titles) {
+          say(`Searching Adzuna for “${title}”`);
           for (let page = 1; page <= KEYED_PAGES; page += 1) {
             const rows = readAdzuna(await deps.http.getJson(adzunaUrl(title, target, page), undefined, keep));
             await take(rows, result);
@@ -357,6 +384,7 @@ export async function collectListings(deps: CollectDeps, ownerId: OwnerId, run: 
           .filter((id) => id !== '')
           .sort()
           .slice(0, MAX_LINKEDIN_EXCLUDED);
+        say(`Asking Bright Data to search LinkedIn for ${titles.length === 1 ? `“${titles[0]}”` : `your ${titles.length} titles`}`);
         const snapshot = readBrightDataTrigger(await deps.http.getJson(linkedinTriggerUrl(), linkedinSearch(titles, target, held, run.linkedinLimit), keep));
         if (snapshot === '') throw new Error('Bright Data did not start the search.');
         // Bright Data collects in the background; the fetcher spaces these questions a few seconds apart.
@@ -365,9 +393,11 @@ export async function collectListings(deps: CollectDeps, ownerId: OwnerId, run: 
           if (progress.state === 'empty') return;
           if (progress.state === 'failed') throw new Error(`Bright Data could not finish the search${progress.message ? `: ${progress.message}` : '.'}`);
           if (progress.state === 'ready') break;
+          say(`Waiting for Bright Data to finish searching LinkedIn (asked ${asked + 1} ${asked === 0 ? 'time' : 'times'}; this takes a minute or two)`);
           if (asked >= BRIGHTDATA_POLLS || run.shouldStop?.()) throw new Error('Bright Data is still collecting. Collect again in a few minutes; the same search is picked up, not started again.');
         }
         const rows = readLinkedin(await deps.http.getJson(brightDataSnapshotUrl(snapshot), undefined, 'long'));
+        if (rows !== null) say(`Checking ${rows.length} LinkedIn ${rows.length === 1 ? 'posting' : 'postings'} against your target`);
         if (rows === null) throw new Error('Bright Data is still preparing the results. Collect again in a minute; the same search is picked up, not started again.');
         await take(rows, result);
       },
@@ -379,8 +409,7 @@ export async function collectListings(deps: CollectDeps, ownerId: OwnerId, run: 
     // A catalogued Workday company is matched on this computer, so it is always read.
     .filter((board) => run.includeWorkday !== false || board.source !== 'workday' || board.indexedAt !== null)
     .sort((a, b) => (a.lastFetchedAt ?? '').localeCompare(b.lastFetchedAt ?? ''));
-  const total = boards.length + searches.length;
-  const report = (current: string) => run.onProgress?.({ done: sources.length, total, current, added, sources: [...sources] });
+  total = boards.length + searches.length;
 
   const readBoards = async (list: Board[]) => {
     for (const board of list) {
@@ -388,7 +417,7 @@ export async function collectListings(deps: CollectDeps, ownerId: OwnerId, run: 
         stopped = true;
         break;
       }
-      report(board.company);
+      say(`Reading ${board.company} on ${SOURCE_NAMES[board.source]}`);
       const result: SourceResult = { source: board.source, label: board.company, fetched: 0, matched: 0, added: 0, duplicates: 0, error: '' };
       try {
         if (board.source === 'workday') await readWorkday(board, result);
@@ -411,7 +440,7 @@ export async function collectListings(deps: CollectDeps, ownerId: OwnerId, run: 
       stopped = true;
       break;
     }
-    report(SOURCE_NAMES[search.source]);
+    say(`Searching ${SOURCE_NAMES[search.source]}`);
     const result: SourceResult = { source: search.source, label: SOURCE_NAMES[search.source], fetched: 0, matched: 0, added: 0, duplicates: 0, error: '' };
     try {
       await search.read(result);
@@ -422,7 +451,7 @@ export async function collectListings(deps: CollectDeps, ownerId: OwnerId, run: 
   }
 
   await readBoards(boards.filter((board) => board.source === 'workday'));
-  report('');
+  say('');
 
   return { ranAt: now, titles, sources, added, reachedLimit: added >= MAX_ADDED_PER_RUN, stopped };
 }
