@@ -785,6 +785,23 @@ API key has been available during development.
     manager to advance it, in that order. A model-written joint statement
     was considered and left out to avoid a sixth paid request.
 
+24 Dec 2026 (night) - Sprint 6 addition: the readers confer
+  - Owner chose the model-written joint verdict over the rule. This
+    reverses the note just above.
+  - A sixth step, "consensus" (task analysis.consensus), runs after the
+    two readings: given both sets of notes, the resume and the bar, the
+    two decide together. Output: one verdict, a statement in their shared
+    voice, how a disagreement was settled, what both stand behind, what
+    both hold against it, and the one change that would help most.
+  - In code: it needs both readings at the same setting; if the two had
+    agreed, the joint verdict is theirs whatever the answer says; a
+    reading redone at another setting clears it. The rule-based summary
+    stays as the fallback shown before the step has run.
+  - Sent: what the readers are sent plus their own notes. Privacy notice
+    unchanged at version 9. The page's estimate now counts six requests.
+  - 277 tests pass. Seen on a throwaway copy with a stand-in model; not
+    run against the real model.
+
 
 3. How the concepts have developed
 ----------------------------------

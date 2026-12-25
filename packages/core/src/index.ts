@@ -44,7 +44,7 @@ export * from './variants/plan.ts';
 
 export * from './analysis/gaps.ts';
 export * from './analysis/knockouts.ts';
-export { hiringManagerTask, matchBenchmarkTask, proposeAdditionsTask, recruiterTask, rivalTask } from './analysis/tasks.ts';
+export { consensusTask, hiringManagerTask, matchBenchmarkTask, proposeAdditionsTask, recruiterTask, rivalTask } from './analysis/tasks.ts';
 
 export * from './apply/ports.ts';
 export * from './apply/kit.ts';

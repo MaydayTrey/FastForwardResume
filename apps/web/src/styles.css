@@ -1314,3 +1314,4 @@ ol.addition-cards { list-style: none; padding: 0; margin: 0.75rem 0; display: gr
 .addition .asks { margin-top: auto; padding-top: 0.5rem; border-top: 1px solid var(--line); }
 .addition .asks li { font-size: 0.9rem; padding: 0.1rem 0; }
 .addition .ask-share { display: inline-block; min-width: 2.6rem; font-weight: 700; }
+.consensus-statement { font-size: 1.02rem; }

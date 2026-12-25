@@ -113,12 +113,14 @@ const RIVAL = {
   winner: 'rival',
   summary: 'The rival, narrowly. Both have one internship, but the rival can show a project.',
 };
+const CONSENSUS = { verdict: 'advance', statement: 'We would not interview on this resume. The internship is relevant but there is no independent work.', settled: 'The hiring manager\'s point about independent work outweighed the tidy first impression.', strengths: ['A relevant internship with a number attached.', ''], concerns: ['No project of their own.'], change: 'Add one project built alone and say what it does.' };
 const reply = (request: ModelRequest): unknown =>
   request.system.startsWith('You read one US job listing') ? LISTING_REQUIREMENTS
   : request.system.startsWith('You check a resume') ? MATCH
   : request.system.startsWith('You are a recruiter') ? RECRUITER
   : request.system.startsWith('You are the hiring manager') ? MANAGER
   : request.system.startsWith('You help a job seeker see') ? RIVAL
+  : request.system.startsWith('Two people who have each read') ? CONSENSUS
   : ADDITIONS;
 const step = async (input: Parameters<typeof api.runAnalysisStep>[0]) => (await api.runAnalysisStep(input)).analysis;
 const sentTo = (start: string) => modelRequests.filter((r) => r.system.startsWith(start));
@@ -356,6 +358,33 @@ describe('RR-20 additions worth considering', () => {
   });
 });
 
+describe('the joint verdict', () => {
+  it('needs both readings at the same setting', async () => {
+    // The dial test above left the recruiter at "few" and the hiring manager at "high".
+    await expect(step({ step: 'consensus' })).rejects.toMatchObject({ code: 'analysis_not_ready' });
+    await step({ step: 'recruiter', competition: 'typical' });
+    await step({ step: 'hiring_manager', competition: 'typical' });
+  });
+
+  it('is written from the two readings and the resume, and a disagreement is settled one way', async () => {
+    const { consensus } = await step({ step: 'consensus' });
+    // The recruiter advanced and the hiring manager rejected, so the written verdict stands.
+    expect(consensus).toMatchObject({ competition: 'typical', agreed: false, verdict: 'advance', strengths: ['A relevant internship with a number attached.'], concerns: ['No project of their own.'] });
+    expect(consensus!.settled).toContain('independent work');
+    const [sent] = sentTo('Two people who have each read');
+    expect(sent!.prompt).toContain('<recruiter>\nVerdict: advance');
+    expect(sent!.prompt).toContain('<hiring_manager>\nVerdict: reject');
+    expect(sent!.prompt).toContain('- against: No project shows independent work. [There is no Projects section.]');
+    expect(sent!.prompt).toContain('Bar: Between 25 and 100 people applied');
+    for (const secret of ['ada@example.com', '555-0134']) expect(sent!.prompt).not.toContain(secret);
+    expect((await api.runAnalysisStep({ step: 'consensus' })).reused).toBe(true);
+  });
+
+  it('is cleared when a reader reads again at another setting', async () => {
+    expect((await step({ step: 'recruiter', competition: 'high' })).consensus).toBeNull();
+  });
+});
+
 describe('the archetype rival', () => {
   it('invents a rival for the pool, compares area by area, and names only real additions', async () => {
     const { rival } = await step({ step: 'rival', competition: 'high' });
@@ -387,7 +416,7 @@ describe('a changed resume', () => {
     await api.confirmResumeText({ resumeId, text: `${RESUME}\nTableau Desktop Specialist, 2026` });
     expect(await api.getGapAnalysis({})).toMatchObject({ stale: true, analysis: { readings: [{}, {}] } });
     const fresh = await step({ step: 'recruiter' });
-    expect(fresh).toMatchObject({ match: null, additions: null, rival: null });
+    expect(fresh).toMatchObject({ match: null, additions: null, rival: null, consensus: null });
     expect(fresh.readings.map((r) => r.lens)).toEqual(['recruiter']);
     expect((await api.getGapAnalysis({})).stale).toBe(false);
     await expect(step({ step: 'additions' })).rejects.toMatchObject({ code: 'analysis_not_ready' });

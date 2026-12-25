@@ -999,7 +999,24 @@ export const RivalComparisonSchema = z.object({
 });
 export type RivalComparison = z.infer<typeof RivalComparisonSchema>;
 
-export const AnalysisStepSchema = z.enum(['match', 'recruiter', 'hiring_manager', 'additions', 'rival']);
+/** The recruiter and the hiring manager conferring: one verdict written after both have read (the owner asked for this on 24 December 2026). */
+export const ConsensusSchema = z.object({
+  competition: CompetitionSchema,
+  verdict: z.enum(['advance', 'reject']),
+  /** Whether the two had reached the same verdict on their own. Worked out in code. */
+  agreed: z.boolean(),
+  statement: text(700),
+  /** How a disagreement was settled; empty when they agreed. */
+  settled: text(400),
+  strengths: z.array(text(240)).max(4),
+  concerns: z.array(text(240)).max(4),
+  /** The one change that would most improve the outcome. */
+  change: text(320),
+  ranAt: Timestamp,
+});
+export type Consensus = z.infer<typeof ConsensusSchema>;
+
+export const AnalysisStepSchema = z.enum(['match', 'recruiter', 'hiring_manager', 'consensus', 'additions', 'rival']);
 export type AnalysisStep = z.infer<typeof AnalysisStepSchema>;
 
 /** The latest analysis of the current resume against the listings read. Each part is null until its step has run. */
@@ -1013,6 +1030,7 @@ export const GapAnalysisSchema = z.object({
   resumeConfirmedAt: Timestamp,
   /** You against an invented rival (the owner asked for this on 24 December 2026). */
   rival: RivalComparisonSchema.nullable().default(null),
+  consensus: ConsensusSchema.nullable().default(null),
   match: z
     .object({
       /** Listings read into requirements when this ran: what the shares are out of. */

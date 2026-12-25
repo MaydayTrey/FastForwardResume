@@ -12,7 +12,7 @@ import type { TargetRepository } from '../roles/ports.ts';
 import { getInvestmentPlan } from '../variants/plan.ts';
 import { getApplicantDetails } from '../apply/kit.ts';
 import { presentAnalysis } from './knockouts.ts';
-import { hiringManagerTask, matchBenchmarkTask, proposeAdditionsTask, recruiterTask, rivalTask } from './tasks.ts';
+import { consensusTask, hiringManagerTask, matchBenchmarkTask, proposeAdditionsTask, recruiterTask, rivalTask } from './tasks.ts';
 import type { BenchmarkItem } from './tasks.ts';
 
 /**
@@ -80,14 +80,14 @@ const sameResume = (analysis: GapAnalysis | undefined, resume: Resume | undefine
 
 // Rough sizes, used only to show an estimate before a run.
 const CHARS_PER_TOKEN = 3.5;
-const INSTRUCTIONS = 5 * 900 + 2500;
-const OUTPUT_TOKENS = 3500 + 900 + 900 + 3000 + 1800;
+const INSTRUCTIONS = 6 * 900 + 2500 + 700;
+const OUTPUT_TOKENS = 3500 + 900 + 900 + 3000 + 1800 + 700;
 
 export async function getGapAnalysisStatus(deps: AnalysisDeps, model: Pick<ModelDeps, 'model'>, ownerId: OwnerId): Promise<GapAnalysisStatus> {
   const [resume, target, analysis, records] = await Promise.all([deps.resumes.latest(ownerId), deps.targets.get(ownerId), stored(deps, ownerId), deps.requirements.list(ownerId)]);
   const profile = resume ? await deps.profiles.get(ownerId, resume.id) : undefined;
   const price = PRICES[model.model];
-  const inputTokens = INSTRUCTIONS + Math.round(((resume?.extractedText.length ?? 0) * 4 + JSON.stringify(profile?.data ?? {}).length) / CHARS_PER_TOKEN);
+  const inputTokens = INSTRUCTIONS + Math.round(((resume?.extractedText.length ?? 0) * 5 + JSON.stringify(profile?.data ?? {}).length) / CHARS_PER_TOKEN);
   return {
     analysis: analysis ? presentAnalysis(analysis, await getApplicantDetails(deps, ownerId)) : null,
     stale: analysis !== undefined && !sameResume(analysis, resume),
@@ -124,7 +124,7 @@ export async function runAnalysisStep(deps: AnalysisDeps, model: ModelDeps, owne
   // A changed resume starts a new analysis: nothing from the old text is carried over.
   const analysis: GapAnalysis = sameResume(before, resume)
     ? { ...before!, title: target.title }
-    : { title: target.title, competition: before?.competition ?? 'typical', resumeId: resume.id, resumeConfirmedAt: resume.textConfirmedAt, rival: null, match: null, readings: [], additions: null };
+    : { title: target.title, competition: before?.competition ?? 'typical', resumeId: resume.id, resumeConfirmedAt: resume.textConfirmedAt, rival: null, consensus: null, match: null, readings: [], additions: null };
   const at = deps.clock().toISOString();
   // True when the stored answer for the same inputs was used: nothing was sent and nothing charged.
   let reused = false;
@@ -164,7 +164,37 @@ export async function runAnalysisStep(deps: AnalysisDeps, model: ModelDeps, owne
     analysis.competition = bar;
     const { output, reused: kept } = await runModelTask(model, ownerId, lens === 'recruiter' ? recruiterTask : hiringManagerTask, { target: targetFields, resumeText, requirements: requirementItems, competition: bar });
     reused = kept;
+    // A new reading puts the joint verdict out of date.
+    if (!kept || analysis.consensus?.competition !== bar) analysis.consensus = null;
     analysis.readings = [...analysis.readings.filter((r) => r.lens !== lens), { ...output, lens, readAt: (kept && analysis.readings.find((r) => r.lens === lens && r.competition === bar)?.readAt) || at, competition: bar }].sort((a, b) => (a.lens === 'recruiter' ? -1 : 1) - (b.lens === 'recruiter' ? -1 : 1));
+  } else if (step === 'consensus') {
+    const recruiter = analysis.readings.find((r) => r.lens === 'recruiter');
+    const manager = analysis.readings.find((r) => r.lens === 'hiring_manager');
+    if (!recruiter || !manager || recruiter.competition !== manager.competition) {
+      throw new CoreError('analysis_not_ready', 'Run both readings at the same setting first; the joint verdict is written from the two of them.');
+    }
+    const notes = (r: typeof recruiter) => ({ verdict: r.verdict, summary: r.summary, reasons: r.reasons });
+    const { output, reused: kept } = await runModelTask(model, ownerId, consensusTask, {
+      target: targetFields,
+      competition: recruiter.competition,
+      resumeText,
+      recruiter: notes(recruiter),
+      hiringManager: notes(manager),
+    });
+    reused = kept;
+    const agreed = recruiter.verdict === manager.verdict;
+    analysis.consensus = {
+      competition: recruiter.competition,
+      // Two readers who agree cannot jointly decide the opposite, whatever the answer says.
+      verdict: agreed ? recruiter.verdict : output.verdict,
+      agreed,
+      statement: output.statement,
+      settled: agreed ? '' : output.settled,
+      strengths: output.strengths.filter((s) => s.trim() !== ''),
+      concerns: output.concerns.filter((s) => s.trim() !== ''),
+      change: output.change,
+      ranAt: kept && analysis.consensus ? analysis.consensus.ranAt : at,
+    };
   } else if (step === 'rival') {
     const bar = competition ?? analysis.competition;
     analysis.competition = bar;

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { AdditionField, AnalysisStep, Competition, RivalArea, RivalComparison, Coverage, GapAnalysis, GapAnalysisStatus, KnockoutCheck, KnockoutTopic, Lens, LensReading } from '@ffr/contract';
+import type { AdditionField, AnalysisStep, Competition, RivalArea, RivalComparison, Coverage, GapAnalysis, GapAnalysisStatus, KnockoutCheck, KnockoutTopic, Lens, LensReading, Consensus as ConsensusRecord } from '@ffr/contract';
 import { api } from '../api.ts';
 import { message, when } from '../util.ts';
 import { KIND_LABELS } from './Patterns.tsx';
@@ -8,6 +8,7 @@ const STEPS: { step: AnalysisStep; doing: string; name: string }[] = [
   { step: 'match', doing: 'Checking your resume against what the listings ask for', name: 'the match' },
   { step: 'recruiter', doing: 'Reading it as a recruiter', name: 'the recruiter reading' },
   { step: 'hiring_manager', doing: 'Reading it as a hiring manager', name: 'the hiring manager reading' },
+  { step: 'consensus', doing: 'The two readers are conferring on a joint verdict', name: 'the joint verdict' },
   { step: 'additions', doing: 'Working out additions worth considering', name: 'the additions' },
   { step: 'rival', doing: 'Sketching a typical rival and comparing you with them', name: 'the rival comparison' },
 ];
@@ -98,8 +99,43 @@ function Consensus({ readings }: { readings: LensReading[] }) {
       </div>
       {blocker && fix && <p className="callout"><strong>What would change it:</strong> answer the {LENSES[blocker.lens].title.toLowerCase()}’s main objection. {fix.point}</p>}
       <p className="fine">
-        Worked out from the two readings above by rule, with no extra request: a resume reaches an interview only if the recruiter passes it on and the hiring manager then advances it.
+        A quick summary by rule (an interview needs the recruiter to pass the resume on and the hiring manager to advance it). Run again for the verdict the two write together.
         {!sameBar && ' The two readings were made at different settings; run again so both use the same one.'}
+      </p>
+    </div>
+  );
+}
+
+/** The joint verdict the two readers wrote after conferring (one model request). */
+function JointVerdict({ consensus }: { consensus: ConsensusRecord }) {
+  const advance = consensus.verdict === 'advance';
+  return (
+    <div className={`consensus verdict-${advance ? 'advance' : 'reject'}`}>
+      <h3>
+        Their joint verdict <span className={`status verdict-${advance ? 'advance' : 'reject'}`}>{advance ? 'Interview' : 'No interview'}</span>{' '}
+        <span className="badge">{consensus.agreed ? 'They agreed from the start' : 'They disagreed, then settled it'}</span>
+      </h3>
+      <p className="consensus-statement">{consensus.statement}</p>
+      {consensus.settled && <p><strong>How they settled it:</strong> {consensus.settled}</p>}
+      <div className="consensus-cols">
+        <div>
+          <p className="fine"><strong>What both stand behind</strong></p>
+          <ul className="plain reasons">
+            {consensus.strengths.map((x, i) => <li key={i} className="weighs-for"><Thumb up /><div>{x}</div></li>)}
+            {consensus.strengths.length === 0 && <li className="fine">Nothing both would stand behind.</li>}
+          </ul>
+        </div>
+        <div>
+          <p className="fine"><strong>What both hold against it</strong></p>
+          <ul className="plain reasons">
+            {consensus.concerns.map((x, i) => <li key={i} className="weighs-against"><Thumb up={false} /><div>{x}</div></li>)}
+            {consensus.concerns.length === 0 && <li className="fine">Nothing both hold against it.</li>}
+          </ul>
+        </div>
+      </div>
+      {consensus.change && <p className="callout"><strong>What would change it most:</strong> {consensus.change}</p>}
+      <p className="fine">
+        Written by the model from the two readings above and your resume, at the “{COMPETITION[consensus.competition].label}” setting ({COMPETITION[consensus.competition].applicants} applicants), {when(consensus.ranAt)}. Like the readings, it is a model of how such a conversation goes, not a real decision.
       </p>
     </div>
   );
@@ -257,7 +293,7 @@ export function GapsPage({ keyConfigured }: { keyConfigured: boolean | undefined
           <>
             <p className="fine">
               Compared against the <strong>{ready.listingsRead}</strong> listing{ready.listingsRead === 1 ? '' : 's'} read so far
-              {ready.listingsRead < 5 && '. That is a small sample: read more listings for shares you can rely on'}. Five
+              {ready.listingsRead < 5 && '. That is a small sample: read more listings for shares you can rely on'}. Six
               requests to the model ({estimate.model}){estimate.usd !== null && <>, about <strong>${estimate.usd.toFixed(2)}</strong> in all</>}. It
               sends your resume text without your email and phone, and your profile without contact details. A part that has
               not changed is not paid for again.
@@ -273,7 +309,7 @@ export function GapsPage({ keyConfigured }: { keyConfigured: boolean | undefined
             </div>
             <p className="fine">
               {COMPETITION[bar].note} The applicant counts and advance rates are working figures, not measured ones. The setting moves only the line between advance and reject; the reasons stay as candid. The verdicts are a model following a description of how each reader works, not measured against real hiring decisions.
-              {analysis && analysis.readings.length > 0 && analysis.readings.some((r) => r.competition !== bar) && ' Run again to re-read at this setting: only the two readings and the rival are paid for.'}
+              {analysis && analysis.readings.length > 0 && analysis.readings.some((r) => r.competition !== bar) && ' Run again to re-read at this setting: only the two readings, their joint verdict and the rival are paid for.'}
             </p>
             <p>
               <button type="button" disabled={doing !== ''} onClick={() => void run(all)}>
@@ -401,7 +437,7 @@ export function GapsPage({ keyConfigured }: { keyConfigured: boolean | undefined
               </article>
             ))}
           </div>
-          <Consensus readings={analysis.readings} />
+          {analysis.consensus ? <JointVerdict consensus={analysis.consensus} /> : <Consensus readings={analysis.readings} />}
         </section>
       )}
 
