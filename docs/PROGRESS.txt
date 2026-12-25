@@ -674,6 +674,15 @@ API key has been available during development.
     said advance. Whether the bar is strict enough is for the owner to
     judge; the wording of the bars was not changed.
 
+24 Dec 2026 (night) - Sprint 6 review, fourth note: stricter top bar
+  - Owner chose to make Highly competitive stricter. The bar now says
+    about one in fifty advances, reject is the default, a merely solid
+    resume is rejected, and an advance must name something few applicants
+    at the level have. Few applicants and Typical are unchanged in wording.
+  - Reader prompt version 3, so each setting is paid for once more the
+    next time it is read (about 10 cents a setting). Not yet run against
+    the real model.
+
 
 3. How the concepts have developed
 ----------------------------------

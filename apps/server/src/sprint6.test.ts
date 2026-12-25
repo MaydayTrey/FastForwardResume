@@ -293,10 +293,10 @@ describe('the competitiveness dial', () => {
     const high = await step({ step: 'recruiter', competition: 'high' });
     expect(high.competition).toBe('high');
     expect(high.readings.map((r) => [r.lens, r.competition])).toEqual([['recruiter', 'high'], ['hiring_manager', 'typical']]);
-    expect(sentTo('You are a recruiter').at(-1)!.prompt).toContain('fewer than one in twenty advance');
+    expect(sentTo('You are a recruiter').at(-1)!.prompt).toContain('The default here is reject');
     // With no setting given, the one last used is kept.
     await step({ step: 'hiring_manager' });
-    expect(sentTo('You are the hiring manager').at(-1)!.prompt).toContain('fewer than one in twenty advance');
+    expect(sentTo('You are the hiring manager').at(-1)!.prompt).toContain('The default here is reject');
     const sent = modelRequests.length;
     await step({ step: 'recruiter', competition: 'high' });
     expect(modelRequests).toHaveLength(sent);

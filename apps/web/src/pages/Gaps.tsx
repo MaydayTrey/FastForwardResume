@@ -22,7 +22,7 @@ const LENSES: Record<Lens, { title: string; model: string }> = {
 const COMPETITION: Record<Competition, { label: string; note: string }> = {
   few: { label: 'Few applicants', note: 'A small or local employer. A plausible match advances.' },
   typical: { label: 'Typical', note: 'Applicants far outnumber openings. Only the stronger resumes advance.' },
-  high: { label: 'Highly competitive', note: 'A well-known employer with many hundreds of applicants. Only a clear standout advances.' },
+  high: { label: 'Highly competitive', note: 'One of the most sought-after employers, with over a thousand applicants. Reject is the default: a solid resume is turned down, and only something few applicants have advances.' },
 };
 const FIELDS: Record<AdditionField, string> = { skill: 'Skill', certification: 'Certification', bachelors: 'Bachelor’s degree', masters: 'Master’s degree', project: 'Project', work_experience: 'Work experience' };
 const KNOCKOUT: Record<KnockoutCheck['status'], string> = { unmet: 'Not met', unknown: 'Check yourself', met: 'Met' };
