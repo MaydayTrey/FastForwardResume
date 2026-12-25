@@ -14,6 +14,8 @@ import {
   tailorResume,
   saveTailoredVersion,
   getListingFreshness,
+  assignUnsortedListings,
+  removeSearchListings,
   saveListingMaxAge,
   tidyListings,
   runRoadmapStep,
@@ -187,14 +189,14 @@ export function createHandlers(deps: Dependencies): Handlers<RequestContext> {
     clock,
     newId: deps.newId,
   };
-  const listingDeps: ListingDeps = { listings: deps.listings, extractor: deps.extractor, clock, newId: deps.newId };
+  const listingDeps: ListingDeps = { listings: deps.listings, targets: deps.targets, extractor: deps.extractor, clock, newId: deps.newId };
   // One collection at a time for each owner, kept in memory: a restart ends it, and what it had stored stays.
   const collections = new Map<string, { progress: CollectionProgress; stop: boolean }>();
   const IDLE: CollectionProgress = { state: 'idle', startedAt: null, done: 0, total: 0, current: '', added: 0, sources: [], report: null, error: '' };
   const catalogues = new Map<string, { progress: IndexProgress; stop: boolean }>();
   const NO_CATALOGUE: IndexProgress = { state: 'idle', startedAt: null, done: 0, total: 0, current: '', jobs: 0, failed: [], stopped: false, error: '' };
   const collectDeps: CollectDeps = { listings: deps.listings, boards: deps.boards, catalogue: deps.catalogue, targets: deps.targets, http: deps.http, secrets, clock, newId: deps.newId };
-  const requirementsDeps: RequirementsDeps = { listings: deps.listings, requirements: deps.requirements };
+  const requirementsDeps: RequirementsDeps = { listings: deps.listings, requirements: deps.requirements, targets: deps.targets };
   const kitDeps: KitDeps = {
     kits: deps.kits,
     listings: deps.listings,
@@ -206,7 +208,7 @@ export function createHandlers(deps: Dependencies): Handlers<RequestContext> {
     settings,
     clock,
   };
-  const freshnessDeps = { listings: deps.listings, settings, clock, keptListingIds: async (ownerId: string) => (await deps.kits.list(ownerId)).map((k) => k.listingId) };
+  const freshnessDeps = { listings: deps.listings, targets: deps.targets, settings, clock, keptListingIds: async (ownerId: string) => (await deps.kits.list(ownerId)).map((k) => k.listingId) };
   const analysisDeps: AnalysisDeps = { resumes: deps.resumes, profiles: deps.profiles, targets: deps.targets, listings: deps.listings, requirements: deps.requirements, settings, clock };
   const fileOf = (input: { fileName: string; contentBase64: string }) => ({
     fileName: input.fileName,
@@ -385,6 +387,8 @@ export function createHandlers(deps: Dependencies): Handlers<RequestContext> {
     exportRoadmap: ({ variantId }, { owner }) => exportRoadmap(analysisDeps, owner.id, variantId),
     tailorResume: ({ listingId }, { owner }) => tailorResume({ ...versionDeps, listings: deps.listings }, modelDeps, owner.id, listingId),
     saveTailoredVersion: (input, { owner }) => saveTailoredVersion({ ...versionDeps, listings: deps.listings }, owner.id, input),
+    assignUnsortedListings: ({ to }, { owner }) => assignUnsortedListings(freshnessDeps, owner.id, to),
+    removeSearchListings: ({ search }, { owner }) => removeSearchListings(freshnessDeps, owner.id, search),
     getListingFreshness: (_input, { owner }) => getListingFreshness(freshnessDeps, owner.id),
     saveListingMaxAge: ({ maxAgeDays }, { owner }) => saveListingMaxAge(freshnessDeps, owner.id, maxAgeDays),
     tidyListings: (input, { owner }) => tidyListings(freshnessDeps, owner.id, input),

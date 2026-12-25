@@ -15,6 +15,7 @@ import { createVersionFromText } from '../tracker/versions.ts';
 import type { VersionDeps } from '../tracker/versions.ts';
 import { getInvestmentPlan } from './plan.ts';
 import { proposeAlternativesTask, proposeVariantsTask } from './tasks.ts';
+import { searchKey } from '../listings/searches.ts';
 
 /**
  * M6 Variants (spec 4.3): the roadmap.
@@ -131,7 +132,7 @@ async function basisOf(deps: RoadmapDeps, ownerId: OwnerId) {
   const [resume, target, analysis, planRecord, scope] = await Promise.all([deps.resumes.latest(ownerId), deps.targets.get(ownerId), storedGapAnalysis(deps, ownerId), getInvestmentPlan(deps, ownerId), scopeOf(deps, ownerId)]);
   const { records, listings } = scope;
   // An analysis of other listings (all of them, or another single one) is not this roadmap's.
-  const current = analysis && resume && analysis.resumeId === resume.id && analysis.resumeConfirmedAt === resume.textConfirmedAt && analysis.focusListingId === scope.focusId ? analysis : undefined;
+  const current = analysis && resume && analysis.resumeId === resume.id && analysis.resumeConfirmedAt === resume.textConfirmedAt && analysis.focusListingId === scope.focusId && (!target || searchKey(analysis.title) === searchKey(target.title)) ? analysis : undefined;
   const fields = fieldsOfPlan(planRecord.plan);
   // Only what the plan's switches and hours allow today, whatever they were when the additions were proposed.
   const additions = (current?.additions?.items ?? []).filter((a) => fields.includes(a.field) && a.effortHours <= planRecord.totalHours);

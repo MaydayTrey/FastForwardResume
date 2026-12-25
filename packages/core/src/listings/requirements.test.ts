@@ -91,7 +91,7 @@ describe('breaking a listing into requirements (RR-11)', () => {
 });
 
 describe('recurring patterns (RR-12)', () => {
-  const listing = (id: number, title = 'Data Analyst'): Listing => ({ id: `00000000-0000-4000-8000-${String(id).padStart(12, '0')}`, title, company: `C${id}`, link: '', location: '', arrangement: null, text: LONG, origin: 'collected', sourceFileName: '', source: 'greenhouse', applyLink: '', postedOn: null, level: null, employmentType: null, addedAt: NOW.toISOString() });
+  const listing = (id: number, title = 'Data Analyst'): Listing => ({ search: '', id: `00000000-0000-4000-8000-${String(id).padStart(12, '0')}`, title, company: `C${id}`, link: '', location: '', arrangement: null, text: LONG, origin: 'collected', sourceFileName: '', source: 'greenhouse', applyLink: '', postedOn: null, level: null, employmentType: null, addedAt: NOW.toISOString() });
   const record = (id: number, requirements: Requirement[], minYearsExperience: number | null = null): ListingRequirements => ({ listingId: listing(id).id, requirements, minYearsExperience, extractedAt: NOW.toISOString() });
 
   it('shows the share of listings asking for each requirement, split by required and preferred, with the sample size', () => {

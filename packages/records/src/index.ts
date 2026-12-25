@@ -470,6 +470,8 @@ export const ListingSchema = z.object({
   employmentType: EmploymentTypeSchema.nullable(),
   /** When it was added or fetched. */
   addedAt: Timestamp,
+  /** The target role it was collected or added for; empty for a listing from before searches were tracked. */
+  search: text(160).default(''),
 });
 export type Listing = z.infer<typeof ListingSchema>;
 

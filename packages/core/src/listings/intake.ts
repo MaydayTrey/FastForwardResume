@@ -5,11 +5,15 @@ import type { Clock, OwnerId } from '../ports.ts';
 import type { TextExtractor } from '../resume/ports.ts';
 import { detectKind, MAX_RESUME_BYTES, normaliseText } from '../resume/resume.ts';
 import { companyKey } from '../tracker/naming.ts';
+import type { TargetRepository } from '../roles/ports.ts';
 import type { ListingRepository } from './ports.ts';
+import { currentSearch } from './searches.ts';
 import { guessArrangement, guessListing, htmlToText, parseBatch } from './parse.ts';
 
 export interface ListingDeps {
   listings: ListingRepository;
+  /** When given, a new listing is filed under the current target role. */
+  targets?: TargetRepository;
   extractor: TextExtractor;
   clock: Clock;
   newId(): string;
@@ -81,6 +85,7 @@ async function store(deps: ListingDeps, ownerId: OwnerId, input: ListingInput): 
     level: null,
     employmentType: null,
     addedAt: deps.clock().toISOString(),
+    search: await currentSearch(deps, ownerId),
   };
   await deps.listings.create(ownerId, listing, key);
   return listing;

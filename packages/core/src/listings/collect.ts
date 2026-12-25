@@ -1,6 +1,7 @@
 import { MAX_LISTING_TEXT } from '@ffr/records';
 import type { Board, CollectionReport, Listing, SourceResult, StarterList } from '@ffr/records';
 import { CoreError } from '../errors.ts';
+import { searchKey } from './searches.ts';
 import type { Clock, OwnerId, SecretStore } from '../ports.ts';
 import { normaliseText } from '../resume/resume.ts';
 import type { TargetRepository } from '../roles/ports.ts';
@@ -229,6 +230,9 @@ export async function collectListings(deps: CollectDeps, ownerId: OwnerId, run: 
   const oldest = run.postedWithinDays ? new Date(started.getTime() - run.postedWithinDays * 86_400_000).toISOString().slice(0, 10) : null;
   const held = await deps.listings.list(ownerId);
   const jobs = new Set(held.map((l) => sameJob(l.company, l.title)));
+  // A job already held that this search finds again belongs to this search now.
+  const search = target.title.slice(0, 160);
+  const elsewhere = new Map(held.filter((l) => l.search !== '' && searchKey(l.search) !== searchKey(search)).map((l) => [sameJob(l.company, l.title), l.id]));
   const links = new Set(held.map((l) => l.link).filter(Boolean));
   const sources: SourceResult[] = [];
   let added = 0;
@@ -265,11 +269,17 @@ export async function collectListings(deps: CollectDeps, ownerId: OwnerId, run: 
         level: row.level,
         employmentType: row.employmentType,
         addedAt: now,
+        search,
       };
       const key = listingKey(listing);
       // The same job can arrive from an employer board and a search site; the first copy is kept.
       const job = sameJob(listing.company, listing.title);
       if (jobs.has(job) || (await deps.listings.findByKey(ownerId, key))) {
+        const moved = elsewhere.get(job);
+        if (moved) {
+          await deps.listings.setSearch(ownerId, moved, search);
+          elsewhere.delete(job);
+        }
         result.duplicates += 1;
         continue;
       }

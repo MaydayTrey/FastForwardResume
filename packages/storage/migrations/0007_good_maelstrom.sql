@@ -1,0 +1,1 @@
+ALTER TABLE "listings" ADD COLUMN "search" text DEFAULT '' NOT NULL;

@@ -27,6 +27,9 @@ export function ListingsPage({ go }: { go: Go }) {
   const [hideApplied, setHideApplied] = useState(false);
   const [fresh, setFresh] = useState<ListingFreshness>();
   const [maxAge, setMaxAge] = useState('');
+  const [role, setRole] = useState('');
+  // '' shows this search (and anything not yet sorted); '*' shows every search; otherwise one other search.
+  const [view, setView] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const [notice, setNotice] = useState<string>();
@@ -39,7 +42,7 @@ export function ListingsPage({ go }: { go: Go }) {
       .then((r) => {
         setListings(r.listings);
         setKits(new Map(r.kits.map((k) => [k.listingId, k])));
-        return api.getListingFreshness({}).then((f) => { setFresh(f); setMaxAge(String(f.maxAgeDays)); });
+        return Promise.all([api.getListingFreshness({}).then((f) => { setFresh(f); setMaxAge(String(f.maxAgeDays)); }), api.getTarget({}).then((t) => setRole(t.target?.title ?? ''))]);
       })
       .catch((err) => setError(message(err)));
   useEffect(() => void load(), []);
@@ -110,11 +113,31 @@ export function ListingsPage({ go }: { go: Go }) {
       await load();
     });
   };
+  const keyOf = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ');
+  const mine = (l: Listing) => l.search === '' || role === '' || keyOf(l.search) === keyOf(role);
+  const unsorted = (listings ?? []).filter((l) => l.search === '').length;
+  const others = [...(listings ?? []).filter((l) => !mine(l)).reduce((m, l) => m.set(l.search, (m.get(l.search) ?? 0) + 1), new Map<string, number>())];
+  const inView = (l: Listing) => (view === '*' ? true : view === '' ? mine(l) : keyOf(l.search) === keyOf(view));
+  const pool = (listings ?? []).filter(inView);
+  const sort = (to: 'current' | 'earlier') => void run(async () => {
+    const r = await api.assignUnsortedListings({ to });
+    setNotice(to === 'current' ? `${r.moved} listing${r.moved === 1 ? '' : 's'} filed under “${role}”.` : `${r.moved} listing${r.moved === 1 ? '' : 's'} set aside as an earlier search. They no longer count toward this role’s patterns, gaps or roadmap.`);
+    await load();
+  });
+  const removeSearch = (search: string, count: number) => {
+    if (!window.confirm(`Remove the ${count} listing${count === 1 ? '' : 's'} of the search “${search}”? What was read from them goes too. Any you have started applying to are kept. This cannot be undone.`)) return;
+    void run(async () => {
+      const r = await api.removeSearchListings({ search });
+      setNotice(`Removed ${r.removed} listing${r.removed === 1 ? '' : 's'}${r.kept > 0 ? `; kept ${r.kept} you have started applying to` : ''}.`);
+      setView('');
+      await load();
+    });
+  };
   const active = (arrangement !== '' ? 1 : 0) + (ageDir !== '' ? 1 : 0) + (hideApplied ? 1 : 0);
-  const filtering = active > 0 || title.trim() !== '' || place.trim() !== '';
+  const filtering = active > 0 || title.trim() !== '' || place.trim() !== '' ;
   const clear = () => { setTitle(''); setPlace(''); setArrangement(''); setAgeDir(''); setHideApplied(false); };
   const saveMaxAge = () => { const n = Number(maxAge); if (fresh && n !== fresh.maxAgeDays) api.saveListingMaxAge({ maxAgeDays: n }).then(setFresh).catch((err) => { setError(message(err)); setMaxAge(String(fresh.maxAgeDays)); }); };
-  const shown = (listings ?? [])
+  const shown = pool
     .filter((l) => ageDir === '' || (ageDir === 'newer' ? ageOf(l) < Number(ageDays) : ageOf(l) > Number(ageDays)))
     .filter((l) => has(`${l.title} ${l.company}`, title) && has(l.location, place))
     .filter((l) => arrangement === '' || (arrangement === 'none' ? l.arrangement === null : l.arrangement === arrangement))
@@ -218,7 +241,32 @@ export function ListingsPage({ go }: { go: Go }) {
       )}
 
       <section className="card">
-        <h2>Your listings <span className="count">{listings?.length ?? 0}</span></h2>
+        <h2>Your listings <span className="count">{pool.length}</span></h2>
+        {role !== '' && listings && listings.length > 0 && (
+          <p className="fine">
+            {view === '' ? <>For your target role, <strong>{role}</strong>. Patterns, Gaps and the Roadmap read these and no others.</> : view === '*' ? 'Every search held.' : <>The search <strong>{view}</strong>. These do not count toward your current role.</>}
+            {view !== '' && <> <button type="button" className="link" onClick={() => setView('')}>Back to {role}</button></>}
+          </p>
+        )}
+        {role !== '' && unsorted > 0 && (
+          <div className="callout warn">
+            <p><strong>{unsorted} listing{unsorted === 1 ? ' was' : 's were'} collected before the app kept track of which search a listing belongs to.</strong> Until you say, {unsorted === 1 ? 'it counts' : 'they count'} toward <strong>{role}</strong>. Do they belong to this role?</p>
+            <div className="row">
+              <button type="button" className="secondary" disabled={busy} onClick={() => sort('current')}>Yes, they are for {role}</button>
+              <button type="button" disabled={busy} onClick={() => sort('earlier')}>No, set them aside</button>
+            </div>
+            <p className="fine">Setting them aside removes nothing: they are kept under “Earlier search”, out of this role’s patterns, gaps and roadmap, and you can view or remove them below.</p>
+          </div>
+        )}
+        {others.length > 0 && (
+          <p className="fine searches">
+            Other searches held:{' '}
+            {others.map(([search, count]) => (
+              <span key={search} className="chip">{search} ({count}) <button type="button" className="link" onClick={() => setView(search)}>show</button> · <button type="button" className="link danger" disabled={busy} onClick={() => removeSearch(search, count)}>remove</button></span>
+            ))}
+            <button type="button" className="link" onClick={() => setView(view === '*' ? '' : '*')}>{view === '*' ? 'Show this search only' : 'Show all searches'}</button>
+          </p>
+        )}
         {listings && listings.length === 0 && <p className="fine">None yet.</p>}
         {listings && listings.length > 0 && (
           <div className="filters">
@@ -286,7 +334,7 @@ export function ListingsPage({ go }: { go: Go }) {
         )}
         {listings && listings.length > 0 && filtering && (
           <p className="fine" role="status">
-            Showing {shown.length} of {listings.length}{ageDir !== '' && ` (${ageDir === 'newer' ? 'newer' : 'older'} than ${ageDays} days)`}.{' '}
+            Showing {shown.length} of {pool.length}{ageDir !== '' && ` (${ageDir === 'newer' ? 'newer' : 'older'} than ${ageDays} days)`}.{' '}
             <button type="button" className="link" onClick={clear}>Clear filters</button>
           </p>
         )}

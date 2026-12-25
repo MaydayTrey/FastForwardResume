@@ -226,6 +226,8 @@ export const listings = pgTable(
     employmentType: text('employment_type').$type<Listing['employmentType']>(),
     dedupeKey: text('dedupe_key').notNull(),
     addedAt: timestamp('added_at', { withTimezone: true }).notNull(),
+    /** The target role it was collected for; empty when not known. */
+    search: text('search').notNull().default(''),
   },
   (t) => [uniqueIndex('listings_key').on(t.ownerId, t.dedupeKey)],
 );

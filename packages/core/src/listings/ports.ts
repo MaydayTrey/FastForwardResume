@@ -8,6 +8,8 @@ export interface ListingRepository {
   get(ownerId: OwnerId, id: string): Promise<Listing | undefined>;
   /** Newest first. */
   list(ownerId: OwnerId): Promise<Listing[]>;
+  /** Moves a listing to another search (the target role it belongs to). */
+  setSearch(ownerId: OwnerId, id: string, search: string): Promise<void>;
   /** Also removes the listing's requirements. */
   delete(ownerId: OwnerId, id: string): Promise<void>;
 }

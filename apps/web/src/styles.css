@@ -1491,3 +1491,7 @@ li.req-card.exact { border-left-color: var(--ok); }
 .compare-card .part li + li { border-top: 1px solid rgba(0, 0, 0, 0.07); }
 .compare-card .part p { margin: 0; }
 @media (max-width: 900px) { .compare-grid { grid-template-columns: 1fr; gap: 0.9rem; } .compare-card { grid-row: auto; grid-template-rows: none; } }
+
+/* Listings: searches. */
+.searches .chip { margin: 0 0.4rem 0.3rem 0; padding: 0.15rem 0.6rem; font-size: 0.82rem; }
+.callout.warn .row { display: flex; flex-wrap: wrap; gap: 0.6rem; margin: 0.5rem 0; }

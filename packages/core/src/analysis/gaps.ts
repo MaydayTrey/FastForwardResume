@@ -1,6 +1,7 @@
 import { GapAnalysisSchema } from '@ffr/records';
 import type { Focus, Addition, AdditionField, AnalysisStep, Competition, GapAnalysis, GapAnalysisStatus, InvestmentPlan, KnockoutCheck, Lens, Pattern, RequirementMatch, Resume, RivalArea, Target } from '@ffr/records';
 import { CoreError } from '../errors.ts';
+import { listingsInSearch, searchKey } from '../listings/searches.ts';
 import type { ListingRepository, RequirementsRepository } from '../listings/ports.ts';
 import { buildPatternReport, PRICES, requirementKey } from '../listings/requirements.ts';
 import { runModelTask } from '../model/runModelTask.ts';
@@ -75,15 +76,18 @@ const FOCUS_KEY = 'focusListing';
  * read, or the one the user pointed them at. A focus on a listing that has
  * since been removed, or was never read, counts as no focus.
  */
-export async function scopeOf(deps: Pick<AnalysisDeps, 'listings' | 'requirements' | 'settings'>, ownerId: OwnerId) {
-  const [listings, records, saved] = await Promise.all([deps.listings.list(ownerId), deps.requirements.list(ownerId), deps.settings.get(ownerId, FOCUS_KEY)]);
+export async function scopeOf(deps: Pick<AnalysisDeps, 'listings' | 'requirements' | 'settings' | 'targets'>, ownerId: OwnerId) {
+  // Only the current target role's listings: another search's are not this role's benchmark.
+  const [listings, everyRecord, saved] = await Promise.all([listingsInSearch(deps, ownerId), deps.requirements.list(ownerId), deps.settings.get(ownerId, FOCUS_KEY)]);
+  const mine = new Set(listings.map((l) => l.id));
+  const records = everyRecord.filter((r) => mine.has(r.listingId));
   const held = (saved as { listingId?: unknown } | undefined)?.listingId;
   const wanted = typeof held === 'string' ? held : null;
   const focusId = wanted !== null && records.some((r) => r.listingId === wanted) && listings.some((l) => l.id === wanted) ? wanted : null;
   return focusId === null ? { listings, records, focusId, all: { listings, records } } : { listings: listings.filter((l) => l.id === focusId), records: records.filter((r) => r.listingId === focusId), focusId, all: { listings, records } };
 }
 
-export async function getFocus(deps: Pick<AnalysisDeps, 'listings' | 'requirements' | 'settings'>, ownerId: OwnerId): Promise<Focus> {
+export async function getFocus(deps: Pick<AnalysisDeps, 'listings' | 'requirements' | 'settings' | 'targets'>, ownerId: OwnerId): Promise<Focus> {
   const scope = await scopeOf(deps, ownerId);
   const read = new Set(scope.all.records.map((r) => r.listingId));
   const options = scope.all.listings
@@ -94,7 +98,7 @@ export async function getFocus(deps: Pick<AnalysisDeps, 'listings' | 'requiremen
 }
 
 /** Points the Gaps and Roadmap pages at one listing, or back at all of them with null. Costs nothing by itself; the next run does. */
-export async function saveFocus(deps: Pick<AnalysisDeps, 'listings' | 'requirements' | 'settings' | 'clock'>, ownerId: OwnerId, listingId: string | null): Promise<Focus> {
+export async function saveFocus(deps: Pick<AnalysisDeps, 'listings' | 'requirements' | 'settings' | 'clock' | 'targets'>, ownerId: OwnerId, listingId: string | null): Promise<Focus> {
   if (listingId !== null) {
     const scope = await scopeOf(deps, ownerId);
     if (!scope.all.listings.some((l) => l.id === listingId)) throw new CoreError('not_found', 'That listing is no longer held.');
@@ -114,8 +118,9 @@ export async function storedGapAnalysis(deps: Pick<AnalysisDeps, 'settings'>, ow
   return parsed.success ? parsed.data : undefined;
 }
 
-const sameResume = (analysis: GapAnalysis | undefined, resume: Resume | undefined, focusId: string | null) =>
-  analysis !== undefined && resume !== undefined && analysis.resumeId === resume.id && analysis.resumeConfirmedAt === resume.textConfirmedAt && analysis.focusListingId === focusId;
+// A different target role is a different search, with its own listings: the analysis of the old one does not carry over.
+const sameResume = (analysis: GapAnalysis | undefined, resume: Resume | undefined, focusId: string | null, title: string | undefined) =>
+  analysis !== undefined && resume !== undefined && analysis.resumeId === resume.id && analysis.resumeConfirmedAt === resume.textConfirmedAt && analysis.focusListingId === focusId && (title === undefined || searchKey(analysis.title) === searchKey(title));
 
 // Rough sizes, used only to show an estimate before a run.
 const CHARS_PER_TOKEN = 3.5;
@@ -130,7 +135,7 @@ export async function getGapAnalysisStatus(deps: AnalysisDeps, model: Pick<Model
   const inputTokens = INSTRUCTIONS + Math.round(((resume?.extractedText.length ?? 0) * 5 + JSON.stringify(profile?.data ?? {}).length) / CHARS_PER_TOKEN);
   return {
     analysis: analysis ? presentAnalysis(analysis, await getApplicantDetails(deps, ownerId)) : null,
-    stale: analysis !== undefined && !sameResume(analysis, resume, focusId),
+    stale: analysis !== undefined && !sameResume(analysis, resume, focusId, target?.title),
     ready: { resumeConfirmed: Boolean(resume?.textConfirmedAt), profile: profile !== undefined, target: target !== undefined, listingsRead: records.length },
     estimate: { model: model.model, usd: price ? Math.round(((inputTokens * price[0] + OUTPUT_TOKENS * price[1]) / 1_000_000) * 100) / 100 : null },
   };
@@ -163,7 +168,7 @@ export async function runAnalysisStep(deps: AnalysisDeps, model: ModelDeps, owne
   const before = await storedGapAnalysis(deps, ownerId);
   // A changed resume starts a new analysis: nothing from the old text is carried over.
   const { focusId } = await scopeOf(deps, ownerId);
-  const analysis: GapAnalysis = sameResume(before, resume, focusId)
+  const analysis: GapAnalysis = sameResume(before, resume, focusId, target.title)
     ? { ...before!, title: target.title }
     : { title: target.title, competition: before?.competition ?? 'typical', resumeId: resume.id, resumeConfirmedAt: resume.textConfirmedAt, focusListingId: focusId, rival: null, consensus: null, match: null, readings: [], additions: null };
   const at = deps.clock().toISOString();

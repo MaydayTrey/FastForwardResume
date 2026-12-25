@@ -1020,6 +1020,29 @@ API key has been available during development.
   - What remains is the rest of the spec's "Later" list; the next
     sprint's stories are to be agreed with the owner before any is built.
 
+25 Dec 2026 - Listings belong to the search they were collected for
+  - The owner uploaded a friend's resume with a different target and found
+    the old search's listings still in Listings and Patterns. They asked
+    whether a new search should clear them. Decision: not cleared, since
+    collecting again for the same role is how a search is topped up and
+    the listings were paid for; each listing is tied to its search.
+  - A listing now records the target role in force when it was collected
+    or added (column listings.search, migration 0007). Patterns, reading
+    listings, Gaps and the Roadmap use only the current target role's
+    listings (listings/searches.ts, listingsInSearch). A job found again
+    by a new search moves to that search.
+  - A changed target role title now makes the gap analysis and roadmap
+    out of date, as a changed resume does.
+  - Listings held from before this have no search recorded and count for
+    every search until sorted. The Listings page asks once whether they
+    belong to the current role or should be set aside ("Earlier search").
+    Other searches are listed with show and remove; a listing with a
+    started application is never removed.
+  - Not built, raised with the owner: separate profiles, so that two
+    people's resumes, trackers and saved answers stay apart. Today a
+    friend's resume replaces the owner's as the current one.
+  - On branch listings-per-target. 306 tests pass.
+
 
 3. How the concepts have developed
 ----------------------------------

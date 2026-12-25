@@ -5,11 +5,15 @@ import { runModelTask } from '../model/runModelTask.ts';
 import type { ModelDeps } from '../model/runModelTask.ts';
 import type { OwnerId } from '../ports.ts';
 import { extractRequirementsTask } from './extractRequirementsTask.ts';
+import type { TargetRepository } from '../roles/ports.ts';
 import type { ListingRepository, RequirementsRepository } from './ports.ts';
+import { listingsInSearch } from './searches.ts';
 
 export interface RequirementsDeps {
   listings: ListingRepository;
   requirements: RequirementsRepository;
+  /** When given, only the current target role's listings are read and reported on. */
+  targets?: TargetRepository;
 }
 
 /** A listing with less text than this has nothing to read (for example a title-only batch row). */
@@ -28,7 +32,7 @@ const OUTPUT_TOKENS_PER_LISTING = 1500;
 const CHARS_PER_TOKEN = 3.5;
 
 async function pendingListings(deps: RequirementsDeps, ownerId: OwnerId) {
-  const [listings, done] = await Promise.all([deps.listings.list(ownerId), deps.requirements.list(ownerId)]);
+  const [listings, done] = await Promise.all([listingsInSearch(deps, ownerId), deps.requirements.list(ownerId)]);
   const read = new Set(done.map((r) => r.listingId));
   // Adzuna gives only the opening of a description and its terms do not allow more, so those are never read.
   const readable = listings.filter((l) => l.text.length >= MIN_TEXT_TO_READ && l.source !== 'adzuna');
@@ -181,6 +185,7 @@ export function buildPatternReport(listings: Listing[], records: ListingRequirem
 }
 
 export async function getPatternReport(deps: RequirementsDeps, ownerId: OwnerId, title: string): Promise<PatternReport> {
-  const [listings, records] = await Promise.all([deps.listings.list(ownerId), deps.requirements.list(ownerId)]);
-  return buildPatternReport(listings, records, title);
+  const [listings, all] = await Promise.all([listingsInSearch(deps, ownerId), deps.requirements.list(ownerId)]);
+  const ids = new Set(listings.map((l) => l.id));
+  return buildPatternReport(listings, all.filter((r) => ids.has(r.listingId)), title);
 }

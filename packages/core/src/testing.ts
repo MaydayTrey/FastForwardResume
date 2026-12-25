@@ -312,6 +312,9 @@ export function memoryListings(): ListingRepository {
     findByKey: async (ownerId, key) => rows.find((r) => r.ownerId === ownerId && r.key === key)?.listing,
     get: async (ownerId, id) => rows.find((r) => r.ownerId === ownerId && r.listing.id === id)?.listing,
     list: async (ownerId) => rows.filter((r) => r.ownerId === ownerId).map((r) => r.listing).reverse(),
+    setSearch: async (ownerId, id, search) => {
+      for (const r of rows) if (r.ownerId === ownerId && r.listing.id === id) r.listing = { ...r.listing, search };
+    },
     delete: async (ownerId, id) => void (rows = rows.filter((r) => !(r.ownerId === ownerId && r.listing.id === id))),
   };
 }

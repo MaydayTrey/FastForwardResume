@@ -455,6 +455,9 @@ export function createListingRepository(db: Db): ListingRepository {
       const rows = await db.select().from(listings).where(eq(listings.ownerId, ownerId)).orderBy(desc(listings.addedAt), asc(listings.title));
       return rows.map(toListing);
     },
+    async setSearch(ownerId, id, search) {
+      await db.update(listings).set({ search }).where(and(eq(listings.ownerId, ownerId), eq(listings.id, id)));
+    },
     async delete(ownerId, id) {
       await db.delete(listings).where(and(eq(listings.ownerId, ownerId), eq(listings.id, id)));
     },
