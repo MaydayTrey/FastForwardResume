@@ -459,8 +459,9 @@ export function readAdzuna(json: unknown): SourceListing[] {
 
 const BRIGHTDATA = 'https://api.brightdata.com/datasets/v3';
 const LINKEDIN_DATASET = 'gd_lpfll7v5hcqtkxl6l';
-/** The most postings asked for per job title. */
+/** The most postings asked for per job title, unless the user chooses more. */
 export const LINKEDIN_LIMIT = 50;
+export const LINKEDIN_MAX_LIMIT = 250;
 
 export const linkedinTriggerUrl = (): string => `${BRIGHTDATA}/trigger?dataset_id=${LINKEDIN_DATASET}&notify=false&include_errors=true&type=discover_new&discover_by=keyword`;
 
@@ -469,7 +470,7 @@ export const linkedinTriggerUrl = (): string => `${BRIGHTDATA}/trigger?dataset_i
  * honoured by this search, so those are judged here from each posting.
  * `alreadyHeld` are LinkedIn job numbers not to return (and so not to pay for) again.
  */
-export function linkedinSearch(titles: string[], target: Pick<Target, 'location'>, alreadyHeld: string[]): unknown {
+export function linkedinSearch(titles: string[], target: Pick<Target, 'location'>, alreadyHeld: string[], limit = LINKEDIN_LIMIT): unknown {
   return {
     input: titles.map((title) => ({
       location: target.location || 'United States',
@@ -482,7 +483,7 @@ export function linkedinSearch(titles: string[], target: Pick<Target, 'location'
       selective_search: true,
       ...(alreadyHeld.length > 0 ? { jobs_to_not_include: alreadyHeld } : {}),
     })),
-    limit_per_input: LINKEDIN_LIMIT,
+    limit_per_input: Math.min(Math.max(1, Math.round(limit)), LINKEDIN_MAX_LIMIT),
   };
 }
 

@@ -399,6 +399,25 @@ API key has been available during development.
   - Checks: 233 tests pass, typecheck clean.
 
 
+24 Dec 2026 (night) - First real Bright Data run; LinkedIn becomes the main source
+  - The owner saved a Bright Data key and collected for "Sales Engineer"
+    (entry, internship) and three alternate titles. LinkedIn returned 56
+    postings; 6 fitted and 5 were added (one was already held), all
+    internships with full text. Cost about 8 cents at the listed rate.
+  - In the same run, more than 30 Workday companies were searched with no
+    match at all, and the run would have taken over an hour.
+  - First attempt showed an ordering fault: search sites ran after every
+    company, so LinkedIn waited behind 74 Workday companies. Fixed: quick
+    boards first, then search sites, then Workday.
+  - Decision (owner): LinkedIn through Bright Data is the main source.
+    Workday companies that are not catalogued are now left out of a run
+    unless the user ticks "Also search my Workday companies". Catalogued
+    ones are still read, since that asks them almost nothing.
+  - The LinkedIn cap can be set per run to 50, 100 or 250 postings a
+    title, with the cost shown. Changing it starts a new paid search.
+  - Checks: 234 tests pass, typecheck clean.
+
+
 3. How the concepts have developed
 ----------------------------------
 

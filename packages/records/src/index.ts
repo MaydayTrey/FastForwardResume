@@ -590,6 +590,13 @@ export const CollectionOptionsSchema = z.object({
   postedWithinDays: z.number().int().min(1).max(365).nullable().default(null),
   /** Ask every source again now, instead of reusing an answer from the last day. Jobs already opened are still not opened again. */
   refresh: z.boolean().default(false),
+  /**
+   * Also search the Workday companies that have not been catalogued. This is slow (minutes for each job title),
+   * so it is off unless asked for. Catalogued Workday companies are always read; that asks them almost nothing.
+   */
+  includeWorkday: z.boolean().default(false),
+  /** The most LinkedIn postings to ask Bright Data for, for each job title. Each one returned is charged to the user. */
+  linkedinLimit: z.union([z.literal(50), z.literal(100), z.literal(250)]).default(50),
 });
 export type CollectionOptions = z.infer<typeof CollectionOptionsSchema>;
 

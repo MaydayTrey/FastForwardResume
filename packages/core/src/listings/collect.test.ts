@@ -575,3 +575,25 @@ describe('LinkedIn postings through Bright Data', () => {
     expect(s.readBrightDataTrigger({ snapshot_id: '../x' })).toBe('');
   });
 });
+
+describe('choosing how much a run does', () => {
+  it('leaves out Workday companies that are not catalogued unless asked, and passes the LinkedIn cap on', async () => {
+    const s = await import('./sources.ts');
+    const list = s.workdayListUrl('acme.wd5.Careers');
+    const { deps, http, targets } = setup({ [`${list} ${JSON.stringify(s.workdaySearch('', 1))}`]: { total: 0, jobPostings: [] } });
+    await targets.save(OWNER, { ...TARGET, arrangements: ['on_site'] });
+    const board = await addBoard(deps, OWNER, 'acme.wd5.myworkdayjobs.com/Careers');
+    const before = http.requests.length;
+
+    const quick = await collectListings(deps, OWNER, { includeWorkday: false });
+    expect(quick.sources.some((r) => r.source === 'workday')).toBe(false);
+    expect(http.requests.slice(before).some((r) => r.includes('myworkdayjobs'))).toBe(false);
+
+    // Once catalogued, it is read every time: that asks the company nothing.
+    await deps.boards.markIndexed(OWNER, board.id, NOW.toISOString(), 0);
+    expect((await collectListings(deps, OWNER, { includeWorkday: false })).sources.some((r) => r.source === 'workday')).toBe(true);
+
+    expect((s.linkedinSearch(['A'], { location: '' }, [], 100) as { limit_per_input: number }).limit_per_input).toBe(100);
+    expect((s.linkedinSearch(['A'], { location: '' }, [], 9999) as { limit_per_input: number }).limit_per_input).toBe(250);
+  });
+});

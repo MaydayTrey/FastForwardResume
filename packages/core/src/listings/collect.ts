@@ -177,6 +177,10 @@ export interface CollectRun {
   postedWithinDays?: number | null;
   /** Ask every source again now. Jobs already opened are still not opened again. */
   refresh?: boolean;
+  /** False leaves out Workday companies that have not been catalogued, which are slow to search. */
+  includeWorkday?: boolean;
+  /** The most LinkedIn postings to ask for, for each title. Each one returned is charged to the user. */
+  linkedinLimit?: number;
   onProgress?(progress: CollectProgress): void;
   /** Asked between sources; true ends the run with what it has. */
   shouldStop?(): boolean;
@@ -352,7 +356,7 @@ export async function collectListings(deps: CollectDeps, ownerId: OwnerId, run: 
           .filter((id) => id !== '')
           .sort()
           .slice(0, MAX_LINKEDIN_EXCLUDED);
-        const snapshot = readBrightDataTrigger(await deps.http.getJson(linkedinTriggerUrl(), linkedinSearch(titles.slice(0, MAX_SEARCH_TITLES), target, held), keep));
+        const snapshot = readBrightDataTrigger(await deps.http.getJson(linkedinTriggerUrl(), linkedinSearch(titles.slice(0, MAX_SEARCH_TITLES), target, held, run.linkedinLimit), keep));
         if (snapshot === '') throw new Error('Bright Data did not start the search.');
         // Bright Data collects in the background; the fetcher spaces these questions a few seconds apart.
         for (let asked = 0; ; asked += 1) {
@@ -370,7 +374,10 @@ export async function collectListings(deps: CollectDeps, ownerId: OwnerId, run: 
   }
 
   // Companies not read for the longest go first, so a run that is stopped early still makes progress next time.
-  const boards = [...(await deps.boards.list(ownerId))].sort((a, b) => (a.lastFetchedAt ?? '').localeCompare(b.lastFetchedAt ?? ''));
+  const boards = [...(await deps.boards.list(ownerId))]
+    // A catalogued Workday company is matched on this computer, so it is always read.
+    .filter((board) => run.includeWorkday !== false || board.source !== 'workday' || board.indexedAt !== null)
+    .sort((a, b) => (a.lastFetchedAt ?? '').localeCompare(b.lastFetchedAt ?? ''));
   const total = boards.length + searches.length;
   const report = (current: string) => run.onProgress?.({ done: sources.length, total, current, added, sources: [...sources] });
 

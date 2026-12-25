@@ -27,6 +27,8 @@ export function CollectCard({ go, onCollected }: { go: Go; onCollected: () => vo
   const [progress, setProgress] = useState<CollectionProgress>();
   const [within, setWithin] = useState('');
   const [refresh, setRefresh] = useState(false);
+  const [includeWorkday, setIncludeWorkday] = useState(false);
+  const [linkedinLimit, setLinkedinLimit] = useState<50 | 100 | 250>(50);
   const timer = useRef<number | undefined>(undefined);
   const [hasTarget, setHasTarget] = useState(true);
   const [starters, setStarters] = useState<StarterList[]>([]);
@@ -103,10 +105,11 @@ export function CollectCard({ go, onCollected }: { go: Go; onCollected: () => vo
     });
   const collect = () =>
     void run('collect', async () => {
-      watch(await api.startCollection({ postedWithinDays: within === '' ? null : Number(within), refresh }));
+      watch(await api.startCollection({ postedWithinDays: within === '' ? null : Number(within), refresh, includeWorkday, linkedinLimit }));
     });
   const stop = () => void api.stopCollection({}).catch((err) => setError(message(err)));
   const running = progress?.state === 'running';
+  const uncatalogued = boards.filter((b) => b.source === 'workday' && !b.indexedAt).length;
   const report = progress?.report ?? undefined;
   const rows: SourceResult[] = progress ? (report?.sources ?? progress.sources) : [];
 
@@ -213,6 +216,22 @@ export function CollectCard({ go, onCollected }: { go: Go; onCollected: () => vo
               <input type="checkbox" checked={refresh} onChange={(e) => setRefresh(e.target.checked)} disabled={running} />
               <span>Ask every source again now, to pick up jobs posted today</span>
             </label>
+            {keys?.brightdata.configured && (
+              <label className="field">
+                <span>LinkedIn postings per job title</span>
+                <select value={linkedinLimit} onChange={(e) => setLinkedinLimit(Number(e.target.value) as 50 | 100 | 250)} disabled={running}>
+                  <option value="50">Up to 50 (about $0.08 a title)</option>
+                  <option value="100">Up to 100 (about $0.15 a title)</option>
+                  <option value="250">Up to 250 (about $0.38 a title)</option>
+                </select>
+              </label>
+            )}
+            {uncatalogued > 0 && (
+              <label className="check">
+                <input type="checkbox" checked={includeWorkday} onChange={(e) => setIncludeWorkday(e.target.checked)} disabled={running} />
+                <span>Also search my {uncatalogued} Workday {uncatalogued === 1 ? 'company' : 'companies'} (slow: several minutes for each job title)</span>
+              </label>
+            )}
             {running ? (
               <button type="button" className="secondary" onClick={stop}>Stop</button>
             ) : (
@@ -221,7 +240,8 @@ export function CollectCard({ go, onCollected }: { go: Go; onCollected: () => vo
           </div>
           <p className="fine">
             The app remembers what it has read. A source's answer is reused for a day unless you tick the box, a job that was opened once is never opened again, and jobs you already hold are skipped.
-            Workday sites are asked slowly, so a first run over many companies takes several minutes; you can leave this page while it runs.
+            Workday companies are left out unless you tick their box or have catalogued them, because searching them is slow; you can leave this page while a run goes on.
+            LinkedIn prices are Bright Data's rate in December 2026 ($1.50 for 1,000 postings), charged for every posting returned, and changing the number starts a new search.
             Collecting sends the job titles searched for and, to USAJOBS only, the email address saved with its key.
           </p>
         </>
