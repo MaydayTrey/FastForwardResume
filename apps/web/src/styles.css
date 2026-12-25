@@ -1546,3 +1546,10 @@ ul.still { margin: 0.2rem 0 0.6rem 1.1rem; padding: 0; font-size: 0.9rem; color:
 .callout.readwith { margin-top: 0.8rem; }
 .callout.readwith ul { margin: 0.4rem 0; display: grid; gap: 0.3rem; }
 ol.fixes h3 { text-transform: none; letter-spacing: normal; color: inherit; }
+
+.readit { margin-top: 0.7rem; }
+.readit > button { width: 100%; }
+.readit.result { border-top: 1px solid var(--line, #dfe3ea); padding-top: 0.6rem; }
+/* Sticky panels sit below the header that now stays in view. */
+header.top { z-index: 30; }
+.builder-side { top: 7.5rem; max-height: calc(100vh - 8.5rem); overflow-y: auto; }

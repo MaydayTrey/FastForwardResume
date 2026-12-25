@@ -225,6 +225,35 @@ function Builder({ roadmap, picked, setPicked, maxHours, busy, onRoadmap }: { ro
     }
   };
 
+  // The variant made of exactly what is ticked, if there is one: the readers read that one alone.
+  const sameSet = (v: Variant) => v.additions.length === picked.length && v.additions.every((a) => picked.includes(a.id));
+  const match = picked.length > 0 ? roadmap.variants.find(sameSet) : undefined;
+  const [reading, setReading] = useState('');
+  const readIt = async () => {
+    setError(undefined);
+    setNote(undefined);
+    try {
+      let variant = match;
+      if (!variant) {
+        setReading('Saving your variant');
+        const next = await api.saveCustomVariant({ name, additionIds: picked });
+        onRoadmap(next);
+        variant = next.variants.find(sameSet);
+        setName('');
+      }
+      if (!variant) throw new Error('The variant was saved but could not be found. Use “Have the two readers read it” on its card above.');
+      for (const lens of BOTH) {
+        if (variant.readings.some((r) => r.lens === lens)) continue;
+        setReading(`${LENSES[lens]} reading “${variant.name}”`);
+        onRoadmap((await api.runRoadmapStep({ step: 'read', variantId: variant.id, lens })).roadmap);
+      }
+    } catch (err) {
+      setError(message(err));
+    } finally {
+      setReading('');
+    }
+  };
+
   const litReq = (preview?.requirements ?? []).find((r) => r.key === lit);
   const originals = roadmap.pool.filter((a) => a.alternativeTo === null);
   const body = (a: PlannedAddition) => (
@@ -300,8 +329,31 @@ function Builder({ roadmap, picked, setPicked, maxHours, busy, onRoadmap }: { ro
             </label>
             <div className="row spaced">
               <button type="button" className="link" disabled={picked.length === 0} onClick={() => setPicked([])}>Clear</button>
-              <button type="button" disabled={busy || picked.length === 0 || !preview?.fitsBudget} onClick={() => void save()}>Save as my variant</button>
+              <button type="button" className="secondary" disabled={busy || reading !== '' || picked.length === 0 || !preview?.fitsBudget || match !== undefined} onClick={() => void save()}>{match ? `Saved as “${match.name}”` : 'Save as my variant'}</button>
             </div>
+            {(!match || match.readings.length < 2) && (
+              <div className="readit">
+                <button type="button" disabled={busy || reading !== '' || picked.length === 0 || (!match && !preview?.fitsBudget)} onClick={() => void readIt()}>
+                  {reading ? `${reading}…` : match ? 'Have the two readers read this one' : 'Save it and have the two readers read it'}
+                </button>
+                <p className="fine">Only this variant is read: 2 requests, about 7 cents. They read your resume with your Fix first answers and these additions done.</p>
+              </div>
+            )}
+            {match && match.readings.length > 0 && (
+              <div className="readit result">
+                <p className="fine"><strong>The readers on “{match.name}”</strong></p>
+                <Verdicts readings={match.readings} baseline={roadmap.current.readings} />
+                {match.readings.map((r) => (
+                  <div key={r.lens}>
+                    <p><strong>{LENSES[r.lens]}:</strong> {r.summary}</p>
+                    {r.reasons.some((x) => x.weighs === 'against') && (
+                      <ul className="still">{r.reasons.filter((x) => x.weighs === 'against').map((x, i) => <li key={i}>Still held against it: {x.point}</li>)}</ul>
+                    )}
+                  </div>
+                ))}
+                <p className="fine">Tick or untick additions to try another combination; each new one is read on its own.</p>
+              </div>
+            )}
             {note && <p className="ok" role="status">{note}</p>}
             {error && <p className="error" role="alert">{error}</p>}
             {reqs.length > 0 && (

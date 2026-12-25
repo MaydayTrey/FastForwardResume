@@ -1482,3 +1482,12 @@ Requirement names are matched across listings (Sprint 4)
   - Checked by applying her saved answers to her real resume text
     locally (no model): the summary is replaced cleanly and the
     evidence sits on its own line. 351 tests pass.
+
+25 Dec 2026 - The readers on the variant you build
+  - The owner built a variant and could not see how to have the readers
+    read it without reading all of them again. The builder now has
+    "Save it and have the two readers read it" (2 requests, only that
+    variant) and shows their verdict and what they still hold against
+    it in the builder itself. A ticked combination that is already a
+    variant is read, or shown, as that variant. The builder's side
+    panel now sits below the header that stays in view.
