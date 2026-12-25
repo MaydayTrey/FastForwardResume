@@ -1,5 +1,5 @@
 import { MAX_RESUME_TEXT, MAX_VERSION_NAME } from '@ffr/records';
-import type { ResumeVersion } from '@ffr/records';
+import type { Resume, ResumeVersion } from '@ffr/records';
 import { CoreError } from '../errors.ts';
 import type { Clock, OwnerId } from '../ports.ts';
 import type { ResumeRepository } from '../resume/ports.ts';
@@ -104,4 +104,27 @@ export async function updateVersion(
   };
   await deps.versions.update(ownerId, version);
   return version;
+}
+
+/**
+ * Goes back to the resume a version was saved from: it becomes the current
+ * resume again, with its confirmed text and its own profile as they were left.
+ * Nothing is copied or re-read, and no other resume is changed.
+ */
+export async function useVersionResume(deps: VersionDeps, ownerId: OwnerId, versionId: string): Promise<Resume> {
+  const version = await deps.versions.get(ownerId, versionId);
+  if (!version) throw new CoreError('not_found', 'That resume version no longer exists.');
+  const resume = await deps.resumes.get(ownerId, version.resumeId);
+  if (!resume) throw new CoreError('not_found', 'The resume that version was saved from no longer exists.');
+  await deps.resumes.makeCurrent(ownerId, resume.id, deps.clock().toISOString());
+  return resume;
+}
+
+/**
+ * Removes a saved version. Applications already logged keep their own copy of
+ * what was sent (RR-38), and the uploaded file is not touched.
+ */
+export async function deleteVersion(deps: VersionDeps, ownerId: OwnerId, versionId: string): Promise<void> {
+  if (!(await deps.versions.get(ownerId, versionId))) throw new CoreError('not_found', 'That resume version no longer exists.');
+  await deps.versions.delete(ownerId, versionId);
 }

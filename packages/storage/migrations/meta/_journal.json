@@ -64,6 +64,13 @@
       "when": 1798229010155,
       "tag": "0008_ambiguous_madame_web",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798229809725,
+      "tag": "0009_curly_shockwave",
+      "breakpoints": true
     }
   ]
 }

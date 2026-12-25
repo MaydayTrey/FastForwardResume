@@ -1,6 +1,8 @@
 import type { CollectionProgress, Handlers, IndexProgress } from '@ffr/contract';
 import {
   CoreError,
+  useVersionResume,
+  deleteVersion,
   getRoleSummary,
   writeRoleSummary,
   applicationsCsv,
@@ -287,6 +289,11 @@ export function createHandlers(deps: Dependencies): Handlers<RequestContext> {
 
     listResumeVersions: async (_input, { owner }) => ({ versions: await listVersions(versionDeps, owner.id) }),
     createResumeVersion: (input, { owner }) => createVersion(versionDeps, owner.id, input),
+    useResumeVersion: ({ versionId }, { owner }) => useVersionResume(versionDeps, owner.id, versionId),
+    deleteResumeVersion: async ({ versionId }, { owner }) => {
+      await deleteVersion(versionDeps, owner.id, versionId);
+      return { deleted: true as const };
+    },
     updateResumeVersion: (input, { owner }) => updateVersion(versionDeps, owner.id, input),
     listApplications: async (_input, { owner }) => ({ applications: await listApplications(trackerDeps, owner.id) }),
     logApplication: (input, { owner }) => logApplication(trackerDeps, owner.id, input),

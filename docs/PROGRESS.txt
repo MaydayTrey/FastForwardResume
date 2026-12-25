@@ -1415,3 +1415,16 @@ Requirement names are matched across listings (Sprint 4)
     cells are made plain text. No model, nothing leaves the computer.
   - Checks: 341 tests pass, typecheck clean, demo copy checked on
     screen (switcher, role summary, CSV import and export).
+
+25 Dec 2026 - Sprint 10 review, first notes
+  - The per-title limit and its price sat beside every source although
+    it applies only to Bright Data. It now sits inside "Search these",
+    names LinkedIn and Indeed, and shows only when one is ticked.
+  - The owner could not find the person menu and asked to go back to an
+    earlier resume or delete one. The header now stays in view while
+    scrolling, and the Resume page says where to add a person. Each
+    saved version has "Use this resume" (its source resume becomes the
+    current one again; its text and its own profile return as they were
+    left, since a profile is kept per resume) and "Delete" (confirmed;
+    logged applications keep their own copy). The current resume is the
+    one uploaded or chosen last (resumes.current_at).

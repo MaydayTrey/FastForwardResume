@@ -1522,3 +1522,10 @@ details.csv .line { margin-top: 0.6rem; align-items: flex-end; }
 .two h3 { margin: 0.6rem 0 0.2rem; }
 
 fieldset label.field.paid { grid-column: 1 / -1; flex-basis: 100%; margin-top: 0.6rem; padding-top: 0.6rem; border-top: 1px solid var(--line, #dfe3ea); max-width: 34rem; }
+
+.row.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; justify-content: flex-end; }
+button.secondary.danger { color: #a4262c; border-color: #d9a3a6; }
+button.secondary.danger:hover { background: #fdf0f0; }
+.badge.inuse { background: #e3f2e6; color: #1f6b33; }
+/* The header stays in view, so the person the app is working for can always be seen and changed. */
+header.top { position: sticky; top: 0; z-index: 20; }

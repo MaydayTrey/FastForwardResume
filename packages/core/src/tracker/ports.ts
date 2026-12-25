@@ -8,6 +8,7 @@ export interface ResumeVersionRepository {
   get(ownerId: OwnerId, id: string): Promise<ResumeVersion | undefined>;
   /** Newest first. */
   list(ownerId: OwnerId): Promise<ResumeVersion[]>;
+  delete(ownerId: OwnerId, id: string): Promise<void>;
 }
 
 /** A company as stored: `key` is the normalised name duplicates are matched on. */

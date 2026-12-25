@@ -74,12 +74,16 @@ export function scriptedProvider(...replies: unknown[]): ModelProvider & { reque
 }
 
 export function memoryResumes(): ResumeRepository {
-  const rows: { ownerId: string; resume: Resume }[] = [];
+  let rows: { ownerId: string; resume: Resume }[] = [];
   const find = (ownerId: string, id: string) => rows.find((r) => r.ownerId === ownerId && r.resume.id === id);
   return {
     create: async (ownerId, resume) => void rows.push({ ownerId, resume }),
     get: async (ownerId, id) => find(ownerId, id)?.resume,
     latest: async (ownerId) => rows.filter((r) => r.ownerId === ownerId).at(-1)?.resume,
+    makeCurrent: async (ownerId, id) => {
+      const row = find(ownerId, id);
+      if (row) rows = [...rows.filter((r) => r !== row), row];
+    },
     updateText: async (ownerId, id, text, confirmedAt) => {
       const row = find(ownerId, id);
       if (row) row.resume = { ...row.resume, extractedText: text, textConfirmedAt: confirmedAt };
@@ -135,7 +139,7 @@ import type {
 } from './tracker/ports.ts';
 
 export function memoryVersions(): ResumeVersionRepository {
-  const rows: { ownerId: string; version: ResumeVersion }[] = [];
+  let rows: { ownerId: string; version: ResumeVersion }[] = [];
   return {
     create: async (ownerId, version) => void rows.push({ ownerId, version }),
     update: async (ownerId, version) => {
@@ -144,6 +148,7 @@ export function memoryVersions(): ResumeVersionRepository {
     },
     get: async (ownerId, id) => rows.find((r) => r.ownerId === ownerId && r.version.id === id)?.version,
     list: async (ownerId) => rows.filter((r) => r.ownerId === ownerId).map((r) => r.version).reverse(),
+    delete: async (ownerId, id) => void (rows = rows.filter((r) => !(r.ownerId === ownerId && r.version.id === id))),
   };
 }
 

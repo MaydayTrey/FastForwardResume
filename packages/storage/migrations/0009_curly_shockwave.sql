@@ -1,0 +1,1 @@
+ALTER TABLE "resumes" ADD COLUMN "current_at" timestamp with time zone;

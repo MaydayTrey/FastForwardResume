@@ -203,6 +203,9 @@ export const contract = {
 
   // M7 Apply and track. Paths are fixed; identifiers travel in the body.
   listResumeVersions: route('GET', '/api/resume-versions', NoInput, z.object({ versions: z.array(ResumeVersionSchema).max(500) })),
+  // Go back to the resume a version was saved from, or remove a saved version.
+  useResumeVersion: route('POST', '/api/resume-versions/use', z.object({ versionId: z.uuid() }).strict(), ResumeSchema),
+  deleteResumeVersion: route('DELETE', '/api/resume-versions', z.object({ versionId: z.uuid() }).strict(), z.object({ deleted: z.literal(true) })),
   createResumeVersion: route(
     'POST',
     '/api/resume-versions',

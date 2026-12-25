@@ -67,6 +67,8 @@ export const resumes = pgTable('resumes', {
   extractedText: text('extracted_text').notNull(),
   textConfirmedAt: timestamp('text_confirmed_at', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+  /** Set when the user goes back to an earlier resume: the current resume is the one uploaded or chosen last. */
+  currentAt: timestamp('current_at', { withTimezone: true }),
 });
 
 export const profiles = pgTable('profiles', {

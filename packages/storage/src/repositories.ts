@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, inArray, lt } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, lt, sql } from 'drizzle-orm';
 import type {
   ApplicationRepository,
   BoardRepository,
@@ -171,9 +171,12 @@ export function createResumeRepository(db: Db): ResumeRepository {
         .select()
         .from(resumes)
         .where(eq(resumes.ownerId, ownerId))
-        .orderBy(desc(resumes.createdAt))
+        .orderBy(desc(sql`coalesce(${resumes.currentAt}, ${resumes.createdAt})`))
         .limit(1);
       return rows[0] ? toResume(rows[0]) : undefined;
+    },
+    async makeCurrent(ownerId, id, at) {
+      await db.update(resumes).set({ currentAt: new Date(at) }).where(and(eq(resumes.ownerId, ownerId), eq(resumes.id, id)));
     },
     async updateText(ownerId, id, text, confirmedAt) {
       await db
@@ -263,6 +266,9 @@ export function createResumeVersionRepository(db: Db): ResumeVersionRepository {
         .where(eq(resumeVersions.ownerId, ownerId))
         .orderBy(desc(resumeVersions.createdAt));
       return rows.map(toVersion);
+    },
+    async delete(ownerId, id) {
+      await db.delete(resumeVersions).where(and(eq(resumeVersions.ownerId, ownerId), eq(resumeVersions.id, id)));
     },
   };
 }

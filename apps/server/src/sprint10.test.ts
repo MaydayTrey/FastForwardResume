@@ -50,11 +50,11 @@ const input = (version: ResumeVersion, over: Partial<ApplicationInput> = {}): Ap
   link: 'https://example.com/jobs/1', source: 'linkedin', appliedOn: daysAgo(10), resumeVersionId: version.id, notes: '=SUM(1,2) "quoted", with a comma', ...over,
 });
 
-async function resumeFor(name: string): Promise<ResumeVersion> {
+async function resumeFor(name: string, versionName = 'Base'): Promise<ResumeVersion> {
   const pdf = await makePdf([`${name} Lovelace`, `${name.toLowerCase()}@example.com`, 'Education: BSc Mathematics, University of London', 'Skills: Python, SQL']);
   const resume = await api.uploadResume({ fileName: `${name}.pdf`, contentBase64: Buffer.from(pdf).toString('base64') });
   await api.confirmResumeText({ resumeId: resume.id, text: resume.extractedText });
-  return api.createResumeVersion({ resumeId: resume.id, name: 'Base', milestone: '' });
+  return api.createResumeVersion({ resumeId: resume.id, name: versionName, milestone: '' });
 }
 
 beforeAll(async () => {
@@ -179,5 +179,34 @@ describe('RR-32 the tracker as CSV', () => {
     await expect(api.importApplications({ csv: 'name,when\r\nx,y\r\n', resumeVersionId: version!.id })).rejects.toMatchObject({ status: 422 });
     await expect(api.importApplications({ csv, resumeVersionId: adaVersion.id })).rejects.toMatchObject({ status: 404 });
     expect(modelCalls).toBe(0);
+  });
+});
+
+const EMPTY_PROFILE = { contact: { name: '', email: '', phone: '', location: '', links: [] }, summary: '', education: [], experience: [], projects: [], skills: [], certifications: [] };
+
+describe('going back to an earlier resume, and deleting a saved version', () => {
+  it('makes the resume a version came from current again, with its own profile, and removes a version without touching applications', async () => {
+    // Grace is current and has one resume with a version.
+    const [first] = (await api.listResumeVersions({})).versions;
+    const original = (await api.getResume({})).resume!;
+    await api.saveProfile({ resumeId: original.id, data: { ...EMPTY_PROFILE, contact: { ...EMPTY_PROFILE.contact, name: 'Grace Hopper' } } });
+    // A second upload replaces it as the current resume.
+    const other = await resumeFor('Other', 'Second');
+    expect((await api.getResume({})).resume?.fileName).toBe('Other.pdf');
+    expect((await api.getProfile({})).profile).toBeNull();
+    // Going back restores the text and the profile kept for it.
+    const back = await api.useResumeVersion({ versionId: first!.id });
+    expect(back.id).toBe(original.id);
+    expect((await api.getResume({})).resume).toMatchObject({ id: original.id, fileName: 'Grace.pdf' });
+    expect((await api.getProfile({})).profile?.data.contact.name).toBe('Grace Hopper');
+    // Deleting the other version leaves applications and their copies alone.
+    const before = (await api.listApplications({})).applications.length;
+    expect(await api.deleteResumeVersion({ versionId: other.id })).toEqual({ deleted: true });
+    expect((await api.listResumeVersions({})).versions.map((v) => v.id)).not.toContain(other.id);
+    expect((await api.listApplications({})).applications).toHaveLength(before);
+    await expect(api.deleteResumeVersion({ versionId: other.id })).rejects.toMatchObject({ status: 404 });
+    // Another person's version cannot be used or deleted.
+    await expect(api.useResumeVersion({ versionId: adaVersion.id })).rejects.toMatchObject({ status: 404 });
+    await expect(api.deleteResumeVersion({ versionId: adaVersion.id })).rejects.toMatchObject({ status: 404 });
   });
 });
