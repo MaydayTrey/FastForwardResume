@@ -1253,3 +1253,32 @@ Requirement names are matched across listings (Sprint 4)
   - The cost estimate uses a fixed price table and a rough token count.
   - Listing guesses from pasted text are rule-based and will be wrong for
     unusual layouts; the user corrects them before saving.
+
+25 Dec 2026 - Spec 0.8, the RR-50 spike, and planning for Sprint 9
+  - The owner asked for the spec to be brought up to date, the next
+    stories planned from the remaining backlog, and a spike on building
+    the ideal candidate from people recently hired into the role.
+  - Spec 0.8 (docs/spec/spec.html, PDF re-rendered): status and progress
+    through Sprint 8; listing sources and privacy as built; risks and
+    decisions revised; open decisions replaced; a new section 12, "As
+    built", listing what was added in review, where the build differs
+    from the plan, and what has not been run against real services.
+    Backlog rows built in Sprint 8 marked 8. Totals: 248 points, 172
+    built, 76 remaining.
+  - Three new backlog items: RR-50 (spike, done), RR-51 (compare with
+    people hired into the role; Could; waits on access), RR-52 (separate
+    profiles for more than one person; Should). New epic E10.
+  - Owner's rules for RR-51: discard everything personal and keep only
+    counts; cut each profile off at the date the person started the job.
+  - RR-50 spike (docs/spikes/RR-50-hired-profiles.md), desk research:
+    the Bright Data profile scraper cannot search by company and title
+    and its work-history fields have been mostly empty since LinkedIn's
+    restriction of 13 November 2025. A different Bright Data product,
+    Business Search, can filter by company, title and start date and
+    returns dated positions for well under a cent a search, but it is in
+    beta, asks for a business email, and access with the owner's key is
+    not verified. Skills and certifications are undated, so they cannot
+    be cut off at the hire date. Recommendation: build RR-51 only after
+    one real query confirms access and how complete the dates are.
+  - On branch sprint-9, cut from listings-per-target (not yet merged to
+    main). Sprint 9 stories proposed to the owner, not yet agreed.
