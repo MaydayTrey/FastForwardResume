@@ -2,7 +2,7 @@
 
 A local application that tells a job seeker (most often someone seeking a first job) what to add to their resume to land a specific role, how long it will take, and which path gives the best return, based on active US listings. It also helps them find and apply to listings, and records which resume worked for which company and position.
 
-Status: spec at v0.7. Sprints 0 to 4 are accepted and merged to `main` (Sprint 4, RR-10, RR-11 and RR-12: collect listings, extract requirements, pattern report, was accepted on 24 December 2026). Sprint 5 (RR-40, RR-41, RR-42, RR-14, RR-19: find and apply) is built on branch `sprint-5` and awaits the owner's review; do not start Sprint 6 before it is accepted. The owner made the first real model calls and the first real Bright Data search on 24 December 2026. `docs/PROGRESS.txt` has the running history.
+Status: spec at v0.7. Sprints 0 to 5 are accepted and merged to `main` (Sprint 5, RR-40, RR-41, RR-42, RR-14 and RR-19: find and apply, was accepted on 24 December 2026). Sprint 6 (RR-15, RR-16, RR-20: know the gaps) is in progress on branch `sprint-6`. The owner made the first real model calls and the first real Bright Data search on 24 December 2026. `docs/PROGRESS.txt` has the running history.
 
 ## Where the spec is
 

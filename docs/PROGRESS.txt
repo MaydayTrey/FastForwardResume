@@ -574,6 +574,17 @@ API key has been available during development.
     for the owner's review).
 
 
+24 Dec 2026 (night) - Sprint 5 accepted and merged
+  - Owner's review note: saving the Plan produced no resumes, which read
+    as something missing. The page now says plainly that saving only
+    stores the settings and that variants arrive with the roadmap.
+  - The owner chose to keep the spec's order (gaps in Sprint 6, variants
+    in Sprint 7) over pulling variants forward, and said to continue.
+  - Branch sprint-5 merged to main. Drafting answers against the real
+    model was not reported on in the review.
+  - Next: Sprint 6, know the gaps (RR-15, RR-16, RR-20).
+
+
 3. How the concepts have developed
 ----------------------------------
 
