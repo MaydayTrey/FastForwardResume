@@ -587,6 +587,9 @@ export const CollectionReportSchema = z.object({
 export type CollectionReport = z.infer<typeof CollectionReportSchema>;
 
 /** What the user chooses for one collection run. */
+export const CollectionSourceSchema = z.enum(['boards', 'workday', 'himalayas', 'usajobs', 'adzuna', 'simplify', 'linkedin', 'indeed']);
+export type CollectionSource = z.infer<typeof CollectionSourceSchema>;
+
 export const CollectionOptionsSchema = z.object({
   /** Keep only listings posted within this many days. Null keeps any date; a listing with no date is always kept. */
   postedWithinDays: z.number().int().min(1).max(365).nullable().default(null),
@@ -603,6 +606,8 @@ export const CollectionOptionsSchema = z.object({
   includeIndeed: z.boolean().default(false),
   /** For an internship target only: also keep full-time jobs that are plainly entry-level or junior. Off unless asked for. */
   entryLevelToo: z.boolean().default(false),
+  /** Which sources this run asks; left out, every source that applies is asked. "boards" is Greenhouse, Lever and Ashby. */
+  sources: z.array(CollectionSourceSchema).max(8).optional(),
 });
 export type CollectionOptions = z.infer<typeof CollectionOptionsSchema>;
 

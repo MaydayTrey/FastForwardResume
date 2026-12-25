@@ -726,8 +726,70 @@ describe('Indeed postings through Bright Data', () => {
     expect(stored.map((l) => l.link).sort()).toEqual(['https://www.indeed.com/viewjob?jk=aaaaaaaa00000001', 'https://www.indeed.com/viewjob?jk=aaaaaaaa00000002']);
   });
 
+  it('says so when Bright Data could not read Indeed at all', async () => {
+    const s = await import('./sources.ts');
+    const k = await import('./sourceKeys.ts');
+    const titles = ['Data Analyst', 'Business Intelligence Analyst'];
+    const made = setup({
+      [`${s.indeedTriggerUrl(2, 50)} ${JSON.stringify(s.indeedSearch(titles, { location: '' }, false, 50))}`]: { snapshot_id: 'sd_indeed2' },
+      [s.brightDataProgressUrl('sd_indeed2')]: { status: 'ready' },
+      [s.brightDataSnapshotUrl('sd_indeed2')]: [{ input: {}, error: 'Crawler error: Navigation failed for https://indeed.com/jobs?q=x: login page found', error_code: 'proxy' }],
+    });
+    await made.targets.save(OWNER, { ...TARGET, arrangements: ['hybrid'] });
+    await k.setBrightDataKey(made.secrets, () => NOW, OWNER, { token: 'x'.repeat(64) });
+    const report = await collectListings(made.deps, OWNER, { includeIndeed: true, linkedinLimit: 50, sources: ['indeed'] });
+    expect(report.sources.find((r) => r.source === 'indeed')!.error).toMatch(/could not read Indeed.*login page found/);
+  });
+
   it('is not searched without a Bright Data key', async () => {
     const none = await world(false);
     expect((await collectListings(none.deps, OWNER, { includeIndeed: true })).sources.some((r) => r.source === 'indeed')).toBe(false);
+  });
+});
+
+describe('a paid search that has not finished', () => {
+  const LONG = 'You will write SQL and build dashboards for the operations team. '.repeat(4);
+  const posting = { url: 'https://www.linkedin.com/jobs/view/data-analyst-at-initrode-4000000009', job_posting_id: '4000000009', job_title: 'Data Analyst', company_name: 'Initrode 9', job_location: 'Austin, TX (Hybrid)', job_summary: LONG, job_seniority_level: 'Entry level', job_employment_type: 'Full-time', job_posted_date: '2026-12-20T09:48:59.171Z', country_code: 'US' };
+
+  it('is remembered and picked up by the next run, without starting, and paying for, another', async () => {
+    const s = await import('./sources.ts');
+    const k = await import('./sourceKeys.ts');
+    const { memorySettings } = await import('../testing.ts');
+    const made = setup({});
+    await made.targets.save(OWNER, { ...TARGET, arrangements: ['hybrid'] });
+    await k.setBrightDataKey(made.secrets, () => NOW, OWNER, { token: 'x'.repeat(64) });
+    const settings = memorySettings();
+    let ready = false;
+    let triggers = 0;
+    const http = {
+      getJson: async (url: string) => {
+        if (url.includes('/trigger')) return { snapshot_id: `sd_search${(triggers += 1)}` };
+        if (url === s.brightDataProgressUrl('sd_search1')) return { status: ready ? 'ready' : 'running' };
+        if (url === s.brightDataSnapshotUrl('sd_search1')) return [posting];
+        throw new Error(`unexpected ${url}`);
+      },
+    };
+    const deps = { ...made.deps, http, settings };
+    // The first run gives up waiting (here: it is stopped while Bright Data is still working).
+    let polls = 0;
+    const first = await collectListings(deps, OWNER, { sources: ['linkedin'], shouldStop: () => (polls += 1) > 1 });
+    expect(JSON.stringify(first.sources)).toMatch(/still collecting|\[\]/);
+    expect(triggers).toBe(1);
+    // The second run, even one that asks every source afresh, picks the same search up.
+    ready = true;
+    const second = await collectListings(deps, OWNER, { sources: ['linkedin'], refresh: true });
+    expect(triggers).toBe(1);
+    expect(second.sources.find((r) => r.source === 'linkedin')).toMatchObject({ added: 1, error: '' });
+    // Once it is in, nothing is left to pick up: the next run would start a new search.
+    expect(await settings.get(OWNER, 'pendingSearches')).toEqual({});
+  });
+
+  it('asks only the sources named for the run', async () => {
+    const k = await import('./sourceKeys.ts');
+    const made = setup({});
+    await made.targets.save(OWNER, { ...TARGET, arrangements: ['remote'] });
+    await k.setBrightDataKey(made.secrets, () => NOW, OWNER, { token: 'x'.repeat(64) });
+    const report = await collectListings(made.deps, OWNER, { sources: ['himalayas'], includeIndeed: true });
+    expect(report.sources.map((r) => r.source)).toEqual(['himalayas']);
   });
 });

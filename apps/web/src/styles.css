@@ -1507,3 +1507,6 @@ ul.hired li { margin: 0.25rem 0; }
 
 .choice-panel { margin: 0.6rem 0; padding: 0.8rem 1rem; border: 1px solid var(--line, #d9d9d9); border-radius: 8px; }
 .choice-panel h3 { margin: 0 0 0.4rem; }
+
+fieldset.sources { display: flex; flex-wrap: wrap; gap: 0.4rem 1.4rem; margin: 0 0 0.9rem; padding: 0.7rem 1rem; border: 1px solid var(--line); border-radius: 8px; }
+fieldset.sources legend { padding: 0 0.4rem; font-weight: 600; }

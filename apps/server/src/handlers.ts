@@ -200,7 +200,7 @@ export function createHandlers(deps: Dependencies): Handlers<RequestContext> {
   const IDLE: CollectionProgress = { state: 'idle', startedAt: null, done: 0, total: 0, current: '', added: 0, sources: [], report: null, error: '' };
   const catalogues = new Map<string, { progress: IndexProgress; stop: boolean }>();
   const NO_CATALOGUE: IndexProgress = { state: 'idle', startedAt: null, done: 0, total: 0, current: '', jobs: 0, failed: [], stopped: false, error: '' };
-  const collectDeps: CollectDeps = { listings: deps.listings, boards: deps.boards, catalogue: deps.catalogue, targets: deps.targets, http: deps.http, secrets, clock, newId: deps.newId };
+  const collectDeps: CollectDeps = { listings: deps.listings, boards: deps.boards, catalogue: deps.catalogue, targets: deps.targets, http: deps.http, settings, secrets, clock, newId: deps.newId };
   const requirementsDeps: RequirementsDeps = { listings: deps.listings, requirements: deps.requirements, targets: deps.targets };
   const kitDeps: KitDeps = {
     kits: deps.kits,

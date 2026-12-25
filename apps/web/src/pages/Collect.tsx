@@ -1,9 +1,21 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import type { Board, CollectionProgress, IndexProgress, KeyedSource, ListingSource, SourceKeyStatus, SourceResult, StarterList } from '@ffr/contract';
+import type { Board, CollectionProgress, CollectionSource, IndexProgress, KeyedSource, ListingSource, SourceKeyStatus, SourceResult, StarterList } from '@ffr/contract';
 import type { Go } from '../App.tsx';
 import { api } from '../api.ts';
 import { message, when } from '../util.ts';
+
+/** The sources a run can be told to ask, in the order they are shown. */
+const SOURCE_CHOICES: { id: CollectionSource; label: string; note?: string; needs?: 'usajobs' | 'adzuna' | 'brightdata' }[] = [
+  { id: 'linkedin', label: 'LinkedIn', note: 'through Bright Data, paid, several minutes', needs: 'brightdata' },
+  { id: 'indeed', label: 'Indeed', note: 'through Bright Data, paid the same again, several minutes', needs: 'brightdata' },
+  { id: 'boards', label: 'Company job boards', note: 'Greenhouse, Lever, Ashby' },
+  { id: 'workday', label: 'Workday companies', note: 'slow' },
+  { id: 'himalayas', label: 'Himalayas', note: 'remote jobs' },
+  { id: 'simplify', label: 'Simplify’s public lists', note: 'internships and new graduates' },
+  { id: 'usajobs', label: 'USAJOBS', needs: 'usajobs' },
+  { id: 'adzuna', label: 'Adzuna', needs: 'adzuna' },
+];
 
 export const SOURCE_LABELS: Record<ListingSource, string> = {
   user: 'Added by you',
@@ -29,7 +41,20 @@ export function CollectCard({ go, onCollected }: { go: Go; onCollected: () => vo
   const [progress, setProgress] = useState<CollectionProgress>();
   const [within, setWithin] = useState('');
   const [refresh, setRefresh] = useState(false);
-  const [includeIndeed, setIncludeIndeed] = useState(false);
+  // Which sources a run asks. Remembered on this computer; Indeed starts off because it is paid for separately.
+  const [chosen, setChosen] = useState<Record<string, boolean>>(() => {
+    try {
+      return { indeed: false, ...(JSON.parse(localStorage.getItem('ffr.collect.sources') ?? '{}') as Record<string, boolean>) };
+    } catch {
+      return { indeed: false };
+    }
+  });
+  const on = (source: string) => chosen[source] !== false;
+  const choose = (source: string, value: boolean) => {
+    const next = { ...chosen, [source]: value };
+    setChosen(next);
+    localStorage.setItem('ffr.collect.sources', JSON.stringify(next));
+  };
   const [linkedinLimit, setLinkedinLimit] = useState<50 | 100 | 250>(50);
   const timer = useRef<number | undefined>(undefined);
   const [hasTarget, setHasTarget] = useState(true);
@@ -110,7 +135,7 @@ export function CollectCard({ go, onCollected }: { go: Go; onCollected: () => vo
     });
   const collect = () =>
     void run('collect', async () => {
-      watch(await api.startCollection({ postedWithinDays: within === '' ? null : Number(within), refresh, linkedinLimit, includeIndeed, entryLevelToo: internshipTarget && entryLevelToo }));
+      watch(await api.startCollection({ postedWithinDays: within === '' ? null : Number(within), refresh, linkedinLimit, includeIndeed: on('indeed'), sources: SOURCE_CHOICES.map((s) => s.id).filter(on), entryLevelToo: internshipTarget && entryLevelToo }));
     });
   const stop = () => void api.stopCollection({}).catch((err) => setError(message(err)));
   const running = progress?.state === 'running';
@@ -237,6 +262,15 @@ export function CollectCard({ go, onCollected }: { go: Go; onCollected: () => vo
         </p>
       ) : (
         <>
+          <fieldset className="sources">
+            <legend>Search these</legend>
+            {SOURCE_CHOICES.filter((s) => !s.needs || keys?.[s.needs].configured).map((s) => (
+              <label key={s.id} className="check">
+                <input type="checkbox" checked={on(s.id)} onChange={(e) => choose(s.id, e.target.checked)} disabled={running} />
+                <span>{s.label}{s.note && <span className="fine"> · {s.note}</span>}</span>
+              </label>
+            ))}
+          </fieldset>
           <div className="line options">
             <label className="field">
               <span>Posted</span>
@@ -266,12 +300,6 @@ export function CollectCard({ go, onCollected }: { go: Go; onCollected: () => vo
                   <option value="100">Up to 100 (about $0.15 a title)</option>
                   <option value="250">Up to 250 (about $0.38 a title)</option>
                 </select>
-              </label>
-            )}
-            {keys?.brightdata.configured && (
-              <label className="check">
-                <input type="checkbox" checked={includeIndeed} onChange={(e) => setIncludeIndeed(e.target.checked)} disabled={running} />
-                <span>Also search Indeed through Bright Data (charged the same again for each title; not yet proven on a real run)</span>
               </label>
             )}
             {running ? (

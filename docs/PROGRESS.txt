@@ -1357,3 +1357,20 @@ Requirement names are matched across listings (Sprint 4)
     carries the choice (`rival`: hired or general).
   - Second real gather, new method: 25 of 25 usable; typically 2 earlier
     jobs, 16 months in each; degree level not stated on these profiles.
+
+25 Dec 2026 - Sprint 9 review: long paid searches, and choosing sources
+  - First real Indeed run: Bright Data accepted the request (the inferred
+    form is right) but its crawler met Indeed's login page for all three
+    titles and returned 0 records. The app showed that as "0 found"; it
+    now says Bright Data could not read Indeed. Indeed through Bright
+    Data is unreliable as of today, through no fault of the request.
+  - LinkedIn took longer than the five minutes a run waited, and the
+    owner saw runs give up and start over. Changed: paid searches are
+    started first and run while the rest is read; a run waits up to
+    about twenty minutes; an unfinished search is remembered (settings
+    key pendingSearches) and picked up by the next run, even a refresh,
+    so none is started or paid for twice; the page says when it is
+    picking one up.
+  - At the owner's suggestion a run names its sources: "Search these"
+    checkboxes on the Collect page (`sources` on the run), remembered
+    on the computer; Indeed starts unticked.

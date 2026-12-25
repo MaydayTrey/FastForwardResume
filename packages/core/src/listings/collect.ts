@@ -2,7 +2,7 @@ import { MAX_LISTING_TEXT } from '@ffr/records';
 import type { Board, CollectionReport, Listing, SourceResult, StarterList } from '@ffr/records';
 import { CoreError } from '../errors.ts';
 import { searchKey } from './searches.ts';
-import type { Clock, OwnerId, SecretStore } from '../ports.ts';
+import type { Clock, OwnerId, SecretStore, SettingsRepository } from '../ports.ts';
 import { normaliseText } from '../resume/resume.ts';
 import type { TargetRepository } from '../roles/ports.ts';
 import { titlesToSearch } from '../roles/target.ts';
@@ -57,6 +57,8 @@ export interface CollectDeps {
   catalogue: CatalogueRepository;
   targets: TargetRepository;
   http: HttpJson;
+  /** Remembers a paid search that has not finished. Without it, a run relies on the fetcher's one-day memory alone. */
+  settings?: SettingsRepository;
   /** Only to learn which search sites have a key saved; the keys themselves are added by the shell. */
   secrets: SecretStore;
   clock: Clock;
@@ -74,7 +76,14 @@ const WORKDAY_PAGES = 2;
 export const MAX_WORKDAY_JOBS = 15;
 const KEYED_PAGES = 2;
 /** How many times Bright Data is asked whether a search has finished (a few seconds apart), and how many held postings it is told to skip. */
-const BRIGHTDATA_POLLS = 75;
+const BRIGHTDATA_POLLS = 300;
+/** Where searches Bright Data has not finished are remembered, so the next run picks them up and none is paid for twice. */
+const PENDING_KEY = 'pendingSearches';
+interface PendingSearch {
+  snapshot: string;
+  startedAt: string;
+  key: string;
+}
 /** How many employer pages one run opens to fetch the text of jobs found on Simplify's lists. */
 const MAX_SIMPLIFY_OPENED = 40;
 const MAX_LINKEDIN_EXCLUDED = 2000;
@@ -208,6 +217,8 @@ export interface CollectRun {
   includeIndeed?: boolean;
   /** For an internship target, also keep full-time jobs that are plainly entry-level or junior. */
   entryLevelToo?: boolean;
+  /** Only these sources are asked; left out, every source that applies. "boards" is Greenhouse, Lever and Ashby. */
+  sources?: string[];
   /** False leaves Simplify's public lists out of the run. */
   simplify?: boolean;
   onProgress?(progress: CollectProgress): void;
@@ -345,9 +356,10 @@ export async function collectListings(deps: CollectDeps, ownerId: OwnerId, run: 
     await take(opened, result);
   };
 
-  const searches: { source: 'himalayas' | 'usajobs' | 'adzuna' | 'linkedin' | 'simplify' | 'indeed'; read(result: SourceResult): Promise<void> }[] = [];
+  const wants = (source: string) => !run.sources || run.sources.includes(source);
+  const searches: { source: 'himalayas' | 'usajobs' | 'adzuna' | 'linkedin' | 'simplify' | 'indeed'; start?(): Promise<void>; read(result: SourceResult): Promise<void> }[] = [];
   // Himalayas covers remote roles only, so it is asked only when the target accepts remote work.
-  if (target.arrangements.includes('remote')) {
+  if (target.arrangements.includes('remote') && wants('himalayas')) {
     searches.push({
       source: 'himalayas',
       read: async (result) => {
@@ -364,7 +376,7 @@ export async function collectListings(deps: CollectDeps, ownerId: OwnerId, run: 
   }
   // USAJOBS and Adzuna are asked only when the user has saved a key for them.
   const keys = await getSourceKeyStatus(deps.secrets, ownerId);
-  if (keys.usajobs.configured) {
+  if (keys.usajobs.configured && wants('usajobs')) {
     searches.push({
       source: 'usajobs',
       read: async (result) => {
@@ -379,7 +391,7 @@ export async function collectListings(deps: CollectDeps, ownerId: OwnerId, run: 
       },
     });
   }
-  if (keys.adzuna.configured) {
+  if (keys.adzuna.configured && wants('adzuna')) {
     searches.push({
       source: 'adzuna',
       read: async (result) => {
@@ -403,7 +415,7 @@ export async function collectListings(deps: CollectDeps, ownerId: OwnerId, run: 
       : target.employmentType === 'full_time' && (target.level === 'entry' || target.level === 'junior')
         ? ['new-grad']
         : [];
-  if (simplifyLists.length > 0 && run.simplify !== false) {
+  if (simplifyLists.length > 0 && run.simplify !== false && wants('simplify')) {
     searches.push({
       source: 'simplify',
       read: async (result) => {
@@ -454,11 +466,86 @@ export async function collectListings(deps: CollectDeps, ownerId: OwnerId, run: 
     });
   }
 
-  // LinkedIn, through Bright Data, is asked only when the user has saved a Bright Data key.
-  if (keys.brightdata.configured) {
+  // ---- Bright Data: LinkedIn and Indeed ----
+  // Both searches are started before anything else is read, so they run on Bright Data's side
+  // while the rest of the run goes on. A search that has not finished when the run gives up
+  // waiting is remembered and picked up by the next run: it is never started, and paid for, twice.
+  const pendingSearches = async (): Promise<Record<string, PendingSearch>> => {
+    const kept = await deps.settings?.get(ownerId, PENDING_KEY);
+    return typeof kept === 'object' && kept !== null && !Array.isArray(kept) ? (kept as Record<string, PendingSearch>) : {};
+  };
+  const remember = async (source: string, search: PendingSearch | null) => {
+    if (!deps.settings) return;
+    const all = await pendingSearches();
+    if (search) all[source] = search;
+    else delete all[source];
+    await deps.settings.set(ownerId, PENDING_KEY, all, deps.clock());
+  };
+  const clockTime = (iso: string) => iso.slice(11, 16);
+  const brightData = (source: 'linkedin' | 'indeed', trigger: () => Promise<unknown>, read: (json: unknown) => SourceListing[] | null, most: number) => {
+    const site = source === 'indeed' ? 'Indeed' : 'LinkedIn';
+    // "the search" for LinkedIn, as before; "the Indeed search" for Indeed.
+    const the = source === 'indeed' ? 'the Indeed search' : 'the search';
+    const key = JSON.stringify([titles, target.location, run.linkedinLimit ?? null]);
+    let snapshot = '';
+    let since = '';
+    let failed: unknown;
     searches.push({
-      source: 'linkedin',
+      source,
+      start: async () => {
+        try {
+          const held = (await pendingSearches())[source];
+          if (held && held.key === key && /^[A-Za-z0-9_-]{4,80}$/.test(held.snapshot) && started.getTime() - Date.parse(held.startedAt) < 86_400_000) {
+            snapshot = held.snapshot;
+            since = held.startedAt;
+            say(`Picking up the ${site} search started at ${clockTime(since)} UTC, not starting a new one`);
+            return;
+          }
+          say(`Asking Bright Data to search ${site} for ${titles.length === 1 ? `“${titles[0]}”` : `your ${titles.length} titles`}`);
+          snapshot = readBrightDataTrigger(await trigger());
+          if (snapshot === '') throw new Error(`Bright Data did not start ${the}.`);
+          await remember(source, { snapshot, startedAt: now, key });
+        } catch (err) {
+          failed = err;
+        }
+      },
       read: async (result) => {
+        if (failed) throw failed;
+        // The fetcher spaces these questions a few seconds apart.
+        for (let asked = 0; ; asked += 1) {
+          const progress = readBrightDataProgress(await deps.http.getJson(brightDataProgressUrl(snapshot), undefined, 'fresh'));
+          if (progress.state === 'empty') return void (await remember(source, null));
+          if (progress.state === 'failed') {
+            await remember(source, null);
+            throw new Error(`Bright Data could not finish ${the}${progress.message ? `: ${progress.message}` : '.'}`);
+          }
+          if (progress.state === 'ready') break;
+          say(`Waiting for Bright Data to finish searching ${site}${since ? `, started at ${clockTime(since)} UTC` : ''} (asked ${asked + 1} ${asked === 0 ? 'time' : 'times'}; this can take several minutes)`);
+          if (asked >= BRIGHTDATA_POLLS || run.shouldStop?.()) throw new Error(`Bright Data is still collecting${source === 'indeed' ? ' from Indeed' : ''}. Collect again in a few minutes; the same search is picked up, not started again.`);
+        }
+        const answer = await deps.http.getJson(brightDataSnapshotUrl(snapshot), undefined, 'long');
+        const rows = read(answer);
+        // An answer made only of failures is said, not shown as nothing found.
+        const why = Array.isArray(answer) ? answer.map((row) => (typeof row === 'object' && row !== null && typeof (row as { error?: unknown }).error === 'string' ? (row as { error: string }).error : '')).find((e) => e !== '') : undefined;
+        if (rows !== null && rows.length === 0 && why) {
+          await remember(source, null);
+          throw new Error(`Bright Data could not read ${site} for any of your titles, so nothing was returned (${why.replace(/https?:\/\/\S+/g, 'the page').slice(0, 160)}). This is on Bright Data’s side; try again another day or tick “Ask every source again now”.`);
+        }
+        if (rows === null) throw new Error(`Bright Data is still preparing the ${source === 'indeed' ? 'Indeed ' : ''}results. Collect again in a minute; the same search is picked up, not started again.`);
+        await remember(source, null);
+        // The cap is enforced here too: anything past it is dropped, whatever was sent.
+        say(`Checking ${Math.min(rows.length, most)} ${site} ${rows.length === 1 ? 'posting' : 'postings'} against your target`);
+        await take(rows.slice(0, most), result);
+      },
+    });
+  };
+  const perTitle = Math.min(Math.max(1, run.linkedinLimit ?? 50), 250);
+
+  // LinkedIn is asked only when the user has saved a Bright Data key.
+  if (keys.brightdata.configured && wants('linkedin')) {
+    brightData(
+      'linkedin',
+      async () => {
         // Postings held since before today are named so they are not returned, and paid for, again.
         // Today's are left out of the list so that a second run today asks the same question and reuses the answer.
         const today = started.toISOString().slice(0, 10);
@@ -468,57 +555,31 @@ export async function collectListings(deps: CollectDeps, ownerId: OwnerId, run: 
           .filter((id) => id !== '')
           .sort()
           .slice(0, MAX_LINKEDIN_EXCLUDED);
-        say(`Asking Bright Data to search LinkedIn for ${titles.length === 1 ? `“${titles[0]}”` : `your ${titles.length} titles`}`);
-        const snapshot = readBrightDataTrigger(await deps.http.getJson(linkedinTriggerUrl(), linkedinSearch(titles, target, held, run.linkedinLimit), keep));
-        if (snapshot === '') throw new Error('Bright Data did not start the search.');
-        // Bright Data collects in the background; the fetcher spaces these questions a few seconds apart.
-        for (let asked = 0; ; asked += 1) {
-          const progress = readBrightDataProgress(await deps.http.getJson(brightDataProgressUrl(snapshot), undefined, 'fresh'));
-          if (progress.state === 'empty') return;
-          if (progress.state === 'failed') throw new Error(`Bright Data could not finish the search${progress.message ? `: ${progress.message}` : '.'}`);
-          if (progress.state === 'ready') break;
-          say(`Waiting for Bright Data to finish searching LinkedIn (asked ${asked + 1} ${asked === 0 ? 'time' : 'times'}; this takes a minute or two)`);
-          if (asked >= BRIGHTDATA_POLLS || run.shouldStop?.()) throw new Error('Bright Data is still collecting. Collect again in a few minutes; the same search is picked up, not started again.');
-        }
-        const rows = readLinkedin(await deps.http.getJson(brightDataSnapshotUrl(snapshot), undefined, 'long'));
-        if (rows !== null) say(`Checking ${rows.length} LinkedIn ${rows.length === 1 ? 'posting' : 'postings'} against your target`);
-        if (rows === null) throw new Error('Bright Data is still preparing the results. Collect again in a minute; the same search is picked up, not started again.');
-        await take(rows, result);
+        return deps.http.getJson(linkedinTriggerUrl(), linkedinSearch(titles, target, held, run.linkedinLimit), keep);
       },
-    });
+      readLinkedin,
+      Number.MAX_SAFE_INTEGER,
+    );
   }
 
-  // Indeed, through Bright Data, only when the user has a key and asked for it in this run.
-  if (keys.brightdata.configured && run.includeIndeed === true) {
-    searches.push({
-      source: 'indeed',
-      read: async (result) => {
+  // Indeed only when the user has a key and asked for it in this run.
+  if (keys.brightdata.configured && run.includeIndeed === true && wants('indeed')) {
+    brightData(
+      'indeed',
+      async () => {
         // Indeed cannot be told which postings are already held, so later runs ask for the last week only.
         const recentOnly = (await deps.listings.list(ownerId)).some((l) => l.source === 'indeed');
-        say(`Asking Bright Data to search Indeed for ${titles.length === 1 ? `“${titles[0]}”` : `your ${titles.length} titles`}`);
-        const snapshot = readBrightDataTrigger(await deps.http.getJson(indeedTriggerUrl(titles.length, run.linkedinLimit), indeedSearch(titles, target, recentOnly, run.linkedinLimit), keep));
-        if (snapshot === '') throw new Error('Bright Data did not start the Indeed search.');
-        for (let asked = 0; ; asked += 1) {
-          const progress = readBrightDataProgress(await deps.http.getJson(brightDataProgressUrl(snapshot), undefined, 'fresh'));
-          if (progress.state === 'empty') return;
-          if (progress.state === 'failed') throw new Error(`Bright Data could not finish the Indeed search${progress.message ? `: ${progress.message}` : '.'}`);
-          if (progress.state === 'ready') break;
-          say(`Waiting for Bright Data to finish searching Indeed (asked ${asked + 1} ${asked === 0 ? 'time' : 'times'}; this takes a minute or two)`);
-          if (asked >= BRIGHTDATA_POLLS || run.shouldStop?.()) throw new Error('Bright Data is still collecting from Indeed. Collect again in a few minutes; the same search is picked up, not started again.');
-        }
-        const rows = readIndeed(await deps.http.getJson(brightDataSnapshotUrl(snapshot), undefined, 'long'));
-        if (rows === null) throw new Error('Bright Data is still preparing the Indeed results. Collect again in a minute; the same search is picked up, not started again.');
-        // The cap is enforced here too: anything past it is dropped, whatever was sent.
-        const most = Math.min(Math.max(1, run.linkedinLimit ?? 50), 250) * titles.length;
-        say(`Checking ${Math.min(rows.length, most)} Indeed ${rows.length === 1 ? 'posting' : 'postings'} against your target`);
-        await take(rows.slice(0, most), result);
+        return deps.http.getJson(indeedTriggerUrl(titles.length, run.linkedinLimit), indeedSearch(titles, target, recentOnly, run.linkedinLimit), keep);
       },
-    });
+      readIndeed,
+      perTitle * titles.length,
+    );
   }
 
   // Companies not read for the longest go first, so a run that is stopped early still makes progress next time.
   const boards = [...(await deps.boards.list(ownerId))]
     // A catalogued Workday company is matched on this computer, so it is always read.
+    .filter((board) => wants(board.source === 'workday' ? 'workday' : 'boards'))
     .filter((board) => run.includeWorkday !== false || board.source !== 'workday' || board.indexedAt !== null)
     .sort((a, b) => (a.lastFetchedAt ?? '').localeCompare(b.lastFetchedAt ?? ''));
   total = boards.length + searches.length;
@@ -545,6 +606,9 @@ export async function collectListings(deps: CollectDeps, ownerId: OwnerId, run: 
   // Boards that answer in one request go first: they are the publisher's own copy.
   // Then the search sites, which are quick. Workday companies are slow, so they go
   // last and a long list of them does not hold up everything else.
+  // Paid searches are started first so that they run while everything else is read.
+  for (const search of searches) await search.start?.();
+
   await readBoards(boards.filter((board) => board.source !== 'workday'));
 
   for (const search of searches) {
