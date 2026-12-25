@@ -241,6 +241,8 @@ export async function currentHiredBaseline(deps: Pick<HiredDeps, 'settings' | 't
 export interface HiredBaselineState {
   baseline: HiredBaseline | null;
   lines: string[];
+  /** The target role the counts are for. */
+  role: string;
   /** Why a run cannot start now; empty when it can. */
   blocked: string;
   /** The counts were made an older way and may be gathered once more. */
@@ -265,7 +267,7 @@ async function stateOf(deps: HiredDeps, ownerId: OwnerId): Promise<HiredBaseline
         : fresh
           ? `Gathered on ${baseline!.ranAt.slice(0, 10)}. The data behind it changes monthly, so it is not bought again within ${REUSE_DAYS} days.`
           : '';
-  return { baseline, lines: baseline?.stats ? baselineLines(baseline.stats) : [], blocked, outdated: baseline !== null && baseline.method !== BASELINE_METHOD, companies: names.length, limit: PROBE_LIMIT, minPeople: MIN_PEOPLE, names, target };
+  return { baseline, lines: baseline?.stats ? baselineLines(baseline.stats) : [], role: target?.title ?? '', blocked, outdated: baseline !== null && baseline.method !== BASELINE_METHOD, companies: names.length, limit: PROBE_LIMIT, minPeople: MIN_PEOPLE, names, target };
 }
 
 export async function getHiredBaseline(deps: HiredDeps, ownerId: OwnerId): Promise<HiredBaselineState> {

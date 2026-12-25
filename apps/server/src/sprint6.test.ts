@@ -424,6 +424,9 @@ describe('the rival as the average of people who hold the job', () => {
     const sent = sentTo('You help a job seeker see').at(-1)!.prompt;
     expect(sent).toContain('<hired people="24">');
     expect(sent).toContain('6 of 24 had held an internship');
+    // The general rival can still be asked for while counts are held.
+    const general = await api.runAnalysisStep({ step: 'rival', competition: 'few', rival: 'general' });
+    expect(general.analysis.rival).toMatchObject({ basedOnHired: null, typical: [] });
     await createSettingsRepository(database.db).set(ownerId, 'hiredBaseline', { none: true }, new Date());
   });
 });

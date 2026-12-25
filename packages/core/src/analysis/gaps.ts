@@ -157,7 +157,7 @@ export const fieldsOfPlan = (plan: InvestmentPlan): AdditionField[] => [
  * steps in turn, so progress shows and a failed step can be run again alone.
  * A result for the same resume, benchmark and settings is reused, not paid for twice.
  */
-export async function runAnalysisStep(deps: AnalysisDeps, model: ModelDeps, ownerId: OwnerId, step: AnalysisStep, competition?: Competition): Promise<{ analysis: GapAnalysis; reused: boolean }> {
+export async function runAnalysisStep(deps: AnalysisDeps, model: ModelDeps, ownerId: OwnerId, step: AnalysisStep, competition?: Competition, rivalFrom: 'hired' | 'general' = 'hired'): Promise<{ analysis: GapAnalysis; reused: boolean }> {
   const resume = await deps.resumes.latest(ownerId);
   if (!resume?.textConfirmedAt) throw new CoreError('text_not_confirmed', 'Upload your resume and confirm its text first, on the Resume page.');
   const target: Target | undefined = await deps.targets.get(ownerId);
@@ -248,7 +248,8 @@ export async function runAnalysisStep(deps: AnalysisDeps, model: ModelDeps, owne
     analysis.competition = bar;
     const considered = analysis.additions?.items ?? [];
     // Counts from people who hold the job, when the user has gathered them for this role (RR-51).
-    const hired = (await currentHiredBaseline(deps, ownerId))?.stats ?? null;
+    // The user may ask for the general rival, invented from the listings, even when counts are held.
+    const hired = rivalFrom === 'general' ? null : ((await currentHiredBaseline(deps, ownerId))?.stats ?? null);
     const sent = { target: targetFields, competition: bar, resumeText, requirements: requirementItems, additions: considered.map((a) => ({ id: a.id, field: a.field, name: a.name })) };
     // With counts, the rival is the average of those people; without, it is invented from the listings as before.
     const { output, reused: kept }: { output: RivalOutput & { typical?: string[] }; reused: boolean } = hired

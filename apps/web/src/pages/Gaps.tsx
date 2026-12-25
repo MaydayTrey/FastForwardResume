@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { FocusPicker } from './FocusPicker';
 import { HiredBaseline } from './HiredBaseline.tsx';
-import type { AdditionField, AnalysisStep, Competition, RivalArea, RivalComparison, Coverage, GapAnalysis, GapAnalysisStatus, KnockoutCheck, KnockoutTopic, Lens, LensReading, Consensus as ConsensusRecord } from '@ffr/contract';
+import type { AdditionField, AnalysisStep, Competition, HiredBaselineState, RivalArea, RivalComparison, Coverage, GapAnalysis, GapAnalysisStatus, KnockoutCheck, KnockoutTopic, Lens, LensReading, Consensus as ConsensusRecord } from '@ffr/contract';
 import { api } from '../api.ts';
 import { message, when } from '../util.ts';
 import { KIND_LABELS } from './Patterns.tsx';
@@ -210,7 +210,6 @@ const TAG = { you: 'You win', even: 'Even', rival: 'Rival wins' } as const;
 function RivalResume({ comparison }: { comparison: RivalComparison }) {
   const { rival, areas } = comparison;
   const people = comparison.basedOnHired;
-  const typical = new Set(comparison.typical);
   const [only, setOnly] = useState<Winner[]>([]);
   const of = (area: RivalArea) => areas.find((a) => a.area === area);
   const results = of('results');
@@ -238,16 +237,15 @@ function RivalResume({ comparison }: { comparison: RivalComparison }) {
       <div className="sheet">
         <article className="paper" aria-label="The rival's resume">
           <header>
-            <p className="paper-name">Typical rival</p>
+            <p className="paper-name">{people ? 'Ideal rival' : 'Typical rival'}</p>
             <p className="paper-line">{rival.headline}</p>
-            <p className="paper-note">{people ? `The average of ${people} people who hold this job · not a real person` : 'Invented applicant · not a real person'}</p>
+            <p className="paper-note">{people ? 'Built from people who hold this job · not a real person' : 'Invented applicant · not a real person'}</p>
           </header>
           {visible.map(({ area, heading, lines, inline, note, result }) => (
             <section key={area} className={`paper-section tone-${result ? TONE[result.winner] : 'none'}`}>
               <h3>{heading}</h3>
-              {lines.length === 0 ? <p>{result?.theirs || 'Nothing listed.'}</p> : inline ? <p>{lines[0]}</p> : <ul>{lines.map((line, i) => <li key={i}>{line}{typical.has(line) && <span className="from-hired" title="This line follows the counts from people who hold the job"> typical of the {people}</span>}</li>)}</ul>}
+              {lines.length === 0 ? <p>{result?.theirs || 'Nothing listed.'}</p> : inline ? <p>{lines[0]}</p> : <ul>{lines.map((line, i) => <li key={i}>{line}</li>)}</ul>}
               {note && <p className="paper-note">{note}</p>}
-              {people !== null && (area === 'skills' || area === 'projects') && lines.length > 0 && <p className="paper-note">Profiles carry no dated {area}; this is filled in from your listings.</p>}
             </section>
           ))}
           {visible.length < sections.length && <p className="paper-note paper-cut">{sections.length - visible.length} other section{sections.length - visible.length === 1 ? '' : 's'} hidden by the filter.</p>}
@@ -273,6 +271,8 @@ export function GapsPage({ keyConfigured }: { keyConfigured: boolean | undefined
   const [doing, setDoing] = useState('');
   const [error, setError] = useState<string>();
   const [competition, setCompetition] = useState<Competition>();
+  const [rivalChoice, setRivalChoice] = useState<'hired' | 'general'>();
+  const [hired, setHired] = useState<HiredBaselineState>();
   /** What the last run did, so a run that finishes at once still says what happened. */
   const [outcome, setOutcome] = useState<{ sent: string[]; kept: string[]; bar: Competition }>();
 
@@ -284,6 +284,9 @@ export function GapsPage({ keyConfigured }: { keyConfigured: boolean | undefined
   useEffect(() => void load(), []);
 
   const bar: Competition = competition ?? status?.analysis?.competition ?? 'typical';
+  // Which rival: the average of real people who hold the job, or a general one invented from the listings.
+  const hiredReady = hired?.baseline?.stats != null;
+  const rivalFrom: 'hired' | 'general' = rivalChoice ?? (status?.analysis?.rival ? (status.analysis.rival.basedOnHired ? 'hired' : 'general') : hiredReady ? 'hired' : 'general');
   const run = async (steps: AnalysisStep[]) => {
     setError(undefined);
     setOutcome(undefined);
@@ -293,7 +296,7 @@ export function GapsPage({ keyConfigured }: { keyConfigured: boolean | undefined
       for (const step of steps) {
         const { doing, name } = STEPS.find((s) => s.step === step)!;
         setDoing(doing);
-        const { analysis, reused } = await api.runAnalysisStep({ step, competition: bar });
+        const { analysis, reused } = await api.runAnalysisStep({ step, competition: bar, rival: rivalFrom });
         (reused ? kept : sent).push(name);
         setStatus((s) => (s ? { ...s, analysis, stale: false } : s));
       }
@@ -372,6 +375,20 @@ export function GapsPage({ keyConfigured }: { keyConfigured: boolean | undefined
               {COMPETITION[bar].note} The applicant counts and advance rates are working figures, not measured ones. The setting moves only the line between advance and reject; the reasons stay as candid. The verdicts are a model following a description of how each reader works, not measured against real hiring decisions.
               {analysis && analysis.readings.length > 0 && analysis.readings.some((r) => r.competition !== bar) && ' Run again to re-read at this setting: only the two readings, their joint verdict and the rival are paid for.'}
             </p>
+            <div className="dial" role="radiogroup" aria-label="Who the rival is">
+              <span className="dial-label">Compare me with</span>
+              <label className={rivalFrom === 'hired' ? 'chosen' : ''}>
+                <input type="radio" name="rival-from" checked={rivalFrom === 'hired'} disabled={doing !== ''} onChange={() => setRivalChoice('hired')} /> Real people who hold this job <span className="fine">· {hiredReady ? `the strongest example from ${hired!.baseline!.stats!.people} profiles` : 'gather them first'}</span>
+              </label>
+              <label className={rivalFrom === 'general' ? 'chosen' : ''}>
+                <input type="radio" name="rival-from" checked={rivalFrom === 'general'} disabled={doing !== ''} onChange={() => setRivalChoice('general')} /> A general rival <span className="fine">· invented from your listings</span>
+              </label>
+            </div>
+            <div hidden={rivalFrom !== 'hired'}>
+              <HiredBaseline usedByRival={analysis?.rival?.basedOnHired ?? null} onState={(next) => { setHired(next); if (next.baseline?.stats && !hiredReady && hired !== undefined) setRivalChoice('hired'); }} />
+            </div>
+            {rivalFrom === 'general' && <p className="fine">The rival is an estimate of the typical applicant who gets advanced, built from what your listings ask for. No data on real people is behind it, and nothing is bought.</p>}
+            {rivalFrom === 'hired' && hired !== undefined && !hiredReady && <p className="fine">Until profiles are gathered, a run makes the general rival instead.</p>}
             <p>
               <button type="button" disabled={doing !== ''} onClick={() => void run(all)}>
                 {doing ? 'Running…' : analysis ? 'Run again' : 'Run analysis'}
@@ -511,14 +528,12 @@ export function GapsPage({ keyConfigured }: { keyConfigured: boolean | undefined
         </section>
       )}
 
-      {analysis && <HiredBaseline role={analysis.title} usedByRival={analysis.rival?.basedOnHired ?? null} />}
-
       {analysis?.rival && (
         <section className="card breakout">
           <h2>You against a typical rival <span className={`status ${analysis.rival.winner === 'you' ? 'verdict-advance' : 'verdict-reject'}`}>{analysis.rival.winner === 'you' ? 'You would be picked' : 'The rival would be picked'}</span></h2>
           <p className="fine">
             {analysis.rival.basedOnHired
-              ? <>The rival is the <strong>average</strong> of {analysis.rival.basedOnHired} people who hold this job, not a person: their education and earlier jobs follow counts across those public profiles as they stood when each first started the job; lines marked “typical” rest on those counts. Skills, projects and results are not on the profiles and come from what your listings ask for when the employer is “{COMPETITION[analysis.rival.competition].label}” ({COMPETITION[analysis.rival.competition].applicants} applicants).</>
+              ? <>The rival is the <strong>strongest applicant</strong> that the {analysis.rival.basedOnHired} people gathered above could plausibly include, written as one person. It is not a real person: the history is drawn from counts of what those people had when they first started the job, and whatever their profiles do not show (degree, skills, results) is assumed to meet what your listings ask for when the employer is “{COMPETITION[analysis.rival.competition].label}” ({COMPETITION[analysis.rival.competition].applicants} applicants).</>
               : <>The rival is <strong>invented</strong>: an estimate of the typical applicant who gets advanced when the employer is “{COMPETITION[analysis.rival.competition].label}” ({COMPETITION[analysis.rival.competition].applicants} applicants), built from what your listings ask for. There is no data on real applicants behind it.</>} Sketched {when(analysis.rival.ranAt)}.
           </p>
           <p>{analysis.rival.summary}</p>

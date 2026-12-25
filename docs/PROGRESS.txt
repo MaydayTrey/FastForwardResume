@@ -1342,3 +1342,18 @@ Requirement names are matched across listings (Sprint 4)
     lines the rival really has. The invented rival's task is unchanged.
   - Counts made the earlier way may be gathered once more (a method
     number on the baseline); otherwise the 30-day rule stands.
+
+25 Dec 2026 - Sprint 9 review: the ideal rival, and a choice of rival
+  - The owner ran the averaged rival on real data and found it too easy
+    to beat and full of "the counts do not state". Concept changed again,
+    at the owner's direction: the people gathered are the pool, and the
+    rival is the strongest applicant that pool could plausibly include,
+    written as one person. Where profiles are silent (degree, skills,
+    results) the rival is assumed to meet what the listings ask for.
+    The page says this once and no longer repeats "of the 25" per line.
+  - At the owner's suggestion the choice sits above Run on the Gaps page:
+    compare with real people who hold the job (gather, then run) or with
+    a general rival invented from the listings (nothing bought). The run
+    carries the choice (`rival`: hired or general).
+  - Second real gather, new method: 25 of 25 usable; typically 2 earlier
+    jobs, 16 months in each; degree level not stated on these profiles.

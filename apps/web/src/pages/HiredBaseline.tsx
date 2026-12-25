@@ -8,8 +8,12 @@ import { message } from '../util.ts';
  * counts across a group of public profiles. The request is the user's click,
  * capped, and charged to their Bright Data account.
  */
-export function HiredBaseline({ role, usedByRival }: { role: string; usedByRival: number | null }) {
-  const [state, setState] = useState<HiredBaselineState>();
+export function HiredBaseline({ usedByRival, onState }: { usedByRival: number | null; onState?: (state: HiredBaselineState) => void }) {
+  const [state, keep] = useState<HiredBaselineState>();
+  const setState = (next: HiredBaselineState) => {
+    keep(next);
+    onState?.(next);
+  };
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   useEffect(() => {
@@ -30,10 +34,10 @@ export function HiredBaseline({ role, usedByRival }: { role: string; usedByRival
     }
   };
   return (
-    <section className="card">
-      <h2>People who hold this job {baseline?.stats && <span className="count">{baseline.stats.people}</span>}</h2>
+    <div className="choice-panel">
+      <h3>People who hold this job {baseline?.stats && <span className="count">{baseline.stats.people}</span>}</h3>
       <p className="fine">
-        What people now working as <strong>{role}</strong> at the companies in your listings had <strong>when they started</strong>, counted across their public LinkedIn profiles, bought through Bright Data. Anything they gained after starting is left out. Only these counts are kept: no name, link, employer or profile is stored.
+        What people now working as <strong>{state.role}</strong> at the companies in your listings had <strong>when they started</strong>, counted across their public LinkedIn profiles, bought through Bright Data. Anything they gained after starting is left out. Only these counts are kept: no name, link, employer or profile is stored.
       </p>
       {baseline?.stats && (
         <>
@@ -44,7 +48,7 @@ export function HiredBaseline({ role, usedByRival }: { role: string; usedByRival
             From {baseline.stats.people} of {baseline.returned} profiles returned on {baseline.ranAt.slice(0, 10)}; {baseline.stats.dated} gave the month they started, and for the rest earlier jobs are taken from the order the profile lists them.
             {baseline.via === 'about' && <>These people were found by the job title in their profile summary, which favours people who describe their job there. </>}
             A profile shows what someone chose to list, not the resume they sent, and says nothing of people with the same background who were not hired.{' '}
-            {usedByRival ? <>The rival below is the average of these people.</> : <>Press <strong>Run again</strong> above to rebuild the rival from these counts (the rival comparison is charged again, about 8 cents).</>}
+            {usedByRival ? <>The rival below is built from these people.</> : <>Press <strong>Run again</strong> below to build the ideal rival from these people (the rival comparison is charged again, about 8 cents).</>}
           </p>
         </>
       )}
@@ -60,6 +64,6 @@ export function HiredBaseline({ role, usedByRival }: { role: string; usedByRival
         </button>
       )}
       {error && <p className="error" role="alert">{error}</p>}
-    </section>
+    </div>
   );
 }
