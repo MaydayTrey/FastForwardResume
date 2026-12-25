@@ -1,6 +1,9 @@
 import type { CollectionProgress, Handlers, IndexProgress } from '@ffr/contract';
 import {
   getGapAnalysisStatus,
+  getRoadmapStatus,
+  runRoadmapStep,
+  chooseVariant,
   runAnalysisStep,
   chooseKitResume,
   confirmApplied,
@@ -353,6 +356,9 @@ export function createHandlers(deps: Dependencies): Handlers<RequestContext> {
     runAnalysisStep: ({ step, competition }, { owner }) => runAnalysisStep(analysisDeps, modelDeps, owner.id, step, competition),
 
     getParserView: ({ resumeId }, { owner }) => getParserView(resumeDeps, owner.id, resumeId),
+    getRoadmap: (_input, { owner }) => getRoadmapStatus(analysisDeps, modelDeps, owner.id),
+    runRoadmapStep: (input, { owner }) => runRoadmapStep(analysisDeps, modelDeps, owner.id, input),
+    chooseVariant: ({ variantId }, { owner }) => chooseVariant(analysisDeps, owner.id, variantId),
     getInvestmentPlan: (_input, { owner }) => getInvestmentPlan(kitDeps, owner.id),
     saveInvestmentPlan: (input, { owner }) => saveInvestmentPlan(kitDeps, owner.id, input),
 

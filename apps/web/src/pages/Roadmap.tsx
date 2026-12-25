@@ -1,0 +1,279 @@
+import { useEffect, useState } from 'react';
+import type { AdditionField, Competition, Lens, LensReading, ListingScore, Roadmap, RoadmapStatus, Variant } from '@ffr/contract';
+import { api } from '../api.ts';
+import { message, when } from '../util.ts';
+
+/** RR-21, RR-22, RR-23: target resumes built from the proposed additions, scored, and one laid out as a plan. */
+
+const FIELDS: Record<AdditionField, string> = { skill: 'Skill', certification: 'Certification', bachelors: 'Bachelor’s degree', masters: 'Master’s degree', project: 'Project', work_experience: 'Work experience' };
+const LENSES: Record<Lens, string> = { recruiter: 'Recruiter', hiring_manager: 'Hiring manager' };
+const BOTH: Lens[] = ['recruiter', 'hiring_manager'];
+const COMPETITION: Record<Competition, string> = { few: 'Few applicants (under 25)', typical: 'Typical (25 to 100 applicants)', high: 'Highly competitive (100+ applicants)' };
+const pct = (share: number) => `${Math.round(share * 100)}%`;
+const points = (lift: number) => `${lift > 0 ? '+' : lift < 0 ? '−' : ''}${Math.abs(Math.round(lift * 100))} points`;
+const day = (date: string) => new Date(`${date}T00:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+
+/** Pass rate with its range, drawn on one 0 to 100% track. The current resume's rate is the tick. */
+function PassRate({ score, baseline }: { score: ListingScore; baseline?: ListingScore }) {
+  return (
+    <div className="passrate" title={`Likely between ${pct(score.low)} and ${pct(score.high)}`}>
+      <div className="track">
+        <span className="range" style={{ left: pct(score.low), width: `${Math.max(1, Math.round((score.high - score.low) * 100))}%` }} />
+        <span className="fill" style={{ width: pct(score.passRate) }} />
+        {baseline && <span className="tick" style={{ left: pct(baseline.passRate) }} />}
+      </div>
+      <p className="fine">
+        Likely between {pct(score.low)} and {pct(score.high)}; {score.listings} listing{score.listings === 1 ? ' is' : 's are'} few to go on.
+      </p>
+    </div>
+  );
+}
+
+function Verdicts({ readings, baseline }: { readings: LensReading[]; baseline?: LensReading[] }) {
+  return (
+    <ul className="plain verdicts">
+      {BOTH.map((lens) => {
+        const reading = readings.find((r) => r.lens === lens);
+        const before = baseline?.find((r) => r.lens === lens);
+        const flipped = reading && before && reading.verdict !== before.verdict;
+        return (
+          <li key={lens}>
+            <span>{LENSES[lens]}</span>
+            {reading ? <span className={`status verdict-${reading.verdict}`}>{reading.verdict === 'advance' ? 'Advance' : 'Reject'}</span> : <span className="fine">not read</span>}
+            {flipped && <span className="fine">{reading.verdict === 'advance' ? 'was reject' : 'was advance'}</span>}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function VariantCard({ variant, rank, roadmap, busy, onChoose }: { variant: Variant; rank: number; roadmap: Roadmap; busy: boolean; onChoose: () => void }) {
+  const chosen = roadmap.chosenId === variant.id;
+  return (
+    <li className={`variant ${chosen ? 'chosen' : ''}`}>
+      <p className="addition-top">
+        <span className="rank">{rank}</span>
+        {variant.byRule && <span className="badge" title="The app put this combination together by rule, to make up the number of variants you asked for.">By rule</span>}
+        <span className="effort">{variant.totalHours.toLocaleString()} of {roadmap.budgetHours.toLocaleString()} hours</span>
+      </p>
+      <h3>{variant.name}</h3>
+      <p>{variant.rationale}</p>
+      <p className="big">
+        <strong>{variant.score.passes} of {variant.score.listings}</strong> listings passed <span className={variant.lift > 0 ? 'ok' : 'fine'}>({points(variant.lift)})</span>
+      </p>
+      <PassRate score={variant.score} baseline={roadmap.current.score} />
+      <p className="fine">Shows {pct(variant.score.coverage)} of what a listing asks for on average, {points(variant.coverageLift)} on your resume today.</p>
+      <Verdicts readings={variant.readings} baseline={roadmap.current.readings} />
+      <div className="asks">
+        <p className="fine"><strong>Adds to your resume</strong></p>
+        <ul className="plain">
+          {variant.additions.map((a) => (
+            <li key={a.id}>
+              <span className="planned">Planned</span> {a.line} <span className="fine">· {FIELDS[a.field]}, {a.effortHours.toLocaleString()} hours</span>
+            </li>
+          ))}
+        </ul>
+        {variant.readings.length > 0 && (
+          <details>
+            <summary>What the readers said</summary>
+            {variant.readings.map((r) => (
+              <p key={r.lens}><strong>{LENSES[r.lens]}:</strong> {r.summary}</p>
+            ))}
+          </details>
+        )}
+        <div className="row spaced">
+          <span className="fine">{chosen ? 'This is your plan.' : ''}</span>
+          <button type="button" className={chosen ? 'secondary' : ''} disabled={busy} onClick={onChoose}>{chosen ? 'Clear choice' : 'Choose this one'}</button>
+        </div>
+      </div>
+    </li>
+  );
+}
+
+function Timeline({ roadmap }: { roadmap: Roadmap }) {
+  const plan = roadmap.plan!;
+  const variant = roadmap.variants.find((v) => v.id === roadmap.chosenId);
+  const span = Math.max(plan.weeks, roadmap.weeks);
+  return (
+    <section className="card">
+      <h2>Your plan: {variant?.name}</h2>
+      <p>
+        {plan.milestones.length} milestone{plan.milestones.length === 1 ? '' : 's'} over <strong>{plan.weeks} weeks</strong> at {roadmap.hoursPerWeek} hours a week, from {day(plan.startDate)} to {day(plan.endDate)}.
+        {plan.fitsTimeframe ? ` Your timeframe is ${roadmap.weeks} weeks, so ${roadmap.weeks - plan.weeks} are spare.` : ''}
+      </p>
+      {!plan.fitsTimeframe && <p className="error">This runs past your {roadmap.weeks}-week timeframe, because each step is rounded up to whole weeks. Raise your hours a week on the Plan page or choose a smaller variant.</p>}
+      <div className="timeline" role="img" aria-label={`Timeline of ${plan.milestones.length} milestones over ${plan.weeks} weeks`}>
+        {plan.milestones.map((m, i) => (
+          <div className="timeline-row" key={m.additionId}>
+            <span className="timeline-name">{i + 1}. {m.name}</span>
+            <div className="timeline-track">
+              <span className="timeline-bar" style={{ left: `${((m.startWeek - 1) / span) * 100}%`, width: `${((m.endWeek - m.startWeek + 1) / span) * 100}%` }} title={`Weeks ${m.startWeek} to ${m.endWeek}`} />
+              {!plan.fitsTimeframe && <span className="timeline-limit" style={{ left: `${(roadmap.weeks / span) * 100}%` }} />}
+            </div>
+          </div>
+        ))}
+        <div className="timeline-row axis"><span className="timeline-name" /><div className="timeline-track"><span>{day(plan.startDate)}</span><span>week {span}</span></div></div>
+      </div>
+      <ol className="milestones">
+        {plan.milestones.map((m) => (
+          <li key={m.additionId}>
+            <h3>{m.name} <span className="badge">{FIELDS[m.field]}</span> <span className="planned">Planned</span></h3>
+            <p className="fine">{m.startWeek === m.endWeek ? `Week ${m.startWeek}` : `Weeks ${m.startWeek} to ${m.endWeek}`} · {day(m.startDate)} to {day(m.endDate)} · {m.hours.toLocaleString()} hours</p>
+            <p>{m.what}</p>
+            {m.prerequisites.length > 0 && <p className="fine"><strong>Needs first:</strong> {m.prerequisites.join('; ')}</p>}
+            <p className="fine"><strong>Then your resume gains:</strong> {m.line}</p>
+          </li>
+        ))}
+      </ol>
+      <p className="fine">Every line stays marked as planned and your real resume is not changed. Recording a milestone as done comes in a later build. Chosen {when(plan.chosenAt)}.</p>
+    </section>
+  );
+}
+
+export function RoadmapPage({ keyConfigured }: { keyConfigured: boolean | undefined }) {
+  const [status, setStatus] = useState<RoadmapStatus>();
+  const [error, setError] = useState<string>();
+  const [doing, setDoing] = useState('');
+  const [outcome, setOutcome] = useState<string>();
+
+  const load = async () => {
+    try {
+      setStatus(await api.getRoadmap({}));
+    } catch (err) {
+      setError(message(err));
+    }
+  };
+  useEffect(() => void load(), []);
+
+  const build = async () => {
+    setError(undefined);
+    setOutcome(undefined);
+    let sent = 0;
+    let kept = 0;
+    try {
+      setDoing('Combining your additions into variants');
+      const first = await api.runRoadmapStep({ step: 'variants' });
+      first.reused ? kept++ : sent++;
+      setStatus((s) => (s ? { ...s, roadmap: first.roadmap, stale: false } : s));
+      const todo = first.roadmap.variants.flatMap((v) => BOTH.map((lens) => ({ v, lens })));
+      for (const [i, { v, lens }] of todo.entries()) {
+        setDoing(`${LENSES[lens]} reading “${v.name}” (${i + 1} of ${todo.length})`);
+        const { roadmap, reused } = await api.runRoadmapStep({ step: 'read', variantId: v.id, lens });
+        reused ? kept++ : sent++;
+        setStatus((s) => (s ? { ...s, roadmap } : s));
+      }
+      setOutcome(sent === 0 ? 'Nothing was sent or charged: every answer for these inputs was already stored.' : `Done. ${sent} request${sent === 1 ? '' : 's'} sent${kept > 0 ? `; ${kept} reused from before at no cost` : ''}.`);
+    } catch (err) {
+      setError(message(err));
+    } finally {
+      setDoing('');
+      void load();
+    }
+  };
+
+  const choose = async (variantId: string | null) => {
+    setError(undefined);
+    try {
+      const roadmap = await api.chooseVariant({ variantId });
+      setStatus((s) => (s ? { ...s, roadmap } : s));
+    } catch (err) {
+      setError(message(err));
+    }
+  };
+
+  if (!status) {
+    return (
+      <>
+        <h1>Roadmap</h1>
+        {error ? <p className="error" role="alert">{error}</p> : <p className="fine">Loading…</p>}
+      </>
+    );
+  }
+
+  const { ready, estimate } = status;
+  const roadmap = status.stale ? null : status.roadmap;
+  const blockers = [
+    (!ready.matchRun || ready.additions === 0) && (
+      <>
+        {ready.matchRun ? 'None of the additions proposed fit the switches and hours of your plan. ' : ''}Run the analysis on the <a href="#gaps">Gaps</a> page: the roadmap is built from the additions it proposes{ready.matchRun ? ', or loosen your plan on the Plan page' : ''}.
+      </>
+    ),
+    keyConfigured === false && <>Add your API key in <a href="#setup">Setup</a>.</>,
+  ].filter(Boolean);
+  const over = estimate.usd !== null && estimate.usd > estimate.capUsd;
+  const busy = doing !== '';
+
+  return (
+    <>
+      <h1>Roadmap</h1>
+      <p>Several target resumes: your resume today plus additions you could go and do, each within your <a href="#plan">plan</a>. See which does best against your listings, then turn one into a plan.</p>
+
+      <section className="card">
+        <h2>{roadmap ? 'Build again' : 'Build the roadmap'}</h2>
+        {blockers.length > 0 ? (
+          <div className="callout">
+            <strong>Before this can run:</strong>
+            <ul>{blockers.map((b, i) => <li key={i}>{b}</li>)}</ul>
+          </div>
+        ) : (
+          <>
+            <p>
+              Up to <strong>{ready.variantsWanted} variants</strong> from your <strong>{ready.additions} addition{ready.additions === 1 ? '' : 's'}</strong>, scored against <strong>{ready.listingsRead} listing{ready.listingsRead === 1 ? '' : 's'}</strong>.
+              One request combines the additions; the recruiter and the hiring manager then read each variant.
+            </p>
+            <p className="fine">
+              {estimate.usd === null ? `Up to ${estimate.requests} requests to ${estimate.model}; no price is known for that model.` : `Up to ${estimate.requests} requests to ${estimate.model}, about $${estimate.usd.toFixed(2)} at most. A run estimated above $${estimate.capUsd} is refused.`}{' '}
+              Scoring against the listings is done on this computer and costs nothing. The readers use the setting chosen on the Gaps page.
+            </p>
+            {over && <p className="error">This is above the ${estimate.capUsd} limit. Ask for fewer variants on the Plan page.</p>}
+            {status.stale && <p className="callout">Your resume, additions or plan changed since the last roadmap was built, so it is no longer shown. Build it again.</p>}
+            <div className="row spaced">
+              <p className="callout" role="status" aria-live="polite" hidden={!busy}>{doing}… This can take a minute.</p>
+              <button type="button" disabled={busy || over} onClick={() => void build()}>{roadmap ? 'Build again' : 'Build roadmap'}</button>
+            </div>
+            {outcome && !busy && <p className="callout" role="status">{outcome}</p>}
+          </>
+        )}
+        {error && <p className="error" role="alert">{error}</p>}
+      </section>
+
+      {roadmap && (
+        <>
+          <section className="card">
+            <h2>Where you stand today</h2>
+            <div className="today">
+              <div>
+                <p className="big"><strong>{roadmap.current.score.passes} of {roadmap.current.score.listings}</strong> listings passed</p>
+                <PassRate score={roadmap.current.score} />
+                <p className="fine">Your resume shows {pct(roadmap.current.score.coverage)} of what a listing asks for on average.</p>
+              </div>
+              <div>
+                <Verdicts readings={roadmap.current.readings} />
+                {roadmap.current.readings.length < 2 && <p className="fine">Run the readers on the Gaps page at this setting to compare.</p>}
+              </div>
+            </div>
+            <p className="fine">
+              <strong>How this is worked out.</strong> For each listing read, the app checks which of its requirements your resume shows (stated counts in full, something close counts half, required ones count double). A listing is “passed” when {pct(roadmap.passMark)} is shown, the mark used for “{COMPETITION[roadmap.competition]}”. The mark is a working figure, not measured, and passing a keyword screen is not an interview. Built {when(roadmap.builtAt)}.
+            </p>
+          </section>
+
+          <section className="card">
+            <h2>Variants <span className="count">{roadmap.variants.length}</span></h2>
+            <p className="fine">
+              Best first: readers who would advance it, then listings passed, then fewer hours. The dark tick on each bar is your resume today.
+              {roadmap.variants.length < ready.variantsWanted && ` You asked for ${ready.variantsWanted}; your additions only allow ${roadmap.variants.length} that honestly differ.`}
+            </p>
+            <ol className="variant-cards">
+              {roadmap.variants.map((v, i) => (
+                <VariantCard key={v.id} variant={v} rank={i + 1} roadmap={roadmap} busy={busy} onChoose={() => void choose(roadmap.chosenId === v.id ? null : v.id)} />
+              ))}
+            </ol>
+          </section>
+
+          {roadmap.plan && <Timeline roadmap={roadmap} />}
+        </>
+      )}
+    </>
+  );
+}

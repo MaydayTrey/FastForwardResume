@@ -1315,3 +1315,38 @@ ol.addition-cards { list-style: none; padding: 0; margin: 0.75rem 0; display: gr
 .addition .asks li { font-size: 0.9rem; padding: 0.1rem 0; }
 .addition .ask-share { display: inline-block; min-width: 2.6rem; font-weight: 700; }
 .consensus-statement { font-size: 1.02rem; }
+
+/* Roadmap (Sprint 7): variants, pass rate with its range, and the plan's timeline. */
+ol.variant-cards { list-style: none; padding: 0; margin: 0.75rem 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(21rem, 1fr)); gap: 1rem; }
+.variant { border: 1px solid var(--line); border-top: 4px solid var(--accent); border-radius: 8px; padding: 0.75rem 1rem 0.9rem; background: #fff; display: flex; flex-direction: column; gap: 0.4rem; box-shadow: 0 1px 4px rgba(20, 40, 70, 0.08); min-width: 0; }
+.variant.chosen { border-color: var(--ok); border-top-color: var(--ok); box-shadow: 0 0 0 2px rgba(29, 107, 69, 0.25); }
+.variant p, .variant h3 { margin: 0; }
+.variant h3 { font-size: 1.05rem; }
+.variant .rank { display: inline-flex; align-items: center; justify-content: center; width: 1.6rem; height: 1.6rem; border-radius: 50%; background: var(--accent-dark); color: #fff; font-weight: 700; font-size: 0.85rem; }
+.variant .effort { margin-left: auto; font-size: 0.85rem; font-weight: 600; color: var(--muted); }
+.variant .asks { margin-top: auto; padding-top: 0.5rem; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 0.4rem; }
+.variant .asks li { padding: 0.15rem 0; font-size: 0.92rem; }
+.variant details p { margin: 0.3rem 0; font-size: 0.92rem; }
+.big { font-size: 1.05rem; }
+.big strong { font-size: 1.35rem; }
+.planned { display: inline-block; font-size: 0.68rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: #6b4a10; background: #f3ead9; border: 1px dashed #b89a5a; border-radius: 4px; padding: 0 0.35rem; }
+.passrate .track { position: relative; height: 0.7rem; background: #e6ebf1; border-radius: 4px; margin: 0.2rem 0; }
+.passrate .range { position: absolute; top: 0; bottom: 0; background: #c3d3e6; border-radius: 4px; }
+.passrate .fill { position: absolute; left: 0; top: 0.18rem; bottom: 0.18rem; background: var(--accent); border-radius: 0 4px 4px 0; min-width: 2px; }
+.passrate .tick { position: absolute; top: -0.2rem; bottom: -0.2rem; width: 2px; background: var(--ink); }
+.passrate p { margin: 0; }
+ul.verdicts { display: flex; flex-wrap: wrap; gap: 0.3rem 1.25rem; }
+ul.verdicts li { display: flex; align-items: center; gap: 0.4rem; font-size: 0.92rem; }
+.today { display: grid; grid-template-columns: minmax(0, 28rem) 1fr; gap: 1rem 2.5rem; align-items: start; }
+@media (max-width: 760px) { .today { grid-template-columns: 1fr; } }
+.timeline { margin: 1rem 0; display: grid; gap: 0.35rem; }
+.timeline-row { display: grid; grid-template-columns: minmax(8rem, 18rem) 1fr; gap: 0.75rem; align-items: center; }
+.timeline-name { font-size: 0.9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.timeline-track { position: relative; height: 1.3rem; background: #eef2f6; border-radius: 4px; }
+.timeline-bar { position: absolute; top: 0.15rem; bottom: 0.15rem; background: var(--accent); border-radius: 4px; min-width: 4px; }
+.timeline-limit { position: absolute; top: -0.2rem; bottom: -0.2rem; width: 2px; background: var(--bad); }
+.timeline-row.axis .timeline-track { background: none; display: flex; justify-content: space-between; font-size: 0.78rem; color: var(--muted); height: auto; }
+ol.milestones { padding-left: 1.4rem; }
+ol.milestones > li { padding: 0.5rem 0 0.6rem; border-top: 1px solid var(--line); }
+ol.milestones h3 { margin: 0.1rem 0; }
+ol.milestones p { margin: 0.2rem 0; }

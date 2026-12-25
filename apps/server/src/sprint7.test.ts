@@ -1,0 +1,309 @@
+// Sprint 7 (the roadmap) through the real API and the real database. The model is a stub that answers each task.
+import { mkdtempSync, rmSync } from 'node:fs';
+import { createServer } from 'node:http';
+import type { Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createClient } from '@ffr/contract';
+import type { Client, Profile } from '@ffr/contract';
+import { ensureLocalOwner } from '@ffr/core';
+import type { ModelRequest } from '@ffr/core';
+import {
+  createApplicationRepository,
+  createBoardRepository,
+  createCatalogueRepository,
+  createCompanyRepository,
+  createRequirementsRepository,
+  createKitRepository,
+  createListingRepository,
+  createModelCallRepository,
+  createOwnerRepository,
+  createPositionRepository,
+  createProfileRepository,
+  createResumeRepository,
+  createResumeVersionRepository,
+  createSettingsRepository,
+  createTargetRepository,
+  openDatabase,
+} from '@ffr/storage';
+import type { Database } from '@ffr/storage';
+import { createApp } from './app.ts';
+import { createFileSecretStore } from './fileSecretStore.ts';
+import { createHandlers } from './handlers.ts';
+import { createLocalFileStore } from './localFileStore.ts';
+import { createTextExtractor } from './textExtractor.ts';
+
+const b64 = (value: string) => Buffer.from(value).toString('base64');
+
+const RESUME = [
+  'Ada Lovelace',
+  'Austin, TX | ada@example.com | (512) 555-0134 | linkedin.com/in/ada',
+  '',
+  'Education',
+  'University of Texas at Austin, BS Mathematics',
+  'Aug 2023 - May 2027',
+  '',
+  'Experience',
+  'Data Intern, Globex',
+  'Jun 2025 - Aug 2025',
+  '- Built weekly sales dashboards in SQL and Tableau used by forty account managers across three regions of the business.',
+  '- Cleaned and joined customer records from two systems, cutting the time to produce the monthly report from days to hours.',
+  '',
+  'Skills',
+  'SQL, Python, Tableau, Excel, statistics, public speaking, technical writing, customer research, Spanish, Git, React',
+].join('\n');
+
+const PROFILE: Profile = {
+  contact: { name: 'Ada Lovelace', email: 'ada@example.com', phone: '(512) 555-0134', location: 'Austin, TX', links: ['linkedin.com/in/ada'] },
+  summary: '',
+  education: [{ institution: 'University of Texas at Austin', credential: 'BS', field: 'Mathematics', startDate: 'Aug 2023', endDate: 'May 2027', details: [] }],
+  experience: [{ organization: 'Globex', title: 'Data Intern', location: '', startDate: 'Jun 2025', endDate: 'Aug 2025', highlights: ['Built weekly sales dashboards in SQL and Tableau.'] }],
+  projects: [],
+  skills: [{ name: 'SQL', category: 'Languages' }],
+  certifications: [],
+};
+const BODY = 'You will support the sales team with reporting and analysis. Requirements: SQL, Excel and clear writing. A degree in progress is expected. '.repeat(3);
+const LISTING_REQUIREMENTS = {
+  requirements: [
+    { kind: 'skill', name: 'SQL', importance: 'required', detail: 'You will write SQL' },
+    { kind: 'skill', name: 'Tableau', importance: 'preferred', detail: 'build Tableau dashboards' },
+    { kind: 'education', name: "Bachelor's degree", importance: 'required', detail: 'A degree in progress or completed' },
+    { kind: 'experience', name: '1+ years experience', importance: 'preferred', detail: 'One year preferred' },
+    { kind: 'certification', name: 'Tableau Desktop Specialist', importance: 'preferred', detail: 'A plus' },
+    { kind: 'project', name: 'Portfolio', importance: 'preferred', detail: 'Share a dashboard you built' },
+    { kind: 'knockout', name: 'US work authorization', importance: 'required', detail: 'No sponsorship' },
+  ],
+  minYearsExperience: 0,
+};
+// r1 SQL, r2 Bachelor's degree, r3 Tableau, r4 1+ years experience, r5 Tableau Desktop Specialist, r6 Portfolio; k1 work authorisation.
+const MATCH = {
+  requirements: [
+    { id: 'r1', coverage: 'exact', evidence: 'dashboards in SQL and Tableau', note: '' },
+    { id: 'r2', coverage: 'near', evidence: 'BS Mathematics, Aug 2023 - May 2027', note: 'Write "Bachelor of Science, expected May 2027".' },
+    { id: 'r3', coverage: 'exact', evidence: 'SQL and Tableau', note: '' },
+    { id: 'r4', coverage: 'missing', evidence: 'should be dropped', note: 'One summer internship only.' },
+    { id: 'r5', coverage: 'missing', evidence: '', note: '' },
+    // r6 is left out, and an id that was never asked about is returned.
+    { id: 'r99', coverage: 'exact', evidence: 'nothing', note: '' },
+  ],
+  knockouts: [{ id: 'k1', status: 'unknown', note: 'A resume does not say.' }],
+};
+const RECRUITER = { verdict: 'advance', summary: 'Clear match for an analyst internship. The Globex dashboards carry it.', reasons: [{ weighs: 'for', point: 'Relevant internship with numbers.', evidence: 'used by forty account managers' }, { weighs: 'against', point: 'No summary line.', evidence: 'Nothing above Education.' }] };
+const MANAGER = { verdict: 'reject', summary: 'One short internship and no project of their own. I would want to see independent work.', reasons: [{ weighs: 'against', point: 'No project shows independent work.', evidence: 'There is no Projects section.' }] };
+const ADDITIONS = {
+  additions: [
+    { field: 'certification', name: 'Tableau Desktop Specialist', what: 'Study for and sit the Tableau Desktop Specialist exam.', effortHours: 40, prerequisites: ['', 'Basic Tableau'], covers: ['g3'] },
+    { field: 'project', name: 'Sales dashboard from public retail data', what: 'Build and publish a dashboard.', effortHours: 30, prerequisites: [], covers: ['g4', 'g4', 'g99'] },
+    { field: 'work_experience', name: 'Analyst internship', what: 'Hold a second internship.', effortHours: 400, prerequisites: [], covers: ['g2'] },
+    { field: 'skill', name: 'Invented', what: 'Rests on nothing asked for.', effortHours: 10, prerequisites: [], covers: ['g77'] },
+    { field: 'bachelors', name: 'Finish the degree', what: 'Complete the BS.', effortHours: 3000, prerequisites: [], covers: ['g1'] },
+    { field: 'skill', name: 'Year of part-time analysis work', what: 'Too large for the plan.', effortHours: 5000, prerequisites: [], covers: ['g2'] },
+  ],
+};
+const RIVAL = {
+  rival: { headline: 'Third-year statistics student with one analytics internship', education: 'BS Statistics at a large state university, expected 2027', experience: ['Analytics intern at a regional retailer: weekly sales reporting in SQL'], projects: ['Public Tableau dashboard of city transit data'], skills: ['SQL', 'Tableau', 'Excel', 'Python'] },
+  areas: [
+    { area: 'results', winner: 'you', yours: 'used by forty account managers', theirs: 'No numbers given.', why: 'The resume states who used the work.', closes: ['a1'] },
+    { area: 'projects', winner: 'rival', yours: 'There is no Projects section.', theirs: 'A public dashboard.', why: 'The rival can show work; the resume cannot.', closes: ['a2', 'a2', 'a99'] },
+    { area: 'skills', winner: 'even', yours: 'SQL and Tableau', theirs: 'SQL, Tableau, Excel, Python', why: 'Both cover what most listings ask.', closes: ['a1'] },
+    { area: 'projects', winner: 'you', yours: 'repeated', theirs: 'repeated', why: 'A repeat that must be dropped.', closes: [] },
+  ],
+  winner: 'rival',
+  summary: 'The rival, narrowly. Both have one internship, but the rival can show a project.',
+};
+const CONSENSUS = { verdict: 'advance', statement: 'We would not interview on this resume. The internship is relevant but there is no independent work.', settled: 'The hiring manager\'s point about independent work outweighed the tidy first impression.', strengths: ['A relevant internship with a number attached.', ''], concerns: ['No project of their own.'], change: 'Add one project built alone and say what it does.' };
+const VARIANTS = {
+  lines: [{ id: 'a1', line: 'Tableau Desktop Specialist (certified)' }, { id: 'a2', line: 'Sales dashboard built from public retail data, published' }, { id: 'a99', line: 'never proposed' }],
+  variants: [
+    { name: 'Credential and proof', rationale: 'Both the certificate and a project.', additionIds: ['a1', 'a2'] },
+    { name: 'The same again', rationale: 'A repeat that must be dropped.', additionIds: ['a2', 'a1', 'a1'] },
+    { name: 'Never proposed', rationale: 'Uses ids that do not exist.', additionIds: ['a77'] },
+    { name: 'Too much', rationale: 'Over the hours.', additionIds: ['a1', 'a2', 'a3'] },
+  ],
+};
+const reply = (request: ModelRequest): unknown =>
+  request.system.startsWith('You plan how a job seeker') ? VARIANTS
+  // The hiring manager is won over only by a resume that shows the project.
+  : request.system.startsWith('You are the hiring manager') && request.prompt.includes('Sales dashboard built') ? { ...MANAGER, verdict: 'advance', summary: 'The published dashboard shows independent work.' }
+  :
+  request.system.startsWith('You read one US job listing') ? LISTING_REQUIREMENTS
+  : request.system.startsWith('You check a resume') ? MATCH
+  : request.system.startsWith('You are a recruiter') ? RECRUITER
+  : request.system.startsWith('You are the hiring manager') ? MANAGER
+  : request.system.startsWith('You help a job seeker see') ? RIVAL
+  : request.system.startsWith('Two people who have each read') ? CONSENSUS
+  : ADDITIONS;
+const step = async (input: Parameters<typeof api.runAnalysisStep>[0]) => (await api.runAnalysisStep(input)).analysis;
+const sentTo = (start: string) => modelRequests.filter((r) => r.system.startsWith(start));
+
+let server: Server;
+let database: Database;
+let api: Client;
+let dir: string;
+let resumeId = '';
+const modelRequests: ModelRequest[] = [];
+
+beforeAll(async () => {
+  dir = mkdtempSync(join(tmpdir(), 'ffr-sprint7-'));
+  database = await openDatabase();
+  const clock = () => new Date();
+  const owner = await ensureLocalOwner(createOwnerRepository(database.db), clock, () => crypto.randomUUID());
+  let port = 0;
+  const app = createApp({
+    handlers: createHandlers({
+      settings: createSettingsRepository(database.db),
+      secrets: createFileSecretStore(join(dir, 'secrets.json')),
+      resumes: createResumeRepository(database.db),
+      profiles: createProfileRepository(database.db),
+      targets: createTargetRepository(database.db),
+      versions: createResumeVersionRepository(database.db),
+      companies: createCompanyRepository(database.db),
+      positions: createPositionRepository(database.db),
+      applications: createApplicationRepository(database.db),
+      listings: createListingRepository(database.db),
+      boards: createBoardRepository(database.db),
+      catalogue: createCatalogueRepository(database.db),
+      requirements: createRequirementsRepository(database.db),
+      kits: createKitRepository(database.db),
+      http: { getJson: async () => { throw new Error('No network in tests.'); } },
+      modelCalls: createModelCallRepository(database.db),
+      provider: {
+        complete: async (request) => {
+          modelRequests.push(request);
+          return { output: reply(request), model: request.model, inputTokens: 1200, outputTokens: 400 };
+        },
+      },
+      extractor: createTextExtractor(),
+      files: createLocalFileStore(join(dir, 'uploads')),
+      clock,
+      newId: () => crypto.randomUUID(),
+      environmentKey: () => 'test-key-from-environment',
+      model: 'claude-opus-5-6',
+      appVersion: 'test',
+      dataDirectory: dir,
+    }),
+    context: async () => ({ owner }),
+    allowedHosts: () => [`127.0.0.1:${port}`],
+  });
+  server = createServer((req, res) => void app(req, res));
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  port = (server.address() as AddressInfo).port;
+  api = createClient(`http://127.0.0.1:${port}`);
+
+  const resume = await api.uploadResume({ fileName: 'ada.txt', contentBase64: b64(RESUME) });
+  resumeId = resume.id;
+  await api.confirmResumeText({ resumeId, text: resume.extractedText });
+}, 60_000);
+
+afterAll(async () => {
+  await new Promise((resolve) => server.close(resolve));
+  await database.close();
+  rmSync(dir, { recursive: true, force: true });
+});
+
+
+const run = async (input: Parameters<typeof api.runRoadmapStep>[0]) => (await api.runRoadmapStep(input)).roadmap;
+
+describe('before the roadmap', () => {
+  it('needs the gap analysis and its additions', async () => {
+    await api.saveTarget({ title: 'Data Analyst', level: 'entry', employmentType: 'internship', arrangements: ['remote'], location: '' });
+    await api.saveProfile({ resumeId, data: PROFILE });
+    for (const company of ['Initech', 'Hooli', 'Vandelay']) {
+      await api.addListing({ title: 'Data Analyst Intern', company, link: '', location: '', arrangement: null, text: `${BODY} ${company}.`, origin: 'pasted', sourceFileName: '' });
+    }
+    await api.acknowledgePrivacyNotice({ version: (await api.getPrivacyNotice({})).version });
+    await api.extractRequirements({ limit: 5, skip: [] });
+    // 26 weeks at 10 hours: 260 hours. Degrees and work experience are off.
+    await api.saveInvestmentPlan({ timeframe: { amount: 6, unit: 'months' }, hoursPerWeek: 10, skills: true, education: { certification: true, bachelors: false, masters: false, college: '' }, projects: true, workExperience: false, variants: 3 });
+    expect(await api.getRoadmap({})).toMatchObject({ roadmap: null, stale: false, ready: { additions: 0, matchRun: false, listingsRead: 3, variantsWanted: 3 } });
+    await expect(run({ step: 'variants' })).rejects.toMatchObject({ code: 'roadmap_not_ready' });
+
+    for (const step of ['match', 'recruiter', 'hiring_manager', 'additions'] as const) await api.runAnalysisStep({ step });
+    modelRequests.length = 0;
+    const status = await api.getRoadmap({});
+    // The certificate and the project fit; the 5,000-hour addition does not and is left out.
+    expect(status).toMatchObject({ ready: { additions: 2, matchRun: true }, estimate: { model: 'claude-opus-5-6', capUsd: 5, requests: 7 } });
+    expect(status.estimate.usd).toBeGreaterThan(0.05);
+    expect(status.estimate.usd).toBeLessThan(1);
+    expect(modelRequests).toHaveLength(0);
+  });
+});
+
+describe('variants (RR-21)', () => {
+  it('are distinct, within the hours, made only of proposed additions, and marked with the line each would add', async () => {
+    const roadmap = await run({ step: 'variants' });
+    expect(roadmap).toMatchObject({ title: 'Data Analyst', competition: 'typical', passMark: 0.65, budgetHours: 260, hoursPerWeek: 10, chosenId: null, plan: null });
+    // The repeat, the unknown ids and the one over the hours are dropped; the app makes up the number where it honestly can.
+    expect(roadmap.variants.map((v) => [v.name, v.byRule, v.additions.map((a) => a.id), v.totalHours])).toEqual([
+      ['Credential and proof', false, ['a1', 'a2'], 70],
+      ['The single biggest gap', true, ['a1'], 40],
+    ]);
+    expect(roadmap.variants[0]!.additions.map((a) => a.line)).toEqual(['Tableau Desktop Specialist (certified)', 'Sales dashboard built from public retail data, published']);
+    const [sent] = sentTo('You plan how a job seeker');
+    expect(sent!.prompt).toContain('a1 | certification | Tableau Desktop Specialist | 40 hours | answers: Tableau Desktop Specialist');
+    expect(sent!.prompt).toContain('Hours available in total: 260');
+    // The resume is not sent to combine additions.
+    for (const absent of ['Ada', 'Globex', 'ada@example.com']) expect(sent!.prompt).not.toContain(absent);
+  });
+});
+
+describe('scoring (RR-22)', () => {
+  it('scores the current resume and each variant against every listing by rule, with a range and the lift', async () => {
+    const { roadmap } = await api.getRoadmap({});
+    // Each listing: SQL and Tableau shown, the degree nearly, three things missing: 4 of 8 by weight, under the 65% mark.
+    expect(roadmap!.current.score).toMatchObject({ listings: 3, passes: 0, passRate: 0, coverage: 0.5 });
+    const [both, cert] = roadmap!.variants;
+    expect(both!.score).toMatchObject({ listings: 3, passes: 3, passRate: 1, coverage: 0.75 });
+    expect(both).toMatchObject({ lift: 1, coverageLift: 0.25 });
+    expect(cert!.score).toMatchObject({ passes: 0, coverage: 0.625 });
+    // Three listings say little: the range is wide.
+    expect(both!.score.low).toBeLessThan(0.5);
+    expect(roadmap!.current.score.high).toBeGreaterThan(0.5);
+    expect(roadmap!.current.readings.map((r) => [r.lens, r.verdict])).toEqual([['recruiter', 'advance'], ['hiring_manager', 'reject']]);
+  });
+
+  it('has the two readers read each variant as if its additions were done, and ranks by the result', async () => {
+    modelRequests.length = 0;
+    let roadmap = await run({ step: 'read', variantId: 'v2', lens: 'hiring_manager' });
+    for (const [variantId, lens] of [['v2', 'recruiter'], ['v1', 'recruiter'], ['v1', 'hiring_manager']] as const) roadmap = await run({ step: 'read', variantId, lens });
+    expect(roadmap.variants.map((v) => [v.id, v.readings.map((r) => r.verdict)])).toEqual([['v1', ['advance', 'advance']], ['v2', ['advance', 'reject']]]);
+    const sent = sentTo('You are the hiring manager').at(-1)!;
+    expect(sent.prompt).toContain('ADDED SINCE\n- Tableau Desktop Specialist (certified)\n- Sales dashboard built from public retail data, published');
+    expect(sent.prompt).toContain('Bar: Between 25 and 100 people applied');
+    for (const secret of ['ada@example.com', '555-0134']) expect(sent.prompt).not.toContain(secret);
+    expect(modelRequests).toHaveLength(4);
+    // The same reading again is not paid for twice.
+    expect((await api.runRoadmapStep({ step: 'read', variantId: 'v1', lens: 'recruiter' })).reused).toBe(true);
+    expect((await api.runRoadmapStep({ step: 'variants' })).reused).toBe(true);
+    expect((await api.getRoadmap({})).roadmap!.variants[0]!.readings).toHaveLength(2);
+    await expect(run({ step: 'read', variantId: 'v9', lens: 'recruiter' })).rejects.toMatchObject({ code: 'not_found' });
+  });
+});
+
+describe('the plan (RR-23)', () => {
+  it('lays the chosen variant out as milestones across the timeframe', async () => {
+    const roadmap = await api.chooseVariant({ variantId: 'v1' });
+    expect(roadmap.chosenId).toBe('v1');
+    expect(roadmap.plan).toMatchObject({ weeks: 7, fitsTimeframe: true });
+    expect(roadmap.plan!.milestones.map((m) => [m.name, m.hours, m.startWeek, m.endWeek])).toEqual([
+      ['Tableau Desktop Specialist', 40, 1, 4],
+      ['Sales dashboard from public retail data', 30, 5, 7],
+    ]);
+    expect(roadmap.plan!.milestones[0]!.startDate).toBe(roadmap.plan!.startDate);
+    expect(roadmap.plan!.milestones[1]!.endDate).toBe(roadmap.plan!.endDate);
+    expect((await api.chooseVariant({ variantId: null })).plan).toBeNull();
+    await expect(api.chooseVariant({ variantId: 'v9' })).rejects.toMatchObject({ code: 'not_found' });
+    // The real resume is untouched throughout.
+    expect((await api.getGapAnalysis({})).stale).toBe(false);
+  });
+
+  it('goes out of date when the plan changes', async () => {
+    await api.saveInvestmentPlan({ timeframe: { amount: 6, unit: 'months' }, hoursPerWeek: 5, skills: true, education: { certification: true, bachelors: false, masters: false, college: '' }, projects: true, workExperience: false, variants: 3 });
+    expect((await api.getRoadmap({})).stale).toBe(true);
+    await expect(run({ step: 'read', variantId: 'v1', lens: 'recruiter' })).rejects.toMatchObject({ code: 'roadmap_not_ready' });
+    expect((await run({ step: 'variants' })).hoursPerWeek).toBe(5);
+    expect((await api.getRoadmap({})).stale).toBe(false);
+  });
+});

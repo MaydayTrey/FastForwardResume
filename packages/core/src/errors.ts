@@ -26,6 +26,8 @@ export type CoreErrorCode =
   | 'already_applied'
   | 'listing_too_short'
   | 'analysis_not_ready'
+  | 'roadmap_not_ready'
+  | 'over_cost_cap'
   | 'notice_not_acknowledged'
   | 'api_key_missing'
   | 'api_key_rejected'

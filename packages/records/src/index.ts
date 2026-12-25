@@ -1068,3 +1068,95 @@ export const GapAnalysisStatusSchema = z.object({
   estimate: z.object({ model: text(80), usd: z.number().nonnegative().nullable() }),
 });
 export type GapAnalysisStatus = z.infer<typeof GapAnalysisStatusSchema>;
+
+// ---- M6 Variants: the roadmap (RR-21, RR-22, RR-23) -------------------------
+
+/** How a resume fares against the listings read, worked out by rule from their requirements. */
+export const ListingScoreSchema = z.object({
+  /** Listings that could be judged: those with at least one requirement the match covers. */
+  listings: z.number().int().nonnegative(),
+  /** Listings whose keyword screen the resume would pass. */
+  passes: z.number().int().nonnegative(),
+  passRate: z.number().min(0).max(1),
+  /** The 95% range for the pass rate, given how few listings there are. */
+  low: z.number().min(0).max(1),
+  high: z.number().min(0).max(1),
+  /** The average share of each listing's requirements the resume shows, required ones counted double. */
+  coverage: z.number().min(0).max(1),
+});
+export type ListingScore = z.infer<typeof ListingScoreSchema>;
+
+/** A target resume: the current resume plus planned additions (RR-21). Existing history is never altered. */
+export const VariantSchema = z.object({
+  id: text(40),
+  name: text(80),
+  rationale: text(320),
+  /** True when the app, not the model, put this combination together to make up the number. */
+  byRule: z.boolean(),
+  /** The additions, each still only planned, with the line it would add to the resume once done. */
+  additions: z.array(AdditionSchema.extend({ line: text(240) })).min(1).max(MAX_ADDITIONS),
+  totalHours: z.number().int().positive(),
+  score: ListingScoreSchema,
+  /** passRate and coverage less the current resume's. */
+  lift: z.number().min(-1).max(1),
+  coverageLift: z.number().min(-1).max(1),
+  /** The two readers on this variant, read as if the additions were done. Empty until read. */
+  readings: z.array(LensReadingSchema).max(2),
+});
+export type Variant = z.infer<typeof VariantSchema>;
+
+/** One step of the chosen variant, laid out in time (RR-23). */
+export const MilestoneSchema = z.object({
+  additionId: text(40),
+  name: text(120),
+  field: AdditionFieldSchema,
+  what: text(400),
+  line: text(240),
+  hours: z.number().int().positive(),
+  /** Weeks from the start, counted from 1. */
+  startWeek: z.number().int().positive(),
+  endWeek: z.number().int().positive(),
+  startDate: DateOnlySchema,
+  endDate: DateOnlySchema,
+  prerequisites: z.array(text(160)).max(6),
+});
+export type Milestone = z.infer<typeof MilestoneSchema>;
+
+export const RoadmapStepSchema = z.enum(['variants', 'read']);
+export type RoadmapStep = z.infer<typeof RoadmapStepSchema>;
+
+export const RoadmapSchema = z.object({
+  title: text(160),
+  /** What it was built from. A change in any of these makes it out of date. */
+  basis: z.object({ resumeId: z.uuid(), resumeConfirmedAt: Timestamp, additionsRanAt: Timestamp, planSavedAt: Timestamp.nullable() }),
+  competition: CompetitionSchema,
+  /** The share of a listing's requirements a resume must show to pass its keyword screen at this setting. */
+  passMark: z.number().min(0).max(1),
+  budgetHours: z.number().int().positive(),
+  hoursPerWeek: z.number().int().positive(),
+  weeks: z.number().int().positive(),
+  current: z.object({ score: ListingScoreSchema, readings: z.array(LensReadingSchema).max(2) }),
+  /** Best first. */
+  variants: z.array(VariantSchema).max(10),
+  chosenId: text(40).nullable(),
+  plan: z
+    .object({ startDate: DateOnlySchema, endDate: DateOnlySchema, weeks: z.number().int().positive(), fitsTimeframe: z.boolean(), milestones: z.array(MilestoneSchema).max(MAX_ADDITIONS), chosenAt: Timestamp })
+    .nullable(),
+  builtAt: Timestamp,
+});
+export type Roadmap = z.infer<typeof RoadmapSchema>;
+
+export const RoadmapStatusSchema = z.object({
+  roadmap: RoadmapSchema.nullable(),
+  /** True when the resume, the additions or the plan changed since it was built. */
+  stale: z.boolean(),
+  ready: z.object({
+    /** Additions proposed on the Gaps page that the plan's switches and hours allow. */
+    additions: z.number().int().nonnegative(),
+    matchRun: z.boolean(),
+    listingsRead: z.number().int().nonnegative(),
+    variantsWanted: z.number().int().positive(),
+  }),
+  estimate: z.object({ model: text(80), usd: z.number().nonnegative().nullable(), capUsd: z.number().positive(), requests: z.number().int().nonnegative() }),
+});
+export type RoadmapStatus = z.infer<typeof RoadmapStatusSchema>;

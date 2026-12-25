@@ -3,6 +3,7 @@ import { api } from './api.ts';
 import { ApplicationsPage } from './pages/Applications.tsx';
 import { ApplyPage } from './pages/Apply.tsx';
 import { GapsPage } from './pages/Gaps.tsx';
+import { RoadmapPage } from './pages/Roadmap.tsx';
 import { PlanPage } from './pages/Plan.tsx';
 import { ListingsPage } from './pages/Listings.tsx';
 import { OutcomesPage } from './pages/Outcomes.tsx';
@@ -23,6 +24,7 @@ const PAGES = [
   { id: 'applications', label: 'Applications' },
   { id: 'outcomes', label: 'Outcomes' },
   { id: 'plan', label: 'Plan' },
+  { id: 'roadmap', label: 'Roadmap' },
 ] as const;
 type PageId = (typeof PAGES)[number]['id'];
 
@@ -86,6 +88,7 @@ export function App() {
         {page === 'applications' && <ApplicationsPage go={go} />}
         {page === 'outcomes' && <OutcomesPage go={go} />}
         {page === 'plan' && <PlanPage />}
+        {page === 'roadmap' && <RoadmapPage keyConfigured={keyConfigured} />}
       </main>
     </>
   );

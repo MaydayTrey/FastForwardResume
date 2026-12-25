@@ -479,7 +479,7 @@ export function GapsPage({ keyConfigured }: { keyConfigured: boolean | undefined
               </li>
             ))}
           </ol>
-          <p className="fine">Choosing between these and laying them out over time is the roadmap, which comes in the next build.</p>
+          <p className="fine">To combine these into target resumes, see which does best and lay one out over time, go to the <a href="#roadmap">Roadmap</a> page.</p>
         </section>
       )}
     </>

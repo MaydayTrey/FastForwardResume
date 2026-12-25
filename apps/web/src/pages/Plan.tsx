@@ -58,9 +58,8 @@ export function PlanPage() {
       <h1>Plan</h1>
       <p>Say how much time you can put in and which parts of your resume may change.</p>
       <p className="callout">
-        <strong>Saving this does not produce resumes yet.</strong> These are the settings the roadmap will work within.
-        The resume variants and the plan to reach them arrive with the roadmap, in a later build. Nothing here is sent
-        anywhere.
+        These are the settings the roadmap works within. Saving them sends nothing anywhere. To get the resume
+        variants and a plan to reach one, save here and then build them on the <a href="#roadmap">Roadmap</a> page.
       </p>
       <form onSubmit={save}>
         <section className="card">
@@ -127,7 +126,7 @@ export function PlanPage() {
 
         <div className="row spaced">
           <p className={saved ? 'ok' : 'fine'} role="status">
-            {saved ? 'Saved. The roadmap will use these settings when it is built; there is nothing more to see yet.' : record.savedAt ? `Last saved ${when(record.savedAt)}.` : 'These are the starting values; nothing is saved yet.'}
+            {saved ? 'Saved. Build or rebuild your variants on the Roadmap page to use these settings.' : record.savedAt ? `Last saved ${when(record.savedAt)}.` : 'These are the starting values; nothing is saved yet.'}
           </p>
           <button type="submit" disabled={busy}>Save plan</button>
         </div>

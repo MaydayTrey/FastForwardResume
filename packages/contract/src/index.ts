@@ -6,6 +6,10 @@
 import { z } from 'zod';
 import {
   AnalysisStepSchema,
+  LensSchema,
+  RoadmapSchema,
+  RoadmapStatusSchema,
+  RoadmapStepSchema,
   CompetitionSchema,
   GapAnalysisSchema,
   GapAnalysisStatusSchema,
@@ -288,6 +292,10 @@ export const contract = {
   getParserView: route('POST', '/api/resume/parser-view', z.object({ resumeId: z.uuid() }).strict(), ParserViewSchema),
 
   // M6 Investment and what may change (RR-19)
+  // M6 Variants: the roadmap (RR-21, RR-22, RR-23)
+  getRoadmap: route('GET', '/api/roadmap', NoInput, RoadmapStatusSchema),
+  runRoadmapStep: route('POST', '/api/roadmap/run', z.object({ step: RoadmapStepSchema, variantId: z.string().max(40).optional(), lens: LensSchema.optional() }).strict(), z.object({ roadmap: RoadmapSchema, reused: z.boolean() })),
+  chooseVariant: route('POST', '/api/roadmap/choose', z.object({ variantId: z.string().max(40).nullable() }).strict(), RoadmapSchema),
   getInvestmentPlan: route('GET', '/api/plan', NoInput, InvestmentPlanRecordSchema),
   saveInvestmentPlan: route('PUT', '/api/plan', InvestmentPlanSchema, InvestmentPlanRecordSchema),
 

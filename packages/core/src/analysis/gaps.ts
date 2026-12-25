@@ -40,7 +40,7 @@ const RIVAL_AREAS: RivalArea[] = ['skills', 'experience', 'projects', 'education
 export const MAX_BENCHMARK_REQUIREMENTS = 40;
 export const MAX_BENCHMARK_KNOCKOUTS = 15;
 
-interface Benchmark {
+export interface Benchmark {
   sampleSize: number;
   requirements: (Pattern & { key: string })[];
   knockouts: (Pattern & { key: string })[];
@@ -65,12 +65,15 @@ const item = (prefix: string, sampleSize: number) => (p: Pattern, index: number)
   percent: Math.round(((p.required + p.preferred) / Math.max(1, sampleSize)) * 100),
 });
 
-async function benchmarkOf(deps: AnalysisDeps, ownerId: OwnerId): Promise<Benchmark> {
+/** The benchmark's requirements as the readers are sent them. */
+export const requirementItemsOf = (benchmark: Benchmark): BenchmarkItem[] => benchmark.requirements.map(item('r', benchmark.sampleSize));
+
+export async function benchmarkOf(deps: AnalysisDeps, ownerId: OwnerId): Promise<Benchmark> {
   const [listings, records] = await Promise.all([deps.listings.list(ownerId), deps.requirements.list(ownerId)]);
   return buildBenchmark(buildPatternReport(listings, records, ''));
 }
 
-async function stored(deps: AnalysisDeps, ownerId: OwnerId): Promise<GapAnalysis | undefined> {
+export async function storedGapAnalysis(deps: Pick<AnalysisDeps, 'settings'>, ownerId: OwnerId): Promise<GapAnalysis | undefined> {
   const parsed = GapAnalysisSchema.safeParse(await deps.settings.get(ownerId, KEY));
   return parsed.success ? parsed.data : undefined;
 }
@@ -84,7 +87,7 @@ const INSTRUCTIONS = 6 * 900 + 2500 + 700;
 const OUTPUT_TOKENS = 3500 + 900 + 900 + 3000 + 1800 + 700;
 
 export async function getGapAnalysisStatus(deps: AnalysisDeps, model: Pick<ModelDeps, 'model'>, ownerId: OwnerId): Promise<GapAnalysisStatus> {
-  const [resume, target, analysis, records] = await Promise.all([deps.resumes.latest(ownerId), deps.targets.get(ownerId), stored(deps, ownerId), deps.requirements.list(ownerId)]);
+  const [resume, target, analysis, records] = await Promise.all([deps.resumes.latest(ownerId), deps.targets.get(ownerId), storedGapAnalysis(deps, ownerId), deps.requirements.list(ownerId)]);
   const profile = resume ? await deps.profiles.get(ownerId, resume.id) : undefined;
   const price = PRICES[model.model];
   const inputTokens = INSTRUCTIONS + Math.round(((resume?.extractedText.length ?? 0) * 5 + JSON.stringify(profile?.data ?? {}).length) / CHARS_PER_TOKEN);
@@ -96,7 +99,7 @@ export async function getGapAnalysisStatus(deps: AnalysisDeps, model: Pick<Model
   };
 }
 
-const FIELDS_OF = (plan: InvestmentPlan): AdditionField[] => [
+export const fieldsOfPlan = (plan: InvestmentPlan): AdditionField[] => [
   ...(plan.skills ? (['skill'] as const) : []),
   ...(plan.education.certification ? (['certification'] as const) : []),
   ...(plan.education.bachelors ? (['bachelors'] as const) : []),
@@ -120,7 +123,7 @@ export async function runAnalysisStep(deps: AnalysisDeps, model: ModelDeps, owne
     throw new CoreError('analysis_not_ready', 'No listings have been read yet. Collect listings, then choose "Read listings" on the Patterns page.');
   }
 
-  const before = await stored(deps, ownerId);
+  const before = await storedGapAnalysis(deps, ownerId);
   // A changed resume starts a new analysis: nothing from the old text is carried over.
   const analysis: GapAnalysis = sameResume(before, resume)
     ? { ...before!, title: target.title }
@@ -225,7 +228,7 @@ export async function runAnalysisStep(deps: AnalysisDeps, model: ModelDeps, owne
     const profile = await deps.profiles.get(ownerId, resume.id);
     if (!profile) throw new CoreError('profile_missing', 'Build your profile from your resume first, on the Profile page.');
     const { plan, totalHours } = await getInvestmentPlan(deps, ownerId);
-    const fields = FIELDS_OF(plan);
+    const fields = fieldsOfPlan(plan);
     const open = analysis.match.matches.filter((m) => m.coverage !== 'exact');
     const gaps = open.map((m, i) => ({ id: `g${i + 1}`, kind: m.kind, name: m.name, percent: Math.round(m.share * 100), coverage: m.coverage as 'near' | 'missing' }));
     let items: Addition[] = [];
