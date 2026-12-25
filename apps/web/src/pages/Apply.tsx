@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
-import type { ApplicantDetails, ApplicationKit, Arrangement, KitQuestionId } from '@ffr/contract';
+import type { ApplicantDetails, ApplicationKit, Arrangement, KitQuestionId, TailoredResume } from '@ffr/contract';
 import { api } from '../api.ts';
 import { day, message, today, when } from '../util.ts';
 import { ARRANGEMENT_LABELS, entries } from './trackerLabels.ts';
@@ -29,6 +29,73 @@ const YES_NO = [['', 'Not answered'], ['yes', 'Yes'], ['no', 'No']] as const;
 const dates = (start: string, end: string) => [start, end].filter(Boolean).join(' - ');
 
 /** RR-41 and RR-42: everything one application form asks for, ready to copy, and one button to log it. */
+/** RR-45: a truthful reorder of the resume for this listing, reviewed and then saved as a version. */
+function Tailor({ listingId, company, keyConfigured, disabled, onSaved }: { listingId: string; company: string; keyConfigured: boolean | undefined; disabled: boolean; onSaved: (versionId: string) => Promise<void> }) {
+  const [draft, setDraft] = useState<TailoredResume>();
+  const [text, setText] = useState('');
+  const [name, setName] = useState(`For ${company || 'this listing'}`.slice(0, 80));
+  const [busy, setBusy] = useState('');
+  const [error, setError] = useState<string>();
+  const [saved, setSaved] = useState<string>();
+  const act = async (what: string, action: () => Promise<void>) => {
+    setBusy(what);
+    setError(undefined);
+    try {
+      await action();
+    } catch (err) {
+      setError(message(err));
+    } finally {
+      setBusy('');
+    }
+  };
+  const still = draft ? draft.unverified.filter((u) => text.includes(u)) : [];
+  return (
+    <div className="tailor">
+      <h3>Tailor it to this listing</h3>
+      {!draft && (
+        <>
+          <p className="fine">Reorders and re-emphasises your resume for this listing: the most relevant parts first, the rest trimmed. It may not add anything you have not done. One request; the listing and your resume without email and phone are sent. Nothing is saved until you save it.</p>
+          {keyConfigured === false && <p className="fine">Add your API key in <a href="#setup">Setup</a> first.</p>}
+          <button type="button" className="secondary" disabled={disabled || busy !== '' || keyConfigured === false} onClick={() => void act('draft', async () => { const d = await api.tailorResume({ listingId }); setDraft(d); setText(d.text); setSaved(undefined); })}>
+            {busy === 'draft' ? 'Tailoring… this can take a minute' : 'Tailor my resume to this listing'}
+          </button>
+        </>
+      )}
+      {draft && (
+        <>
+          {draft.changes.length > 0 && (
+            <>
+              <p className="fine"><strong>What changed</strong></p>
+              <ul>{draft.changes.map((c, i) => <li key={i}>{c}</li>)}</ul>
+            </>
+          )}
+          {still.length > 0 ? (
+            <p className="callout warn"><strong>Check these before saving.</strong> They are in the draft but not in your resume, so they may be invented: {still.map((u) => `“${u}”`).join(', ')}. Remove or correct anything that is not true. (Found by a simple comparison; some may be harmless rewording.)</p>
+          ) : (
+            <p className="fine">Every number and name in the draft is also in your resume.</p>
+          )}
+          <label className="field wide">
+            <span>The tailored resume. Read it through and edit it; it goes out under your name.</span>
+            <textarea rows={22} value={text} onChange={(e) => setText(e.target.value)} />
+          </label>
+          <div className="row spaced">
+            <label className="field">
+              <span>Save as version</span>
+              <input type="text" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />
+            </label>
+            <span>
+              <button type="button" className="secondary" disabled={busy !== ''} onClick={() => setDraft(undefined)}>Discard</button>{' '}
+              <button type="button" disabled={busy !== '' || name.trim() === '' || text.trim().length < 20} onClick={() => void act('save', async () => { const v = await api.saveTailoredVersion({ listingId, name, text }); await onSaved(v.id); setSaved(v.name); setDraft(undefined); })}>Save and attach this version</button>
+            </span>
+          </div>
+        </>
+      )}
+      {saved && <p className="ok" role="status">Saved as “{saved}” and chosen for this application. Paste its text into your resume file before attaching: the app does not produce the file itself.</p>}
+      {error && <p className="error" role="alert">{error}</p>}
+    </div>
+  );
+}
+
 export function ApplyPage({ listingId, keyConfigured }: { listingId: string; keyConfigured: boolean | undefined }) {
   const [kit, setKit] = useState<ApplicationKit>();
   const [details, setDetails] = useState<ApplicantDetails>();
@@ -136,6 +203,7 @@ export function ApplyPage({ listingId, keyConfigured }: { listingId: string; key
             {version && <p className="fine">Attach the file <strong>{version.fileName}</strong>. {applied ? 'A copy of this version was kept with the application.' : 'A copy of this version is kept when you log the application.'}</p>}
           </>
         )}
+        {!applied && <Tailor listingId={listingId} company={kit.listing.company} keyConfigured={keyConfigured} disabled={busy !== ''} onSaved={async (versionId) => show(await api.chooseKitResume({ listingId, resumeVersionId: versionId }))} />}
       </section>
 
       <section className="card">

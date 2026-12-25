@@ -2,6 +2,13 @@ import type { CollectionProgress, Handlers, IndexProgress } from '@ffr/contract'
 import {
   getGapAnalysisStatus,
   getRoadmapStatus,
+  completeMilestone,
+  exportRoadmap,
+  tailorResume,
+  saveTailoredVersion,
+  getListingFreshness,
+  saveListingMaxAge,
+  tidyListings,
   runRoadmapStep,
   chooseVariant,
   runAnalysisStep,
@@ -192,6 +199,7 @@ export function createHandlers(deps: Dependencies): Handlers<RequestContext> {
     settings,
     clock,
   };
+  const freshnessDeps = { listings: deps.listings, settings, clock, keptListingIds: async (ownerId: string) => (await deps.kits.list(ownerId)).map((k) => k.listingId) };
   const analysisDeps: AnalysisDeps = { resumes: deps.resumes, profiles: deps.profiles, targets: deps.targets, listings: deps.listings, requirements: deps.requirements, settings, clock };
   const fileOf = (input: { fileName: string; contentBase64: string }) => ({
     fileName: input.fileName,
@@ -359,6 +367,13 @@ export function createHandlers(deps: Dependencies): Handlers<RequestContext> {
     getRoadmap: (_input, { owner }) => getRoadmapStatus(analysisDeps, modelDeps, owner.id),
     runRoadmapStep: (input, { owner }) => runRoadmapStep(analysisDeps, modelDeps, owner.id, input),
     chooseVariant: ({ variantId }, { owner }) => chooseVariant(analysisDeps, owner.id, variantId),
+    completeMilestone: (input, { owner }) => completeMilestone({ ...analysisDeps, versions: deps.versions, newId: deps.newId }, owner.id, input),
+    exportRoadmap: ({ variantId }, { owner }) => exportRoadmap(analysisDeps, owner.id, variantId),
+    tailorResume: ({ listingId }, { owner }) => tailorResume({ ...versionDeps, listings: deps.listings }, modelDeps, owner.id, listingId),
+    saveTailoredVersion: (input, { owner }) => saveTailoredVersion({ ...versionDeps, listings: deps.listings }, owner.id, input),
+    getListingFreshness: (_input, { owner }) => getListingFreshness(freshnessDeps, owner.id),
+    saveListingMaxAge: ({ maxAgeDays }, { owner }) => saveListingMaxAge(freshnessDeps, owner.id, maxAgeDays),
+    tidyListings: (input, { owner }) => tidyListings(freshnessDeps, owner.id, input),
     getInvestmentPlan: (_input, { owner }) => getInvestmentPlan(kitDeps, owner.id),
     saveInvestmentPlan: (input, { owner }) => saveInvestmentPlan(kitDeps, owner.id, input),
 

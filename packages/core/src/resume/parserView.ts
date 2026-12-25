@@ -59,6 +59,15 @@ export function withoutContact(text: string): string {
   return text.replace(new RegExp(EMAIL.source, 'g'), '[email]').replace(new RegExp(PHONE.source, 'g'), '[phone]');
 }
 
+/** Puts back the email addresses and phone numbers that `withoutContact` replaced, in order. */
+export function restoreContact(original: string, masked: string): string {
+  const emails = original.match(new RegExp(EMAIL.source, 'g')) ?? [];
+  const phones = original.match(new RegExp(PHONE.source, 'g')) ?? [];
+  let e = 0;
+  let p = 0;
+  return masked.replace(/\[email\]/g, () => emails[e++] ?? emails.at(-1) ?? '').replace(/\[phone\]/g, () => phones[p++] ?? phones.at(-1) ?? '');
+}
+
 const words = (text: string) => (text.match(/\S+/g) ?? []).length;
 
 export function buildParserView(resume: Pick<Resume, 'id' | 'extractedText' | 'kind'>): ParserView {

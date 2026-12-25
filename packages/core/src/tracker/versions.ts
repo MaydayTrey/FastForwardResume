@@ -56,6 +56,32 @@ export async function createVersion(
   return version;
 }
 
+/**
+ * A version whose text is not the uploaded file's: a milestone recorded as done
+ * (RR-24) or a resume tailored to a listing (RR-45). A name already taken gets a number.
+ */
+export async function createVersionFromText(
+  deps: VersionDeps,
+  ownerId: OwnerId,
+  input: { resumeId: string; name: string; milestone: string; text: string; numberIfTaken?: boolean },
+): Promise<ResumeVersion> {
+  const resume = await deps.resumes.get(ownerId, input.resumeId);
+  if (!resume) throw new CoreError('not_found', 'That resume no longer exists.');
+  const text = normaliseText(input.text);
+  if (text.length < 20) throw new CoreError('no_text_found', 'The resume text is empty.');
+  if (text.length > MAX_RESUME_TEXT) throw new CoreError('text_too_long', 'That is too much text for a resume. Shorten it and try again.');
+  let name = input.name.trim().replace(/\s+/g, ' ').slice(0, MAX_VERSION_NAME);
+  if (input.numberIfTaken) {
+    const taken = new Set((await deps.versions.list(ownerId)).map((v) => v.name.toLowerCase()));
+    const base = name.slice(0, MAX_VERSION_NAME - 5);
+    for (let n = 2; taken.has(name.toLowerCase()) && n < 100; n++) name = `${base} (${n})`;
+  }
+  const now = deps.clock().toISOString();
+  const version: ResumeVersion = { id: deps.newId(), name: await checkedName(deps, ownerId, name), resumeId: resume.id, fileName: resume.fileName, kind: resume.kind, text, milestone: input.milestone.trim().slice(0, 160), createdAt: now, updatedAt: now };
+  await deps.versions.create(ownerId, version);
+  return version;
+}
+
 /** RR-26: rename a version or correct its text. Snapshots already taken are not affected (RR-38). */
 export async function updateVersion(
   deps: VersionDeps,

@@ -8,6 +8,9 @@ import {
   AnalysisStepSchema,
   LensSchema,
   RoadmapSchema,
+  RoadmapExportSchema,
+  TailoredResumeSchema,
+  ListingFreshnessSchema,
   RoadmapStatusSchema,
   RoadmapStepSchema,
   CompetitionSchema,
@@ -296,6 +299,15 @@ export const contract = {
   getRoadmap: route('GET', '/api/roadmap', NoInput, RoadmapStatusSchema),
   runRoadmapStep: route('POST', '/api/roadmap/run', z.object({ step: RoadmapStepSchema, variantId: z.string().max(40).optional(), lens: LensSchema.optional() }).strict(), z.object({ roadmap: RoadmapSchema, reused: z.boolean() })),
   chooseVariant: route('POST', '/api/roadmap/choose', z.object({ variantId: z.string().max(40).nullable() }).strict(), RoadmapSchema),
+  completeMilestone: route('POST', '/api/roadmap/complete', z.object({ additionId: z.string().max(40), line: z.string().max(400) }).strict(), z.object({ roadmap: RoadmapSchema, version: ResumeVersionSchema })),
+  exportRoadmap: route('POST', '/api/roadmap/export', z.object({ variantId: z.string().max(40) }).strict(), RoadmapExportSchema),
+  // Tailoring a resume to one listing (RR-45)
+  tailorResume: route('POST', '/api/tailor', z.object({ listingId: z.uuid() }).strict(), TailoredResumeSchema),
+  saveTailoredVersion: route('POST', '/api/tailor/save', z.object({ listingId: z.uuid(), name: z.string().max(200), text: z.string().max(80_000) }).strict(), ResumeVersionSchema),
+  // Keeping listings fresh (RR-13)
+  getListingFreshness: route('GET', '/api/listings/freshness', NoInput, ListingFreshnessSchema),
+  saveListingMaxAge: route('PUT', '/api/listings/freshness', z.object({ maxAgeDays: z.number().int() }).strict(), ListingFreshnessSchema),
+  tidyListings: route('POST', '/api/listings/tidy', z.object({ duplicates: z.boolean(), old: z.boolean() }).strict(), z.object({ removedDuplicates: z.number().int().nonnegative(), removedOld: z.number().int().nonnegative(), freshness: ListingFreshnessSchema })),
   getInvestmentPlan: route('GET', '/api/plan', NoInput, InvestmentPlanRecordSchema),
   saveInvestmentPlan: route('PUT', '/api/plan', InvestmentPlanSchema, InvestmentPlanRecordSchema),
 

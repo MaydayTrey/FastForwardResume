@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import type { Arrangement, KitState, Listing, ListingDraft, ListingImport, ListingRequirements } from '@ffr/contract';
+import type { Arrangement, KitState, Listing, ListingDraft, ListingFreshness, ListingImport, ListingRequirements } from '@ffr/contract';
 import type { Go } from '../App.tsx';
 import { api } from '../api.ts';
 import { day, fileToBase64, message, when } from '../util.ts';
@@ -24,6 +24,9 @@ export function ListingsPage({ go }: { go: Go }) {
   const [place, setPlace] = useState('');
   const [arrangement, setArrangement] = useState<Arrangement | 'none' | ''>('');
   const [hideApplied, setHideApplied] = useState(false);
+  const [fresh, setFresh] = useState<ListingFreshness>();
+  const [maxAge, setMaxAge] = useState('');
+  const [onlyOld, setOnlyOld] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const [notice, setNotice] = useState<string>();
@@ -36,6 +39,7 @@ export function ListingsPage({ go }: { go: Go }) {
       .then((r) => {
         setListings(r.listings);
         setKits(new Map(r.kits.map((k) => [k.listingId, k])));
+        return api.getListingFreshness({}).then((f) => { setFresh(f); setMaxAge(String(f.maxAgeDays)); });
       })
       .catch((err) => setError(message(err)));
   useEffect(() => void load(), []);
@@ -95,12 +99,24 @@ export function ListingsPage({ go }: { go: Go }) {
   const oldest = within === '' ? '' : new Date(Date.now() - Number(within) * 86_400_000).toISOString().slice(0, 10);
   // RR-40: every word typed must appear, in any order, so "data intern" finds "Data Analyst Intern".
   const has = (text: string, typed: string) => typed.toLowerCase().split(/\s+/).filter(Boolean).every((word) => text.toLowerCase().includes(word));
-  const filtering = title.trim() !== '' || place.trim() !== '' || arrangement !== '' || within !== '' || hideApplied;
+  const oldDays = new Map((fresh?.old ?? []).map((o) => [o.id, o.days]));
+  const tidy = (duplicates: boolean, old: boolean) => {
+    const count = duplicates ? (fresh?.duplicates ?? []).reduce((n, g) => n + g.remove.length, 0) : (fresh?.old ?? []).length;
+    if (!window.confirm(`Remove ${count} listing${count === 1 ? '' : 's'}${duplicates ? ' that look like copies' : ' older than the limit'}? What was read from them goes too. This cannot be undone.`)) return;
+    void run(async () => {
+      const r = await api.tidyListings({ duplicates, old });
+      setNotice(`Removed ${r.removedDuplicates + r.removedOld} listing${r.removedDuplicates + r.removedOld === 1 ? '' : 's'}.`);
+      setOnlyOld(false);
+      await load();
+    });
+  };
+  const filtering = onlyOld || title.trim() !== '' || place.trim() !== '' || arrangement !== '' || within !== '' || hideApplied;
   const shown = (listings ?? [])
     .filter((l) => oldest === '' || (l.postedOn !== null && l.postedOn >= oldest))
     .filter((l) => has(`${l.title} ${l.company}`, title) && has(l.location, place))
     .filter((l) => arrangement === '' || (arrangement === 'none' ? l.arrangement === null : l.arrangement === arrangement))
     .filter((l) => !hideApplied || !kits.get(l.id)?.applicationId)
+    .filter((l) => !onlyOld || oldDays.has(l.id))
     .sort((a, b) => (order === 'posted' ? (b.postedOn ?? '').localeCompare(a.postedOn ?? '') : 0));
 
   return (
@@ -242,10 +258,29 @@ export function ListingsPage({ go }: { go: Go }) {
             </label>
           </div>
         )}
+        {fresh && listings && listings.length > 0 && (
+          <div className="callout freshness">
+            <p>
+              <strong>Keeping these fresh.</strong>{' '}
+              {fresh.old.length === 0 ? `None is older than ${fresh.maxAgeDays} days.` : `${fresh.old.length} ${fresh.old.length === 1 ? 'is' : 'are'} older than ${fresh.maxAgeDays} days and may be closed.`}{' '}
+              {fresh.duplicates.length === 0 ? 'No job is held twice.' : `${fresh.duplicates.reduce((n, g) => n + g.remove.length, 0)} look like copies of a job already held (same company, title and place, found through another source).`}
+            </p>
+            <div className="row">
+              <label className="field">
+                <span>Flag when older than (days)</span>
+                <input type="number" min={7} max={365} value={maxAge} onChange={(e) => setMaxAge(e.target.value)} onBlur={() => { const n = Number(maxAge); if (n !== fresh.maxAgeDays) api.saveListingMaxAge({ maxAgeDays: n }).then(setFresh).catch((err) => { setError(message(err)); setMaxAge(String(fresh.maxAgeDays)); }); }} />
+              </label>
+              {fresh.old.length > 0 && <label><input type="checkbox" checked={onlyOld} onChange={(e) => setOnlyOld(e.target.checked)} /> Show only the old ones</label>}
+              {fresh.duplicates.length > 0 && <button type="button" className="secondary" disabled={busy} onClick={() => void tidy(true, false)}>Remove the copies</button>}
+              {fresh.old.length > 0 && <button type="button" className="secondary" disabled={busy} onClick={() => void tidy(false, true)}>Remove the old ones</button>}
+            </div>
+            <p className="fine">Age is counted from the day the employer posted it, or the day it was collected when that is not known. A listing you have started an application for is never removed. To bring in new postings, run “Collect” above with “refresh” ticked.</p>
+          </div>
+        )}
         {listings && listings.length > 0 && filtering && (
           <p className="fine" role="status">
             Showing {shown.length} of {listings.length}.{within !== '' && ' Listings with no posted date are hidden.'}{' '}
-            <button type="button" className="link" onClick={() => { setTitle(''); setPlace(''); setArrangement(''); setWithin(''); setHideApplied(false); }}>Clear filters</button>
+            <button type="button" className="link" onClick={() => { setTitle(''); setPlace(''); setArrangement(''); setWithin(''); setHideApplied(false); setOnlyOld(false); }}>Clear filters</button>
           </p>
         )}
         {listings && listings.length > 0 && (
@@ -261,7 +296,7 @@ export function ListingsPage({ go }: { go: Go }) {
             </thead>
             <tbody>
               {shown.map((l) => (
-                <ListingRows key={l.id} listing={l} kit={kits.get(l.id)} open={open === l.id} onToggle={() => setOpen(open === l.id ? undefined : l.id)} onDelete={() => remove(l)} />
+                <ListingRows key={l.id} listing={l} oldDays={oldDays.get(l.id)} kit={kits.get(l.id)} open={open === l.id} onToggle={() => setOpen(open === l.id ? undefined : l.id)} onDelete={() => remove(l)} />
               ))}
             </tbody>
           </table>
@@ -271,7 +306,7 @@ export function ListingsPage({ go }: { go: Go }) {
   );
 }
 
-function ListingRows({ listing, kit, open, onToggle, onDelete }: { listing: Listing; kit: KitState | undefined; open: boolean; onToggle: () => void; onDelete: () => void }) {
+function ListingRows({ listing, oldDays, kit, open, onToggle, onDelete }: { listing: Listing; oldDays: number | undefined; kit: KitState | undefined; open: boolean; onToggle: () => void; onDelete: () => void }) {
   const [requirements, setRequirements] = useState<ListingRequirements | null>();
   useEffect(() => {
     if (!open) return;
@@ -285,6 +320,7 @@ function ListingRows({ listing, kit, open, onToggle, onDelete }: { listing: List
       <tr>
         <th scope="row">
           {listing.title}
+          {oldDays !== undefined && <> <span className="status status-withdrawn" title="Older than your limit; it may be closed.">{oldDays} days old</span></>}
           {kit?.applicationId && <span className="status status-applied">Applied</span>}
           {listing.location && <><br /><span className="fine">{listing.location}</span></>}
         </th>

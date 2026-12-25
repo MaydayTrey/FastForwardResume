@@ -1350,3 +1350,23 @@ ol.milestones { padding-left: 1.4rem; }
 ol.milestones > li { padding: 0.5rem 0 0.6rem; border-top: 1px solid var(--line); }
 ol.milestones h3 { margin: 0.1rem 0; }
 ol.milestones p { margin: 0.2rem 0; }
+
+/* Sprint 8: recording progress, export, tailoring, fresh listings, lenses side by side. */
+ol.milestones > li.done h3 { color: var(--muted); }
+.timeline-bar.done { background: var(--ok); }
+.tailor { margin-top: 1rem; padding-top: 0.75rem; border-top: 1px solid var(--line); }
+.tailor textarea { font-family: Consolas, 'Courier New', monospace; font-size: 0.88rem; width: 100%; }
+.callout.warn { background: #fdf3dc; border-left: 4px solid #b7791f; }
+.freshness .row { display: flex; flex-wrap: wrap; gap: 0.75rem 1.25rem; align-items: end; }
+.freshness input[type='number'] { width: 6rem; }
+.compare { margin: 0.5rem 0 1.25rem; overflow-x: auto; }
+.compare table.data th[scope='row'] { white-space: nowrap; vertical-align: top; }
+.compare table.data td { vertical-align: top; width: 30%; }
+.compare tr.differs > * { background: #fdf3dc; }
+.badge.differ { background: #b7791f; color: #fff; margin-left: 0.3rem; }
+@media print {
+  header, nav, button, .noprint { display: none !important; }
+  main:has(.printable) > :not(.printable) { display: none !important; }
+  body, .card { background: #fff; box-shadow: none; border: none; }
+  main { max-width: none; padding: 0; }
+}

@@ -1119,6 +1119,10 @@ export const MilestoneSchema = z.object({
   startDate: DateOnlySchema,
   endDate: DateOnlySchema,
   prerequisites: z.array(text(160)).max(6),
+  /** Set when the user records it as done (RR-24): the line as it then went on the resume, and the version made. */
+  completedAt: Timestamp.nullable().default(null),
+  resumeLine: text(240).default(''),
+  versionId: z.uuid().nullable().default(null),
 });
 export type Milestone = z.infer<typeof MilestoneSchema>;
 
@@ -1160,3 +1164,33 @@ export const RoadmapStatusSchema = z.object({
   estimate: z.object({ model: text(80), usd: z.number().nonnegative().nullable(), capUsd: z.number().positive(), requests: z.number().int().nonnegative() }),
 });
 export type RoadmapStatus = z.infer<typeof RoadmapStatusSchema>;
+
+/** A roadmap variant or plan written out as a file (RR-25). */
+export const RoadmapExportSchema = z.object({ fileName: text(120), markdown: text(60_000) });
+export type RoadmapExport = z.infer<typeof RoadmapExportSchema>;
+
+// ---- Tailoring a resume to one listing (RR-45) ------------------------------
+
+/** The user's resume reordered and re-emphasised for one listing. A draft until the user saves it as a version. */
+export const TailoredResumeSchema = z.object({
+  listingId: z.uuid(),
+  text: text(MAX_RESUME_TEXT),
+  /** What was moved or re-emphasised, in plain words. */
+  changes: z.array(text(240)).max(8),
+  /** Numbers and names in the draft that are not in the original resume. Found by rule; the user must check them. */
+  unverified: z.array(text(80)).max(20),
+});
+export type TailoredResume = z.infer<typeof TailoredResumeSchema>;
+
+// ---- Keeping listings fresh (RR-13) -----------------------------------------
+
+export const LISTING_MAX_AGE_DAYS_DEFAULT = 45;
+
+export const ListingFreshnessSchema = z.object({
+  /** A listing older than this is flagged. Counted from the day it was posted, or collected if that is not known. */
+  maxAgeDays: z.number().int().min(7).max(365),
+  old: z.array(z.object({ id: z.uuid(), days: z.number().int().nonnegative() })).max(20000),
+  /** Listings that look like the same job held more than once: the one to keep and the copies. */
+  duplicates: z.array(z.object({ keep: z.uuid(), remove: z.array(z.uuid()).min(1).max(50) })).max(5000),
+});
+export type ListingFreshness = z.infer<typeof ListingFreshnessSchema>;

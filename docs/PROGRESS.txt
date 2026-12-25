@@ -889,6 +889,37 @@ API key has been available during development.
   - What remains is the spec's "Later" list (Should and Could stories).
     Its order is to be agreed with the owner before any is built.
 
+24 Dec 2026 (night) - Sprint 8 scope agreed and built (awaiting review)
+  - The owner chose "finish the loop" from three options: RR-24, RR-45,
+    RR-25, RR-13, RR-18 (19 points), on branch sprint-8.
+  - RR-24 record progress: on the Roadmap plan, "I have done this" lets
+    the user word the line truthfully; it is placed in its section of a
+    new resume version ("After: <milestone>"). Each later milestone
+    builds on the version before it. The uploaded resume is not changed,
+    so the analysis does not go stale; to analyse the new resume the user
+    uploads it as usual.
+  - RR-25 export: a variant, or the chosen variant with its plan, as a
+    Markdown file made on this computer, with (done) and (planned) on
+    every line; "Print or save as PDF" prints only the plan.
+  - RR-45 tailor: on a listing's application page, one request reorders
+    and re-emphasises the resume for that listing (resume.tailor; sent
+    without email and phone, which are put back afterwards). It may not
+    add anything. Code lists every number and name in the draft that the
+    resume does not contain, for the user to check. Nothing is saved until
+    the user saves it as a version, which is then chosen for that kit.
+    Adzuna listings and short excerpts are refused. Notice raised to 11.
+  - RR-13 fresh listings: a listing older than a set age (default 45
+    days, from the posted date or else the collected date) is flagged;
+    the same job held twice through two sources is found by company,
+    title and place. Removal is the user's click; a listing with an
+    application kit is never removed. Decision: duplicates are not
+    removed automatically at the end of a collection run.
+  - RR-18 lenses side by side: a table on the Gaps page puts the keyword
+    match, the recruiter and the hiring manager in columns, marks the
+    verdict row when they differ and says what the difference means.
+  - 298 tests pass. Seen on a throwaway copy with a stand-in model.
+    Tailoring has not been run against the real model.
+
 
 3. How the concepts have developed
 ----------------------------------

@@ -42,6 +42,8 @@ export { extractRequirementsTask } from './listings/extractRequirementsTask.ts';
 
 export * from './variants/plan.ts';
 export * from './variants/roadmap.ts';
+export * from './resume/tailor.ts';
+export * from './listings/freshness.ts';
 export { proposeVariantsTask } from './variants/tasks.ts';
 
 export * from './analysis/gaps.ts';

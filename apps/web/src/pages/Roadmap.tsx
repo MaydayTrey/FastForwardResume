@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { AdditionField, Competition, Lens, LensReading, ListingScore, Roadmap, RoadmapStatus, Variant } from '@ffr/contract';
+import type { AdditionField, Competition, Lens, LensReading, ListingScore, Milestone, Roadmap, RoadmapStatus, Variant } from '@ffr/contract';
 import { api } from '../api.ts';
 import { message, when } from '../util.ts';
 
@@ -52,6 +52,20 @@ function Verdicts({ readings, baseline }: { readings: LensReading[]; baseline?: 
   );
 }
 
+/** Saves text as a file from the browser; nothing is sent anywhere. */
+function download(fileName: string, text: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: 'text/markdown;charset=utf-8' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = fileName;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+const exportVariant = async (variantId: string) => {
+  const file = await api.exportRoadmap({ variantId });
+  download(file.fileName, file.markdown);
+};
+
 function VariantCard({ variant, rank, roadmap, busy, onChoose }: { variant: Variant; rank: number; roadmap: Roadmap; busy: boolean; onChoose: () => void }) {
   const chosen = roadmap.chosenId === variant.id;
   return (
@@ -83,7 +97,7 @@ function VariantCard({ variant, rank, roadmap, busy, onChoose }: { variant: Vari
           </details>
         )}
         <div className="row spaced">
-          <span className="fine">{chosen ? 'This is your plan.' : ''}</span>
+          <button type="button" className="link" onClick={() => void exportVariant(variant.id)}>Download (.md)</button>
           <button type="button" className={chosen ? 'secondary' : ''} disabled={busy} onClick={onChoose}>{chosen ? 'Clear choice' : 'Choose this one'}</button>
         </div>
       </div>
@@ -91,13 +105,64 @@ function VariantCard({ variant, rank, roadmap, busy, onChoose }: { variant: Vari
   );
 }
 
-function Timeline({ roadmap }: { roadmap: Roadmap }) {
+/** RR-24: one milestone, with the line it adds. Recording it as done makes a real resume version. */
+function MilestoneItem({ m, onDone }: { m: Milestone; onDone: (roadmap: Roadmap, versionName: string) => void }) {
+  const [line, setLine] = useState(m.line);
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  const record = async () => {
+    setBusy(true);
+    setError(undefined);
+    try {
+      const { roadmap, version } = await api.completeMilestone({ additionId: m.additionId, line });
+      onDone(roadmap, version.name);
+    } catch (err) {
+      setError(message(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const done = m.completedAt !== null;
+  return (
+    <li className={done ? 'done' : ''}>
+      <h3>{m.name} <span className="badge">{FIELDS[m.field]}</span> {done ? <span className="status verdict-advance">Done</span> : <span className="planned">Planned</span>}</h3>
+      <p className="fine">{m.startWeek === m.endWeek ? `Week ${m.startWeek}` : `Weeks ${m.startWeek} to ${m.endWeek}`} · {day(m.startDate)} to {day(m.endDate)} · {m.hours.toLocaleString()} hours</p>
+      <p>{m.what}</p>
+      {m.prerequisites.length > 0 && <p className="fine"><strong>Needs first:</strong> {m.prerequisites.join('; ')}</p>}
+      {done ? (
+        <p className="fine"><strong>On your resume since {when(m.completedAt!)}:</strong> {m.resumeLine}. Kept as a resume version; see the <a href="#resume">Resume</a> page.</p>
+      ) : !open ? (
+        <p className="fine noprint"><strong>Then your resume gains:</strong> {m.line} <button type="button" className="link" onClick={() => setOpen(true)}>I have done this</button></p>
+      ) : (
+        <div className="callout noprint">
+          <label className="field">
+            <span>The line as it should now read on your resume. Make it true: what you actually did, with real names and dates.</span>
+            <input type="text" value={line} maxLength={240} onChange={(e) => setLine(e.target.value)} />
+          </label>
+          <div className="row spaced">
+            <span className="fine">This saves a new resume version with the line under {SECTION[m.field]}. Your uploaded resume is not changed.</span>
+            <span>
+              <button type="button" className="secondary" disabled={busy} onClick={() => setOpen(false)}>Cancel</button>{' '}
+              <button type="button" disabled={busy || line.trim().length < 2} onClick={() => void record()}>Record as done</button>
+            </span>
+          </div>
+          {error && <p className="error" role="alert">{error}</p>}
+        </div>
+      )}
+    </li>
+  );
+}
+
+function Timeline({ roadmap, onChange }: { roadmap: Roadmap; onChange: (roadmap: Roadmap) => void }) {
+  const [saved, setSaved] = useState<string>();
+  const doneCount = roadmap.plan!.milestones.filter((m) => m.completedAt).length;
   const plan = roadmap.plan!;
   const variant = roadmap.variants.find((v) => v.id === roadmap.chosenId);
   const span = Math.max(plan.weeks, roadmap.weeks);
   return (
-    <section className="card">
-      <h2>Your plan: {variant?.name}</h2>
+    <section className="card printable">
+      <h2>Your plan: {variant?.name} <span className="count">{doneCount} of {roadmap.plan!.milestones.length} done</span></h2>
       <p>
         {plan.milestones.length} milestone{plan.milestones.length === 1 ? '' : 's'} over <strong>{plan.weeks} weeks</strong> at {roadmap.hoursPerWeek} hours a week, from {day(plan.startDate)} to {day(plan.endDate)}.
         {plan.fitsTimeframe ? ` Your timeframe is ${roadmap.weeks} weeks, so ${roadmap.weeks - plan.weeks} are spare.` : ''}
@@ -108,7 +173,7 @@ function Timeline({ roadmap }: { roadmap: Roadmap }) {
           <div className="timeline-row" key={m.additionId}>
             <span className="timeline-name">{i + 1}. {m.name}</span>
             <div className="timeline-track">
-              <span className="timeline-bar" style={{ left: `${((m.startWeek - 1) / span) * 100}%`, width: `${((m.endWeek - m.startWeek + 1) / span) * 100}%` }} title={`Weeks ${m.startWeek} to ${m.endWeek}`} />
+              <span className={`timeline-bar ${m.completedAt ? 'done' : ''}`} style={{ left: `${((m.startWeek - 1) / span) * 100}%`, width: `${((m.endWeek - m.startWeek + 1) / span) * 100}%` }} title={`Weeks ${m.startWeek} to ${m.endWeek}`} />
               {!plan.fitsTimeframe && <span className="timeline-limit" style={{ left: `${(roadmap.weeks / span) * 100}%` }} />}
             </div>
           </div>
@@ -117,16 +182,17 @@ function Timeline({ roadmap }: { roadmap: Roadmap }) {
       </div>
       <ol className="milestones">
         {plan.milestones.map((m) => (
-          <li key={m.additionId}>
-            <h3>{m.name} <span className="badge">{FIELDS[m.field]}</span> <span className="planned">Planned</span></h3>
-            <p className="fine">{m.startWeek === m.endWeek ? `Week ${m.startWeek}` : `Weeks ${m.startWeek} to ${m.endWeek}`} · {day(m.startDate)} to {day(m.endDate)} · {m.hours.toLocaleString()} hours</p>
-            <p>{m.what}</p>
-            {m.prerequisites.length > 0 && <p className="fine"><strong>Needs first:</strong> {m.prerequisites.join('; ')}</p>}
-            <p className="fine"><strong>Then your resume gains:</strong> {m.line}</p>
-          </li>
+          <MilestoneItem key={m.additionId + (m.completedAt ?? '')} m={m} onDone={(next, name) => { onChange(next); setSaved(name); }} />
         ))}
       </ol>
-      <p className="fine">Every line stays marked as planned and your real resume is not changed. Recording a milestone as done comes in a later build. Chosen {when(plan.chosenAt)}.</p>
+      {saved && <p className="ok" role="status">Saved as the resume version “{saved}”. You can attach it to applications and edit it on the Resume page.</p>}
+      <div className="row spaced noprint">
+        <span className="fine">A line stays marked as planned until you record it as done. Chosen {when(plan.chosenAt)}.</span>
+        <span>
+          {variant && <button type="button" className="secondary" onClick={() => void exportVariant(variant.id)}>Download plan (.md)</button>}{' '}
+          <button type="button" className="secondary" onClick={() => window.print()}>Print or save as PDF</button>
+        </span>
+      </div>
     </section>
   );
 }
@@ -269,7 +335,7 @@ export function RoadmapPage({ keyConfigured }: { keyConfigured: boolean | undefi
             </ol>
           </section>
 
-          {roadmap.plan && <Timeline roadmap={roadmap} />}
+          {roadmap.plan && <Timeline roadmap={roadmap} onChange={(next) => setStatus((s) => (s ? { ...s, roadmap: next } : s))} />}
         </>
       )}
     </>

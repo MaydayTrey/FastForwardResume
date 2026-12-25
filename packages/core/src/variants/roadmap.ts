@@ -1,5 +1,5 @@
-import { RoadmapSchema } from '@ffr/records';
-import type { Addition, AdditionField, Coverage, Lens, LensReading, ListingRequirements, ListingScore, Milestone, Roadmap, RoadmapStatus, RoadmapStep, Variant } from '@ffr/records';
+import { MAX_VERSION_NAME, RoadmapSchema } from '@ffr/records';
+import type { Addition, AdditionField, Coverage, ResumeVersion, RoadmapExport, Lens, LensReading, ListingRequirements, ListingScore, Milestone, Roadmap, RoadmapStatus, RoadmapStep, Variant } from '@ffr/records';
 import { benchmarkOf, fieldsOfPlan, requirementItemsOf, storedGapAnalysis } from '../analysis/gaps.ts';
 import type { AnalysisDeps } from '../analysis/gaps.ts';
 import { isGeneralTrait, isStandardCondition } from '../analysis/knockouts.ts';
@@ -11,6 +11,8 @@ import type { ModelDeps } from '../model/runModelTask.ts';
 import type { OwnerId } from '../ports.ts';
 import { withoutContact } from '../resume/parserView.ts';
 import { localDate } from '../tracker/dates.ts';
+import { createVersionFromText } from '../tracker/versions.ts';
+import type { VersionDeps } from '../tracker/versions.ts';
 import { getInvestmentPlan } from './plan.ts';
 import { proposeVariantsTask } from './tasks.ts';
 
@@ -172,7 +174,13 @@ const isHeading = (line: string, pattern: RegExp) => line.trim().length <= 40 &&
  * readers: the real resume is never changed.
  */
 export function variantResumeText(resumeText: string, variant: Pick<Variant, 'additions'>): string {
-  const lines = withoutContact(resumeText).split('\n');
+  return placeLines(withoutContact(resumeText), variant.additions);
+}
+
+/** Places each line in the resume section its field belongs to; a section the resume lacks is added under its usual heading. */
+export function placeLines(resumeText: string, additions: { field: AdditionField; line: string }[]): string {
+  const variant = { additions };
+  const lines = resumeText.split('\n');
   const missing: string[] = [];
   for (const section of SECTIONS) {
     const added = variant.additions.filter((a) => section.fields.includes(a.field)).map((a) => a.line);
@@ -328,7 +336,7 @@ export function layOut(variant: Pick<Variant, 'additions'>, hoursPerWeek: number
     const startWeek = Math.floor(hours / hoursPerWeek) + 1;
     hours += a.effortHours;
     const endWeek = Math.max(startWeek, Math.ceil(hours / hoursPerWeek));
-    return { additionId: a.id, name: a.name, field: a.field, what: a.what, line: a.line, hours: a.effortHours, startWeek, endWeek, startDate: addDays(startDate, (startWeek - 1) * 7), endDate: addDays(startDate, endWeek * 7 - 1), prerequisites: a.prerequisites };
+    return { additionId: a.id, name: a.name, field: a.field, what: a.what, line: a.line, hours: a.effortHours, startWeek, endWeek, startDate: addDays(startDate, (startWeek - 1) * 7), endDate: addDays(startDate, endWeek * 7 - 1), prerequisites: a.prerequisites, completedAt: null, resumeLine: '', versionId: null };
   });
 }
 
@@ -341,7 +349,85 @@ export async function chooseVariant(deps: RoadmapDeps, ownerId: OwnerId, variant
   if (!variant) throw new CoreError('not_found', 'That variant is not in the roadmap.');
   const now = deps.clock();
   const startDate = localDate(now);
-  const milestones = layOut(variant, roadmap.hoursPerWeek, startDate);
+  // Choosing again keeps what was already recorded as done.
+  const done = new Map((roadmap.plan?.milestones ?? []).filter((m) => m.completedAt).map((m) => [m.additionId, m]));
+  const milestones = layOut(variant, roadmap.hoursPerWeek, startDate).map((m) => {
+    const was = done.get(m.additionId);
+    return was ? { ...m, completedAt: was.completedAt, resumeLine: was.resumeLine, versionId: was.versionId } : m;
+  });
   const weeks = milestones.at(-1)!.endWeek;
   return save(deps, ownerId, { ...roadmap, chosenId: variant.id, plan: { startDate, endDate: milestones.at(-1)!.endDate, weeks, fitsTimeframe: weeks <= roadmap.weeks, milestones, chosenAt: now.toISOString() } });
+}
+
+/**
+ * RR-24: a milestone recorded as done. Its line, as the user now words it,
+ * goes into a new resume version in the section it belongs to; later
+ * milestones build on that version. The uploaded resume itself is not changed.
+ */
+export async function completeMilestone(deps: RoadmapDeps & Pick<VersionDeps, 'versions' | 'newId'>, ownerId: OwnerId, input: { additionId: string; line: string }): Promise<{ roadmap: Roadmap; version: ResumeVersion }> {
+  const roadmap = await stored(deps, ownerId);
+  if (!roadmap?.plan) throw new CoreError('roadmap_not_ready', 'Choose a variant first; its milestones are what you record as done.');
+  const milestone = roadmap.plan.milestones.find((m) => m.additionId === input.additionId);
+  if (!milestone) throw new CoreError('not_found', 'That milestone is not in your plan.');
+  if (milestone.completedAt) throw new CoreError('roadmap_not_ready', 'That milestone is already recorded as done. Edit its line on the Versions page.');
+  const line = input.line.trim().replace(/\s+/g, ' ');
+  if (line.length < 2 || line.length > 240) throw new CoreError('no_text_found', 'Write the line as it should appear on your resume, in up to 240 characters.');
+  const resume = await deps.resumes.get(ownerId, roadmap.basis.resumeId);
+  if (!resume) throw new CoreError('not_found', 'The resume this roadmap was built from no longer exists.');
+  // Build on the version the last recorded milestone made, so the lines add up.
+  const last = roadmap.plan.milestones.filter((m) => m.versionId && m.completedAt).sort((a, b) => b.completedAt!.localeCompare(a.completedAt!))[0];
+  const base = (last && (await deps.versions.get(ownerId, last.versionId!))?.text) || resume.extractedText;
+  const version = await createVersionFromText(deps, ownerId, {
+    resumeId: resume.id,
+    name: `After: ${milestone.name}`.slice(0, MAX_VERSION_NAME),
+    milestone: milestone.name,
+    text: placeLines(base, [{ field: milestone.field, line }]),
+    numberIfTaken: true,
+  });
+  const at = deps.clock().toISOString();
+  const milestones = roadmap.plan.milestones.map((m) => (m.additionId === milestone.additionId ? { ...m, completedAt: at, resumeLine: line, versionId: version.id } : m));
+  return { roadmap: await save(deps, ownerId, { ...roadmap, plan: { ...roadmap.plan, milestones } }), version };
+}
+
+const FIELD_NAMES: Record<AdditionField, string> = { skill: 'Skill', certification: 'Certification', bachelors: "Bachelor's degree", masters: "Master's degree", project: 'Project', work_experience: 'Work experience' };
+const percent = (share: number) => `${Math.round(share * 100)}%`;
+
+/** RR-25: one variant, and its plan if it is the chosen one, as Markdown. Every line not yet done is marked planned. */
+export function roadmapMarkdown(roadmap: Roadmap, variantId: string): RoadmapExport {
+  const variant = roadmap.variants.find((v) => v.id === variantId);
+  if (!variant) throw new CoreError('not_found', 'That variant is not in the roadmap.');
+  const plan = roadmap.chosenId === variant.id ? roadmap.plan : null;
+  const done = new Map((plan?.milestones ?? []).filter((m) => m.completedAt).map((m) => [m.additionId, m]));
+  const verdict = (readings: Variant['readings']) => (readings.length ? readings.map((r) => `${r.lens === 'recruiter' ? 'recruiter' : 'hiring manager'}: ${r.verdict}`).join(', ') : 'not read');
+  const out = [
+    `# ${variant.name}`,
+    '',
+    `A target resume for **${roadmap.title}**. This is a plan, not a record: every line marked (planned) has not been done yet.`,
+    '',
+    variant.rationale,
+    '',
+    `- Hours: ${variant.totalHours} of ${roadmap.budgetHours} available`,
+    `- Shows ${percent(variant.score.coverage)} of what the listings ask for (today: ${percent(roadmap.current.score.coverage)}), a strong match on ${variant.score.passes} of ${variant.score.listings} listings (today: ${roadmap.current.score.passes})`,
+    `- Readers, as a model of a recruiter and a hiring manager: ${verdict(variant.readings)} (today: ${verdict(roadmap.current.readings)})`,
+    '',
+    '## Lines this adds to the resume',
+    '',
+    ...variant.additions.map((a) => `- ${done.get(a.id)?.resumeLine || a.line} ${done.has(a.id) ? '(done)' : '(planned)'} · ${FIELD_NAMES[a.field]}, ${a.effortHours} hours`),
+  ];
+  if (plan) {
+    out.push('', '## Plan', '', `${plan.weeks} weeks at ${roadmap.hoursPerWeek} hours a week, ${plan.startDate} to ${plan.endDate}.`, '');
+    plan.milestones.forEach((m, i) => {
+      out.push(`${i + 1}. **${m.name}** ${m.completedAt ? '(done)' : '(planned)'} · weeks ${m.startWeek} to ${m.endWeek}, ${m.startDate} to ${m.endDate}, ${m.hours} hours`, `   ${m.what}`);
+      if (m.prerequisites.length > 0) out.push(`   Needs first: ${m.prerequisites.join('; ')}`);
+    });
+  }
+  out.push('', '---', 'Scores are estimates made by rule and by a model from the listings collected; they are not predictions of an employer\'s decision.');
+  const slug = variant.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'variant';
+  return { fileName: `${plan ? 'plan' : 'variant'}-${slug}.md`, markdown: out.join('\n') };
+}
+
+export async function exportRoadmap(deps: RoadmapDeps, ownerId: OwnerId, variantId: string): Promise<RoadmapExport> {
+  const roadmap = await stored(deps, ownerId);
+  if (!roadmap) throw new CoreError('roadmap_not_ready', 'Build the variants first.');
+  return roadmapMarkdown(roadmap, variantId);
 }

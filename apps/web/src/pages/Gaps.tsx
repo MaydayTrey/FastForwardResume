@@ -106,6 +106,68 @@ function Consensus({ readings }: { readings: LensReading[] }) {
   );
 }
 
+/**
+ * RR-18: the lenses side by side. The keyword match counts requirements; the
+ * two readers judge the whole page. A row where they pull apart is marked.
+ */
+function LensCompare({ analysis }: { analysis: GapAnalysis }) {
+  const recruiter = analysis.readings.find((r) => r.lens === 'recruiter');
+  const manager = analysis.readings.find((r) => r.lens === 'hiring_manager');
+  if (!recruiter || !manager) return null;
+  const matches = analysis.match?.matches ?? [];
+  const stated = matches.filter((m) => m.coverage === 'exact').length;
+  const near = matches.filter((m) => m.coverage === 'near').length;
+  const share = matches.length ? (stated + near / 2) / matches.length : null;
+  const keyword = share === null ? null : share >= 0.5 ? 'advance' : 'reject';
+  const readersSplit = recruiter.verdict !== manager.verdict;
+  const keywordSplit = keyword !== null && (keyword !== recruiter.verdict || keyword !== manager.verdict);
+  const points = (r: LensReading, weighs: 'for' | 'against') => r.reasons.filter((x) => x.weighs === weighs).map((x) => x.point);
+  const cell = (items: string[]) => (items.length ? <ul className="plain">{items.map((p, i) => <li key={i}>{p}</li>)}</ul> : <span className="fine">Nothing named</span>);
+  const missing = matches.filter((m) => m.coverage === 'missing').slice(0, 4).map((m) => m.name);
+  const shown = matches.filter((m) => m.coverage === 'exact').slice(0, 4).map((m) => m.name);
+  return (
+    <div className="compare">
+      <table className="data">
+        <thead>
+          <tr>
+            <th scope="col"><span className="sr">What</span></th>
+            <th scope="col">Keyword match</th>
+            <th scope="col">Recruiter skim</th>
+            <th scope="col">Hiring manager</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr className={readersSplit || keywordSplit ? 'differs' : ''}>
+            <th scope="row">Verdict {(readersSplit || keywordSplit) && <span className="badge differ">They differ</span>}</th>
+            <td>{share === null ? <span className="fine">Not run</span> : <><span className={`status verdict-${keyword}`}>{keyword === 'advance' ? 'Likely found' : 'Likely missed'}</span> <span className="fine">shows {pct(share)} of {matches.length} requirements</span></>}</td>
+            <td><span className={`status verdict-${recruiter.verdict}`}>{recruiter.verdict === 'advance' ? 'Advance' : 'Reject'}</span></td>
+            <td><span className={`status verdict-${manager.verdict}`}>{manager.verdict === 'advance' ? 'Advance' : 'Reject'}</span></td>
+          </tr>
+          <tr>
+            <th scope="row">Counts for you</th>
+            <td>{cell(shown)}</td>
+            <td>{cell(points(recruiter, 'for'))}</td>
+            <td>{cell(points(manager, 'for'))}</td>
+          </tr>
+          <tr>
+            <th scope="row">Counts against</th>
+            <td>{cell(missing)}</td>
+            <td>{cell(points(recruiter, 'against'))}</td>
+            <td>{cell(points(manager, 'against'))}</td>
+          </tr>
+        </tbody>
+      </table>
+      {(readersSplit || keywordSplit) && (
+        <p className="callout warn">
+          <strong>Where they disagree.</strong>{' '}
+          {readersSplit && `The recruiter would ${recruiter.verdict === 'advance' ? 'pass your resume on' : 'turn it down'} and the hiring manager would ${manager.verdict === 'advance' ? 'interview you' : 'not'}. `}
+          {keywordSplit && (keyword === 'reject' ? 'A keyword search would likely miss your resume even though a person reading it would advance it: the wording, not the substance, is the gap. Use the listings’ own words for what you have done.' : 'Your resume has the keywords, but a person reading it is not convinced: the words are there without enough proof behind them.')}
+        </p>
+      )}
+    </div>
+  );
+}
+
 /** The joint verdict the two readers wrote after conferring (one model request). */
 function JointVerdict({ consensus }: { consensus: ConsensusRecord }) {
   const advance = consensus.verdict === 'advance';
@@ -416,6 +478,7 @@ export function GapsPage({ keyConfigured }: { keyConfigured: boolean | undefined
       {analysis && analysis.readings.length > 0 && (
         <section className="card">
           <h2>How two readers would take it</h2>
+          <LensCompare analysis={analysis} />
           <div className="lenses">
             {analysis.readings.map((r) => (
               <article key={r.lens} className={`lens verdict-${r.verdict}`}>
