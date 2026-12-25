@@ -260,7 +260,7 @@ th {
 .top nav a[aria-current='page'] {
   background: #fff;
   color: var(--accent-dark);
-  font-weight: 600;
+  /* Same weight as the other items: a bolder, wider item made the row wrap differently on each page. */
   opacity: 1;
 }
 
@@ -1235,3 +1235,5 @@ details.fine-print > summary { cursor: pointer; font-weight: 600; }
 .dial .dial-label { font-size: 0.93rem; margin-right: 0.25rem; }
 .dial label { border: 1px solid var(--line); border-radius: 999px; padding: 0.2rem 0.7rem; font-size: 0.9rem; cursor: pointer; }
 .dial label.chosen { border-color: var(--accent); background: var(--wash); font-weight: 600; }
+/* Keep room for the scrollbar, so the page does not change width (and the menu re-wrap) between short and long pages. */
+html { scrollbar-gutter: stable; }

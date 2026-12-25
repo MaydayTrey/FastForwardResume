@@ -108,6 +108,7 @@ const reply = (request: ModelRequest): unknown =>
   : request.system.startsWith('You are a recruiter') ? RECRUITER
   : request.system.startsWith('You are the hiring manager') ? MANAGER
   : ADDITIONS;
+const step = async (input: Parameters<typeof api.runAnalysisStep>[0]) => (await api.runAnalysisStep(input)).analysis;
 const sentTo = (start: string) => modelRequests.filter((r) => r.system.startsWith(start));
 
 let server: Server;
@@ -178,9 +179,9 @@ afterAll(async () => {
 describe('before a run', () => {
   it('says what is still needed and estimates the cost, sending nothing', async () => {
     expect(await api.getGapAnalysis({})).toMatchObject({ analysis: null, stale: false, ready: { resumeConfirmed: true, profile: false, target: false, listingsRead: 0 } });
-    await expect(api.runAnalysisStep({ step: 'match' })).rejects.toMatchObject({ code: 'target_missing' });
+    await expect(step({ step: 'match' })).rejects.toMatchObject({ code: 'target_missing' });
     await api.saveTarget({ title: 'Data Analyst', level: 'entry', employmentType: 'internship', arrangements: ['remote'], location: '' });
-    await expect(api.runAnalysisStep({ step: 'match' })).rejects.toMatchObject({ code: 'analysis_not_ready' });
+    await expect(step({ step: 'match' })).rejects.toMatchObject({ code: 'analysis_not_ready' });
 
     await api.saveProfile({ resumeId, data: PROFILE });
     for (const company of ['Initech', 'Hooli', 'Vandelay']) {
@@ -200,8 +201,8 @@ describe('before a run', () => {
 
 describe('RR-15 match against the benchmark', () => {
   it('gives exact, near or missing for each requirement, with the share of listings asking for it', async () => {
-    await expect(api.runAnalysisStep({ step: 'additions' })).rejects.toMatchObject({ code: 'analysis_not_ready' });
-    const { match } = await api.runAnalysisStep({ step: 'match' });
+    await expect(step({ step: 'additions' })).rejects.toMatchObject({ code: 'analysis_not_ready' });
+    const { match } = await step({ step: 'match' });
     expect(match!.sampleSize).toBe(3);
     expect(match!.matches.map((m) => [m.name, m.kind, m.coverage, m.listings, m.required, m.share])).toEqual([
       ['SQL', 'skill', 'exact', 3, 3, 1],
@@ -234,8 +235,13 @@ describe('RR-15 match against the benchmark', () => {
   });
 
   it('does not pay for the same match twice', async () => {
-    await api.runAnalysisStep({ step: 'match' });
+    const before = (await api.getGapAnalysis({})).analysis!.match!.ranAt;
+    const again = await api.runAnalysisStep({ step: 'match' });
     expect(sentTo('You check a resume')).toHaveLength(1);
+    // The page is told nothing was sent, and the result keeps the time it was really worked out.
+    expect(again.reused).toBe(true);
+    expect(again.analysis.match!.ranAt).toBe(before);
+    expect(again.analysis.additions).toBe((await api.getGapAnalysis({})).analysis!.additions);
   });
 });
 
@@ -260,13 +266,13 @@ describe('standard conditions', () => {
 
 describe('RR-16 recruiter and hiring manager readings', () => {
   it('gives each an advance or reject verdict with specific reasons', async () => {
-    await api.runAnalysisStep({ step: 'hiring_manager' });
-    const { readings } = await api.runAnalysisStep({ step: 'recruiter' });
+    await step({ step: 'hiring_manager' });
+    const { readings } = await step({ step: 'recruiter' });
     expect(readings.map((r) => [r.lens, r.verdict, r.reasons.length])).toEqual([['recruiter', 'advance', 2], ['hiring_manager', 'reject', 1]]);
     expect(readings[0]!.reasons[0]).toEqual({ weighs: 'for', point: 'Relevant internship with numbers.', evidence: 'used by forty account managers' });
     expect(readings[1]!.summary).toContain('independent work');
     // Running one again replaces it; it does not add a third.
-    expect((await api.runAnalysisStep({ step: 'recruiter' })).readings).toHaveLength(2);
+    expect((await step({ step: 'recruiter' })).readings).toHaveLength(2);
   });
 
   it('asks each as a different reader, for the target role and level', async () => {
@@ -284,27 +290,27 @@ describe('RR-16 recruiter and hiring manager readings', () => {
 
 describe('the competitiveness dial', () => {
   it('re-reads at the bar asked for, remembers it, and pays again only when it changes', async () => {
-    const high = await api.runAnalysisStep({ step: 'recruiter', competition: 'high' });
+    const high = await step({ step: 'recruiter', competition: 'high' });
     expect(high.competition).toBe('high');
     expect(high.readings.map((r) => [r.lens, r.competition])).toEqual([['recruiter', 'high'], ['hiring_manager', 'typical']]);
     expect(sentTo('You are a recruiter').at(-1)!.prompt).toContain('fewer than one in twenty advance');
     // With no setting given, the one last used is kept.
-    await api.runAnalysisStep({ step: 'hiring_manager' });
+    await step({ step: 'hiring_manager' });
     expect(sentTo('You are the hiring manager').at(-1)!.prompt).toContain('fewer than one in twenty advance');
     const sent = modelRequests.length;
-    await api.runAnalysisStep({ step: 'recruiter', competition: 'high' });
+    await step({ step: 'recruiter', competition: 'high' });
     expect(modelRequests).toHaveLength(sent);
-    await api.runAnalysisStep({ step: 'recruiter', competition: 'few' });
+    await step({ step: 'recruiter', competition: 'few' });
     expect(sentTo('You are a recruiter').at(-1)!.prompt).toContain('few applicants');
     // The bar is not part of the match, so the match is not paid for again.
-    await api.runAnalysisStep({ step: 'match', competition: 'few' });
+    await step({ step: 'match', competition: 'few' });
     expect(sentTo('You check a resume')).toHaveLength(1);
   });
 });
 
 describe('RR-20 additions worth considering', () => {
   it('gives each addition a field, effort, prerequisites and listing evidence, for enabled fields only', async () => {
-    const { additions } = await api.runAnalysisStep({ step: 'additions' });
+    const { additions } = await step({ step: 'additions' });
     expect(additions).toMatchObject({ fields: ['skill', 'certification', 'project'], budgetHours: 260 });
     expect(additions!.items.map((a) => [a.id, a.field, a.name, a.effortHours, a.fitsBudget])).toEqual([
       ['a1', 'certification', 'Tableau Desktop Specialist', 40, true],
@@ -331,7 +337,7 @@ describe('RR-20 additions worth considering', () => {
   it('follows the plan when a field is switched on', async () => {
     const { plan } = await api.getInvestmentPlan({});
     await api.saveInvestmentPlan({ ...plan, workExperience: true, timeframe: { amount: 10, unit: 'years' }, hoursPerWeek: 10 });
-    const { additions } = await api.runAnalysisStep({ step: 'additions' });
+    const { additions } = await step({ step: 'additions' });
     expect(additions!.fields).toContain('work_experience');
     expect(additions!.items.map((a) => a.field)).toEqual(['certification', 'project', 'work_experience', 'skill']);
     expect(additions!.items.every((a) => a.fitsBudget)).toBe(true);
@@ -342,10 +348,10 @@ describe('a changed resume', () => {
   it('marks the analysis out of date and starts a new one', async () => {
     await api.confirmResumeText({ resumeId, text: `${RESUME}\nTableau Desktop Specialist, 2026` });
     expect(await api.getGapAnalysis({})).toMatchObject({ stale: true, analysis: { readings: [{}, {}] } });
-    const fresh = await api.runAnalysisStep({ step: 'recruiter' });
+    const fresh = await step({ step: 'recruiter' });
     expect(fresh).toMatchObject({ match: null, additions: null });
     expect(fresh.readings.map((r) => r.lens)).toEqual(['recruiter']);
     expect((await api.getGapAnalysis({})).stale).toBe(false);
-    await expect(api.runAnalysisStep({ step: 'additions' })).rejects.toMatchObject({ code: 'analysis_not_ready' });
+    await expect(step({ step: 'additions' })).rejects.toMatchObject({ code: 'analysis_not_ready' });
   });
 });

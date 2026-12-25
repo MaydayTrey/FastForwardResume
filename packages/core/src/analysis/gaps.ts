@@ -109,7 +109,7 @@ const FIELDS_OF = (plan: InvestmentPlan): AdditionField[] => [
  * steps in turn, so progress shows and a failed step can be run again alone.
  * A result for the same resume, benchmark and settings is reused, not paid for twice.
  */
-export async function runAnalysisStep(deps: AnalysisDeps, model: ModelDeps, ownerId: OwnerId, step: AnalysisStep, competition?: Competition): Promise<GapAnalysis> {
+export async function runAnalysisStep(deps: AnalysisDeps, model: ModelDeps, ownerId: OwnerId, step: AnalysisStep, competition?: Competition): Promise<{ analysis: GapAnalysis; reused: boolean }> {
   const resume = await deps.resumes.latest(ownerId);
   if (!resume?.textConfirmedAt) throw new CoreError('text_not_confirmed', 'Upload your resume and confirm its text first, on the Resume page.');
   const target: Target | undefined = await deps.targets.get(ownerId);
@@ -125,6 +125,8 @@ export async function runAnalysisStep(deps: AnalysisDeps, model: ModelDeps, owne
     ? { ...before!, title: target.title }
     : { title: target.title, competition: before?.competition ?? 'typical', resumeId: resume.id, resumeConfirmedAt: resume.textConfirmedAt, match: null, readings: [], additions: null };
   const at = deps.clock().toISOString();
+  // True when the stored answer for the same inputs was used: nothing was sent and nothing charged.
+  let reused = false;
   const resumeText = withoutContact(resume.extractedText);
   const targetFields = { title: target.title, level: target.level, employmentType: target.employmentType };
   const requirementItems = benchmark.requirements.map(item('r', benchmark.sampleSize));
@@ -132,7 +134,7 @@ export async function runAnalysisStep(deps: AnalysisDeps, model: ModelDeps, owne
 
   if (step === 'match') {
     const knockoutItems = benchmark.knockouts.map(item('k', benchmark.sampleSize));
-    const { output } = await runModelTask(model, ownerId, matchBenchmarkTask, { resumeText, requirements: requirementItems, knockouts: knockoutItems });
+    const { output, reused: kept } = await runModelTask(model, ownerId, matchBenchmarkTask, { resumeText, requirements: requirementItems, knockouts: knockoutItems });
     const answers = new Map(output.requirements.map((r) => [r.id, r]));
     const checks = new Map(output.knockouts.map((k) => [k.id, k]));
     const matches: RequirementMatch[] = benchmark.requirements.map((p, i) => {
@@ -145,16 +147,20 @@ export async function runAnalysisStep(deps: AnalysisDeps, model: ModelDeps, owne
       const answer = checks.get(knockoutItems[i]!.id);
       return { key: p.key, name: p.name, listings: p.required + p.preferred, share: share(p), status: answer?.status ?? 'unknown', note: answer?.note ?? '', topic: 'other', fromDetails: false };
     });
-    analysis.match = { sampleSize: benchmark.sampleSize, matches, knockouts, ranAt: at };
+    reused = kept;
+    // An answer that was reused keeps the time it was really worked out.
+    const same = kept && analysis.match !== null;
+    analysis.match = { sampleSize: benchmark.sampleSize, matches, knockouts, ranAt: same ? analysis.match!.ranAt : at };
     // Additions were worked out from the earlier match.
-    analysis.additions = null;
+    if (!same) analysis.additions = null;
   } else if (step === 'recruiter' || step === 'hiring_manager') {
     const lens: Lens = step;
     // The bar the reader applies: the one asked for, else the one last used.
     const bar = competition ?? analysis.competition;
     analysis.competition = bar;
-    const { output } = await runModelTask(model, ownerId, lens === 'recruiter' ? recruiterTask : hiringManagerTask, { target: targetFields, resumeText, requirements: requirementItems, competition: bar });
-    analysis.readings = [...analysis.readings.filter((r) => r.lens !== lens), { ...output, lens, readAt: at, competition: bar }].sort((a, b) => (a.lens === 'recruiter' ? -1 : 1) - (b.lens === 'recruiter' ? -1 : 1));
+    const { output, reused: kept } = await runModelTask(model, ownerId, lens === 'recruiter' ? recruiterTask : hiringManagerTask, { target: targetFields, resumeText, requirements: requirementItems, competition: bar });
+    reused = kept;
+    analysis.readings = [...analysis.readings.filter((r) => r.lens !== lens), { ...output, lens, readAt: (kept && analysis.readings.find((r) => r.lens === lens && r.competition === bar)?.readAt) || at, competition: bar }].sort((a, b) => (a.lens === 'recruiter' ? -1 : 1) - (b.lens === 'recruiter' ? -1 : 1));
   } else {
     if (!analysis.match) throw new CoreError('analysis_not_ready', 'Run the match against the listings first; the additions are worked out from what it finds missing.');
     const profile = await deps.profiles.get(ownerId, resume.id);
@@ -164,9 +170,10 @@ export async function runAnalysisStep(deps: AnalysisDeps, model: ModelDeps, owne
     const open = analysis.match.matches.filter((m) => m.coverage !== 'exact');
     const gaps = open.map((m, i) => ({ id: `g${i + 1}`, kind: m.kind, name: m.name, percent: Math.round(m.share * 100), coverage: m.coverage as 'near' | 'missing' }));
     let items: Addition[] = [];
+    let keptAdditions = false;
     if (gaps.length > 0 && fields.length > 0) {
       const { contact: _contact, ...background } = profile.data;
-      const { output } = await runModelTask(model, ownerId, proposeAdditionsTask, {
+      const { output, reused: kept } = await runModelTask(model, ownerId, proposeAdditionsTask, {
         target: targetFields,
         background,
         gaps,
@@ -175,6 +182,7 @@ export async function runAnalysisStep(deps: AnalysisDeps, model: ModelDeps, owne
         budgetHours: totalHours,
         hoursPerWeek: plan.hoursPerWeek,
       });
+      keptAdditions = kept;
       const byId = new Map(gaps.map((g, i) => [g.id, open[i]!]));
       items = output.additions
         // Only fields the user switched on, whatever the answer says.
@@ -193,10 +201,11 @@ export async function runAnalysisStep(deps: AnalysisDeps, model: ModelDeps, owne
           fitsBudget: a.effortHours <= totalHours,
         }));
     }
-    analysis.additions = { items, fields, budgetHours: totalHours, ranAt: at };
+    reused = keptAdditions;
+    analysis.additions = { items, fields, budgetHours: totalHours, ranAt: keptAdditions && analysis.additions ? analysis.additions.ranAt : at };
   }
 
   const saved = GapAnalysisSchema.parse(analysis);
   await deps.settings.set(ownerId, KEY, saved, deps.clock());
-  return presentAnalysis(saved, await getApplicantDetails(deps, ownerId));
+  return { analysis: presentAnalysis(saved, await getApplicantDetails(deps, ownerId)), reused };
 }

@@ -4,11 +4,11 @@ import { api } from '../api.ts';
 import { message, when } from '../util.ts';
 import { KIND_LABELS } from './Patterns.tsx';
 
-const STEPS: { step: AnalysisStep; doing: string }[] = [
-  { step: 'match', doing: 'Checking your resume against what the listings ask for' },
-  { step: 'recruiter', doing: 'Reading it as a recruiter' },
-  { step: 'hiring_manager', doing: 'Reading it as a hiring manager' },
-  { step: 'additions', doing: 'Working out additions worth considering' },
+const STEPS: { step: AnalysisStep; doing: string; name: string }[] = [
+  { step: 'match', doing: 'Checking your resume against what the listings ask for', name: 'the match' },
+  { step: 'recruiter', doing: 'Reading it as a recruiter', name: 'the recruiter reading' },
+  { step: 'hiring_manager', doing: 'Reading it as a hiring manager', name: 'the hiring manager reading' },
+  { step: 'additions', doing: 'Working out additions worth considering', name: 'the additions' },
 ];
 const COVERAGE: Record<Coverage, { label: string; note: string }> = {
   missing: { label: 'Missing', note: 'Nothing in your resume shows these.' },
@@ -38,6 +38,8 @@ export function GapsPage({ keyConfigured }: { keyConfigured: boolean | undefined
   const [doing, setDoing] = useState('');
   const [error, setError] = useState<string>();
   const [competition, setCompetition] = useState<Competition>();
+  /** What the last run did, so a run that finishes at once still says what happened. */
+  const [outcome, setOutcome] = useState<{ sent: string[]; kept: string[]; bar: Competition }>();
 
   const load = () =>
     api
@@ -49,12 +51,18 @@ export function GapsPage({ keyConfigured }: { keyConfigured: boolean | undefined
   const bar: Competition = competition ?? status?.analysis?.competition ?? 'typical';
   const run = async (steps: AnalysisStep[]) => {
     setError(undefined);
+    setOutcome(undefined);
+    const sent: string[] = [];
+    const kept: string[] = [];
     try {
       for (const step of steps) {
-        setDoing(STEPS.find((s) => s.step === step)!.doing);
-        const analysis = await api.runAnalysisStep({ step, competition: bar });
+        const { doing, name } = STEPS.find((s) => s.step === step)!;
+        setDoing(doing);
+        const { analysis, reused } = await api.runAnalysisStep({ step, competition: bar });
+        (reused ? kept : sent).push(name);
         setStatus((s) => (s ? { ...s, analysis, stale: false } : s));
       }
+      setOutcome({ sent, kept, bar });
     } catch (err) {
       setError(message(err));
     } finally {
@@ -136,6 +144,15 @@ export function GapsPage({ keyConfigured }: { keyConfigured: boolean | undefined
           </>
         )}
         {doing && <p className="callout" role="status" aria-live="polite">{doing}… This can take a minute.</p>}
+        {outcome && !doing && (
+          <p className="callout" role="status">
+            {outcome.sent.length === 0 ? (
+              <><strong>Nothing new to analyse.</strong> This resume, these listings and the “{COMPETITION[outcome.bar].label}” setting were already analysed, so the stored results are shown below. Nothing was sent and nothing was charged.</>
+            ) : (
+              <><strong>Done.</strong> Newly worked out at the “{COMPETITION[outcome.bar].label}” setting: {outcome.sent.join(', ')}.{outcome.kept.length > 0 && <> Unchanged, so reused at no charge: {outcome.kept.join(', ')}.</>}</>
+            )}
+          </p>
+        )}
         {error && <p className="error" role="alert">{error}</p>}
       </section>
 
@@ -228,7 +245,8 @@ export function GapsPage({ keyConfigured }: { keyConfigured: boolean | undefined
             {analysis.readings.map((r) => (
               <article key={r.lens} className={`lens verdict-${r.verdict}`}>
                 <h3>{LENSES[r.lens].title} <span className={`status verdict-${r.verdict}`}>{r.verdict === 'advance' ? 'Advance' : 'Reject'}</span></h3>
-                <p className="fine">{LENSES[r.lens].model} Bar: {COMPETITION[r.competition].label.toLowerCase()}.</p>
+                <p className="fine">{LENSES[r.lens].model}</p>
+                <p className="fine">Bar: <strong>{COMPETITION[r.competition].label}</strong> · read {when(r.readAt)}</p>
                 <p>{r.summary}</p>
                 <ul className="plain reasons">
                   {r.reasons.map((reason, i) => (

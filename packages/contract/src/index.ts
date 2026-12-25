@@ -282,7 +282,7 @@ export const contract = {
 
   // M5 Analysis (RR-15, RR-16, RR-20)
   getGapAnalysis: route('GET', '/api/analysis', NoInput, GapAnalysisStatusSchema),
-  runAnalysisStep: route('POST', '/api/analysis/run', z.object({ step: AnalysisStepSchema, competition: CompetitionSchema.optional() }).strict(), GapAnalysisSchema),
+  runAnalysisStep: route('POST', '/api/analysis/run', z.object({ step: AnalysisStepSchema, competition: CompetitionSchema.optional() }).strict(), z.object({ analysis: GapAnalysisSchema, reused: z.boolean() })),
 
   // M2 Parser view (RR-14)
   getParserView: route('POST', '/api/resume/parser-view', z.object({ resumeId: z.uuid() }).strict(), ParserViewSchema),

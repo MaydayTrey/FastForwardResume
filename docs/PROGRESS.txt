@@ -654,6 +654,26 @@ API key has been available during development.
   - The page now says the verdicts are not measured against real hiring
     decisions.
 
+24 Dec 2026 (night) - Sprint 6 review, third note: jumping menu, silent re-run
+  - Owner: the top menu jumped between pages (Plan moved from the top row
+    to the bottom), and "Run again" at Highly competitive finished too
+    fast to read, with no sign of whether it had analysed anything.
+  - Menu: the current page's item was bold, so it was wider on each page
+    and the row wrapped differently; pages with and without a scrollbar
+    also differed in width. The item is no longer bold and the scrollbar's
+    room is always kept. Measured: Plan sits in the same place on every
+    page at two window widths.
+  - Re-run: the run had been analysed at that setting already, so all
+    four answers were reused in 35 ms and nothing was charged, but the
+    page said nothing and stamped the results with a new time. Now each
+    step reports whether it was newly worked out or reused, the page says
+    so after every run ("Nothing new to analyse" or what was worked out
+    and what was reused), and a reused result keeps its original time.
+    Each reading shows its bar and when it was read.
+  - Seen in the owner's data: at Highly competitive both readers still
+    said advance. Whether the bar is strict enough is for the owner to
+    judge; the wording of the bars was not changed.
+
 
 3. How the concepts have developed
 ----------------------------------
