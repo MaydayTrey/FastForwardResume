@@ -1374,3 +1374,18 @@ Requirement names are matched across listings (Sprint 4)
   - At the owner's suggestion a run names its sources: "Search these"
     checkboxes on the Collect page (`sources` on the run), remembered
     on the computer; Indeed starts unticked.
+
+25 Dec 2026 - Sprint 9 accepted
+  - The owner reviewed on real data: gathered profiles twice, rebuilt the
+    rival, ran a collection with LinkedIn and Indeed, and accepted.
+  - Checked against the acceptance criteria. RR-50: spike written, with
+    an addendum from the real probe. RR-51: met, and changed in review
+    from an average to the strongest example the pool could include, at
+    the owner's direction; counts only are kept. RR-53: built and capped
+    as specified, but Bright Data has not yet returned an Indeed posting
+    (its crawler met Indeed's login page), so the story is accepted as an
+    unticked option that reports the failure.
+  - Definition of done: 332 tests pass, typecheck clean, secret scan
+    passes, spec at 0.9 with 186 of 256 points accepted and 70 remaining.
+  - Merged listings-per-target and sprint-9 to main. Indeed stays off by
+    default, the owner's choice.
