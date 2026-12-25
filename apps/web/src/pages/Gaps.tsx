@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { AdditionField, AnalysisStep, Competition, Coverage, GapAnalysis, GapAnalysisStatus, KnockoutCheck, KnockoutTopic, Lens } from '@ffr/contract';
+import type { AdditionField, AnalysisStep, Competition, RivalArea, Coverage, GapAnalysis, GapAnalysisStatus, KnockoutCheck, KnockoutTopic, Lens } from '@ffr/contract';
 import { api } from '../api.ts';
 import { message, when } from '../util.ts';
 import { KIND_LABELS } from './Patterns.tsx';
@@ -9,7 +9,10 @@ const STEPS: { step: AnalysisStep; doing: string; name: string }[] = [
   { step: 'recruiter', doing: 'Reading it as a recruiter', name: 'the recruiter reading' },
   { step: 'hiring_manager', doing: 'Reading it as a hiring manager', name: 'the hiring manager reading' },
   { step: 'additions', doing: 'Working out additions worth considering', name: 'the additions' },
+  { step: 'rival', doing: 'Sketching a typical rival and comparing you with them', name: 'the rival comparison' },
 ];
+const AREAS: Record<RivalArea, string> = { skills: 'Skills the listings ask for', experience: 'Experience', projects: 'Projects', education: 'Education', results: 'Evidence of results' };
+const WINNER = { you: 'You', rival: 'Rival', even: 'Even' } as const;
 const COVERAGE: Record<Coverage, { label: string; note: string }> = {
   missing: { label: 'Missing', note: 'Nothing in your resume shows these.' },
   near: { label: 'Near', note: 'Your resume shows something close, in other words. A keyword search may miss it; often a wording change fixes it.' },
@@ -118,14 +121,14 @@ export function GapsPage({ keyConfigured }: { keyConfigured: boolean | undefined
           <>
             <p className="fine">
               Compared against the <strong>{ready.listingsRead}</strong> listing{ready.listingsRead === 1 ? '' : 's'} read so far
-              {ready.listingsRead < 5 && '. That is a small sample: read more listings for shares you can rely on'}. Four
+              {ready.listingsRead < 5 && '. That is a small sample: read more listings for shares you can rely on'}. Five
               requests to the model ({estimate.model}){estimate.usd !== null && <>, about <strong>${estimate.usd.toFixed(2)}</strong> in all</>}. It
               sends your resume text without your email and phone, and your profile without contact details. A part that has
               not changed is not paid for again.
             </p>
             {status.stale && <p className="callout">Your resume has changed since the last analysis, so its results are no longer shown. Run it again.</p>}
             <div className="dial" role="radiogroup" aria-label="How competitive the employer is">
-              <span className="dial-label">The two readers judge as if the employer is</span>
+              <span className="dial-label">The readers and the rival assume the employer is</span>
               {(Object.keys(COMPETITION) as Competition[]).map((c) => (
                 <label key={c} className={c === bar ? 'chosen' : ''}>
                   <input type="radio" name="competition" checked={c === bar} disabled={doing !== ''} onChange={() => setCompetition(c)} /> {COMPETITION[c].label} <span className="fine">· {COMPETITION[c].applicants} applicants</span>
@@ -134,7 +137,7 @@ export function GapsPage({ keyConfigured }: { keyConfigured: boolean | undefined
             </div>
             <p className="fine">
               {COMPETITION[bar].note} The applicant counts and advance rates are working figures, not measured ones. The setting moves only the line between advance and reject; the reasons stay as candid. The verdicts are a model following a description of how each reader works, not measured against real hiring decisions.
-              {analysis && analysis.readings.length > 0 && analysis.readings.some((r) => r.competition !== bar) && ' Run again to re-read at this setting: only the two readings are paid for.'}
+              {analysis && analysis.readings.length > 0 && analysis.readings.some((r) => r.competition !== bar) && ' Run again to re-read at this setting: only the two readings and the rival are paid for.'}
             </p>
             <p>
               <button type="button" disabled={doing !== ''} onClick={() => void run(all)}>
@@ -259,6 +262,52 @@ export function GapsPage({ keyConfigured }: { keyConfigured: boolean | undefined
               </article>
             ))}
           </div>
+        </section>
+      )}
+
+      {analysis?.rival && (
+        <section className="card">
+          <h2>You against a typical rival <span className={`status ${analysis.rival.winner === 'you' ? 'verdict-advance' : 'verdict-reject'}`}>{analysis.rival.winner === 'you' ? 'You would be picked' : 'The rival would be picked'}</span></h2>
+          <p className="fine">
+            The rival is <strong>invented</strong>: an estimate of the typical applicant who gets advanced when the employer is “{COMPETITION[analysis.rival.competition].label}” ({COMPETITION[analysis.rival.competition].applicants} applicants), built from what your listings ask for. There is no data on real applicants behind it. Sketched {when(analysis.rival.ranAt)}.
+          </p>
+          <p>{analysis.rival.summary}</p>
+          <div className="rival-who">
+            <h3>The rival</h3>
+            <p><strong>{analysis.rival.rival.headline}</strong></p>
+            <dl className="facts">
+              <div><dt>Education</dt><dd>{analysis.rival.rival.education || 'Not stated'}</dd></div>
+              <div><dt>Experience</dt><dd>{analysis.rival.rival.experience.length > 0 ? analysis.rival.rival.experience.map((e, i) => <div key={i}>{e}</div>) : 'None'}</dd></div>
+              <div><dt>Projects</dt><dd>{analysis.rival.rival.projects.length > 0 ? analysis.rival.rival.projects.map((e, i) => <div key={i}>{e}</div>) : 'None'}</dd></div>
+              <div><dt>Skills</dt><dd>{analysis.rival.rival.skills.join(', ') || 'None'}</dd></div>
+            </dl>
+          </div>
+          <p className="tally">
+            <span className="status cov-exact">You win {analysis.rival.areas.filter((a) => a.winner === 'you').length}</span>{' '}
+            <span className="status cov-near">Even {analysis.rival.areas.filter((a) => a.winner === 'even').length}</span>{' '}
+            <span className="status cov-missing">Rival wins {analysis.rival.areas.filter((a) => a.winner === 'rival').length}</span>
+          </p>
+          <table className="data rival">
+            <thead>
+              <tr><th scope="col">Area</th><th scope="col">You</th><th scope="col">The rival</th></tr>
+            </thead>
+            <tbody>
+              {analysis.rival.areas.map((a) => (
+                <tr key={a.area}>
+                  <th scope="row">
+                    {AREAS[a.area]}<br />
+                    <span className={`status ${a.winner === 'you' ? 'cov-exact' : a.winner === 'rival' ? 'cov-missing' : 'cov-near'}`}>{WINNER[a.winner]}</span>
+                  </th>
+                  <td>{a.yours}</td>
+                  <td>
+                    {a.theirs}
+                    <br /><span className="fine">{a.why}</span>
+                    {a.closes.length > 0 && <><br /><span className="fine"><strong>Would help:</strong> {a.closes.join('; ')}</span></>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </section>
       )}
 

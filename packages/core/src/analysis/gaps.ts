@@ -1,5 +1,5 @@
 import { GapAnalysisSchema } from '@ffr/records';
-import type { Addition, AdditionField, AnalysisStep, Competition, GapAnalysis, GapAnalysisStatus, InvestmentPlan, KnockoutCheck, Lens, Pattern, RequirementMatch, Resume, Target } from '@ffr/records';
+import type { Addition, AdditionField, AnalysisStep, Competition, GapAnalysis, GapAnalysisStatus, InvestmentPlan, KnockoutCheck, Lens, Pattern, RequirementMatch, Resume, RivalArea, Target } from '@ffr/records';
 import { CoreError } from '../errors.ts';
 import type { ListingRepository, RequirementsRepository } from '../listings/ports.ts';
 import { buildPatternReport, PRICES, requirementKey } from '../listings/requirements.ts';
@@ -12,7 +12,7 @@ import type { TargetRepository } from '../roles/ports.ts';
 import { getInvestmentPlan } from '../variants/plan.ts';
 import { getApplicantDetails } from '../apply/kit.ts';
 import { presentAnalysis } from './knockouts.ts';
-import { hiringManagerTask, matchBenchmarkTask, proposeAdditionsTask, recruiterTask } from './tasks.ts';
+import { hiringManagerTask, matchBenchmarkTask, proposeAdditionsTask, recruiterTask, rivalTask } from './tasks.ts';
 import type { BenchmarkItem } from './tasks.ts';
 
 /**
@@ -35,6 +35,7 @@ export interface AnalysisDeps {
 }
 
 const KEY = 'gapAnalysis';
+const RIVAL_AREAS: RivalArea[] = ['skills', 'experience', 'projects', 'education', 'results'];
 /** How much of the benchmark is checked: the requirements most listings ask for. */
 export const MAX_BENCHMARK_REQUIREMENTS = 40;
 export const MAX_BENCHMARK_KNOCKOUTS = 15;
@@ -79,14 +80,14 @@ const sameResume = (analysis: GapAnalysis | undefined, resume: Resume | undefine
 
 // Rough sizes, used only to show an estimate before a run.
 const CHARS_PER_TOKEN = 3.5;
-const INSTRUCTIONS = 4 * 900 + 2500;
-const OUTPUT_TOKENS = 3500 + 900 + 900 + 3000;
+const INSTRUCTIONS = 5 * 900 + 2500;
+const OUTPUT_TOKENS = 3500 + 900 + 900 + 3000 + 1800;
 
 export async function getGapAnalysisStatus(deps: AnalysisDeps, model: Pick<ModelDeps, 'model'>, ownerId: OwnerId): Promise<GapAnalysisStatus> {
   const [resume, target, analysis, records] = await Promise.all([deps.resumes.latest(ownerId), deps.targets.get(ownerId), stored(deps, ownerId), deps.requirements.list(ownerId)]);
   const profile = resume ? await deps.profiles.get(ownerId, resume.id) : undefined;
   const price = PRICES[model.model];
-  const inputTokens = INSTRUCTIONS + Math.round(((resume?.extractedText.length ?? 0) * 3 + JSON.stringify(profile?.data ?? {}).length) / CHARS_PER_TOKEN);
+  const inputTokens = INSTRUCTIONS + Math.round(((resume?.extractedText.length ?? 0) * 4 + JSON.stringify(profile?.data ?? {}).length) / CHARS_PER_TOKEN);
   return {
     analysis: analysis ? presentAnalysis(analysis, await getApplicantDetails(deps, ownerId)) : null,
     stale: analysis !== undefined && !sameResume(analysis, resume),
@@ -123,7 +124,7 @@ export async function runAnalysisStep(deps: AnalysisDeps, model: ModelDeps, owne
   // A changed resume starts a new analysis: nothing from the old text is carried over.
   const analysis: GapAnalysis = sameResume(before, resume)
     ? { ...before!, title: target.title }
-    : { title: target.title, competition: before?.competition ?? 'typical', resumeId: resume.id, resumeConfirmedAt: resume.textConfirmedAt, match: null, readings: [], additions: null };
+    : { title: target.title, competition: before?.competition ?? 'typical', resumeId: resume.id, resumeConfirmedAt: resume.textConfirmedAt, rival: null, match: null, readings: [], additions: null };
   const at = deps.clock().toISOString();
   // True when the stored answer for the same inputs was used: nothing was sent and nothing charged.
   let reused = false;
@@ -152,7 +153,10 @@ export async function runAnalysisStep(deps: AnalysisDeps, model: ModelDeps, owne
     const same = kept && analysis.match !== null;
     analysis.match = { sampleSize: benchmark.sampleSize, matches, knockouts, ranAt: same ? analysis.match!.ranAt : at };
     // Additions were worked out from the earlier match.
-    if (!same) analysis.additions = null;
+    if (!same) {
+      analysis.additions = null;
+      analysis.rival = null;
+    }
   } else if (step === 'recruiter' || step === 'hiring_manager') {
     const lens: Lens = step;
     // The bar the reader applies: the one asked for, else the one last used.
@@ -161,6 +165,31 @@ export async function runAnalysisStep(deps: AnalysisDeps, model: ModelDeps, owne
     const { output, reused: kept } = await runModelTask(model, ownerId, lens === 'recruiter' ? recruiterTask : hiringManagerTask, { target: targetFields, resumeText, requirements: requirementItems, competition: bar });
     reused = kept;
     analysis.readings = [...analysis.readings.filter((r) => r.lens !== lens), { ...output, lens, readAt: (kept && analysis.readings.find((r) => r.lens === lens && r.competition === bar)?.readAt) || at, competition: bar }].sort((a, b) => (a.lens === 'recruiter' ? -1 : 1) - (b.lens === 'recruiter' ? -1 : 1));
+  } else if (step === 'rival') {
+    const bar = competition ?? analysis.competition;
+    analysis.competition = bar;
+    const considered = analysis.additions?.items ?? [];
+    const { output, reused: kept } = await runModelTask(model, ownerId, rivalTask, {
+      target: targetFields,
+      competition: bar,
+      resumeText,
+      requirements: requirementItems,
+      additions: considered.map((a) => ({ id: a.id, field: a.field, name: a.name })),
+    });
+    reused = kept;
+    const names = new Map(considered.map((a) => [a.id, a.name]));
+    const seen = new Set<string>();
+    const areas = output.areas
+      // Each area once, in a fixed order, whatever the answer repeats.
+      .filter((a) => !seen.has(a.area) && seen.add(a.area))
+      .sort((a, b) => RIVAL_AREAS.indexOf(a.area) - RIVAL_AREAS.indexOf(b.area))
+      .map((a) => ({
+        ...a,
+        // Only additions that were really proposed, and none for an area already won.
+        closes: a.winner === 'you' ? [] : [...new Set(a.closes)].map((id) => names.get(id)).filter((n) => n !== undefined),
+      }));
+    const same = kept && analysis.rival?.competition === bar;
+    analysis.rival = { competition: bar, rival: output.rival, areas, winner: output.winner, summary: output.summary, ranAt: same ? analysis.rival!.ranAt : at };
   } else {
     if (!analysis.match) throw new CoreError('analysis_not_ready', 'Run the match against the listings first; the additions are worked out from what it finds missing.');
     const profile = await deps.profiles.get(ownerId, resume.id);
@@ -202,6 +231,8 @@ export async function runAnalysisStep(deps: AnalysisDeps, model: ModelDeps, owne
         }));
     }
     reused = keptAdditions;
+    // The rival's comparison names additions, so new additions put it out of date.
+    if (!keptAdditions) analysis.rival = null;
     analysis.additions = { items, fields, budgetHours: totalHours, ranAt: keptAdditions && analysis.additions ? analysis.additions.ranAt : at };
   }
 

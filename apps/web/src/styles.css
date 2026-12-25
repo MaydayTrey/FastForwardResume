@@ -1237,3 +1237,8 @@ details.fine-print > summary { cursor: pointer; font-weight: 600; }
 .dial label.chosen { border-color: var(--accent); background: var(--wash); font-weight: 600; }
 /* Keep room for the scrollbar, so the page does not change width (and the menu re-wrap) between short and long pages. */
 html { scrollbar-gutter: stable; }
+.rival-who { background: var(--wash); border-radius: 6px; padding: 0.25rem 0.9rem 0.6rem; margin: 0.75rem 0; }
+.rival-who h3 { margin-top: 0.5rem; }
+table.rival th[scope='row'] { width: 11rem; }
+table.rival td { width: 40%; }
+h2 .status { margin-left: 0.4rem; vertical-align: middle; }

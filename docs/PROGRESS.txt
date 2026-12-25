@@ -697,6 +697,29 @@ API key has been available during development.
     of who would win the comparison. Proposed back with a design and cost;
     not built until scope is agreed.
 
+24 Dec 2026 (night) - Sprint 6 addition: the archetype rival
+  - Owner chose one rival at the dial's setting, built within Sprint 6.
+    This is outside the spec's stories; it is the owner's addition.
+  - A fifth analysis step, "rival" (task analysis.rival): one request
+    invents the typical applicant who gets advanced for the role in a pool
+    of the chosen size, then compares the resume with them in five areas
+    (skills, experience, projects, education, results), names who would
+    be picked, and for areas lost or drawn names which proposed additions
+    would help.
+  - The rival is labelled invented on the page: there is no applicant
+    data behind it. It gets no name, gender, age or origin and no real
+    employer or college. The model is told not to shape the rival around
+    the resume.
+  - In code: each area once in a fixed order; additions named only if
+    they were really proposed; none for an area already won. New
+    additions or a new match clear the rival.
+  - Sent: what the readers are sent, plus the names of the proposed
+    additions. Covered by the existing privacy notice item; version
+    unchanged at 9.
+  - Estimate on the page now counts five requests. 274 tests pass. Seen
+    working on a throwaway copy with a stand-in model; not run against
+    the real model.
+
 
 3. How the concepts have developed
 ----------------------------------

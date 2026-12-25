@@ -102,11 +102,23 @@ const ADDITIONS = {
     { field: 'skill', name: 'Year of part-time analysis work', what: 'Too large for the plan.', effortHours: 5000, prerequisites: [], covers: ['g2'] },
   ],
 };
+const RIVAL = {
+  rival: { headline: 'Third-year statistics student with one analytics internship', education: 'BS Statistics at a large state university, expected 2027', experience: ['Analytics intern at a regional retailer: weekly sales reporting in SQL'], projects: ['Public Tableau dashboard of city transit data'], skills: ['SQL', 'Tableau', 'Excel', 'Python'] },
+  areas: [
+    { area: 'results', winner: 'you', yours: 'used by forty account managers', theirs: 'No numbers given.', why: 'The resume states who used the work.', closes: ['a1'] },
+    { area: 'projects', winner: 'rival', yours: 'There is no Projects section.', theirs: 'A public dashboard.', why: 'The rival can show work; the resume cannot.', closes: ['a2', 'a2', 'a99'] },
+    { area: 'skills', winner: 'even', yours: 'SQL and Tableau', theirs: 'SQL, Tableau, Excel, Python', why: 'Both cover what most listings ask.', closes: ['a1'] },
+    { area: 'projects', winner: 'you', yours: 'repeated', theirs: 'repeated', why: 'A repeat that must be dropped.', closes: [] },
+  ],
+  winner: 'rival',
+  summary: 'The rival, narrowly. Both have one internship, but the rival can show a project.',
+};
 const reply = (request: ModelRequest): unknown =>
   request.system.startsWith('You read one US job listing') ? LISTING_REQUIREMENTS
   : request.system.startsWith('You check a resume') ? MATCH
   : request.system.startsWith('You are a recruiter') ? RECRUITER
   : request.system.startsWith('You are the hiring manager') ? MANAGER
+  : request.system.startsWith('You help a job seeker see') ? RIVAL
   : ADDITIONS;
 const step = async (input: Parameters<typeof api.runAnalysisStep>[0]) => (await api.runAnalysisStep(input)).analysis;
 const sentTo = (start: string) => modelRequests.filter((r) => r.system.startsWith(start));
@@ -344,12 +356,38 @@ describe('RR-20 additions worth considering', () => {
   });
 });
 
+describe('the archetype rival', () => {
+  it('invents a rival for the pool, compares area by area, and names only real additions', async () => {
+    const { rival } = await step({ step: 'rival', competition: 'high' });
+    expect(rival).toMatchObject({ competition: 'high', winner: 'rival', rival: { headline: 'Third-year statistics student with one analytics internship' } });
+    // Each area once, in a fixed order; no additions for an area already won; unknown ids dropped.
+    expect(rival!.areas.map((a) => [a.area, a.winner, a.closes])).toEqual([
+      ['skills', 'even', ['Tableau Desktop Specialist']],
+      ['projects', 'rival', ['Sales dashboard from public retail data']],
+      ['results', 'you', []],
+    ]);
+    const [sent] = sentTo('You help a job seeker see');
+    expect(sent!.prompt).toContain('Pool: More than 100 people applied');
+    expect(sent!.prompt).toContain('a1 | certification | Tableau Desktop Specialist');
+    expect(sent!.prompt).toContain('r1 | skill | SQL');
+    for (const secret of ['ada@example.com', '555-0134']) expect(sent!.prompt).not.toContain(secret);
+  });
+
+  it('is reused when nothing changed and redone when the pool changes', async () => {
+    expect((await api.runAnalysisStep({ step: 'rival', competition: 'high' })).reused).toBe(true);
+    const few = await api.runAnalysisStep({ step: 'rival', competition: 'few' });
+    expect(few.reused).toBe(false);
+    expect(few.analysis.rival!.competition).toBe('few');
+    expect(sentTo('You help a job seeker see').at(-1)!.prompt).toContain('Pool: Fewer than 25 people applied');
+  });
+});
+
 describe('a changed resume', () => {
   it('marks the analysis out of date and starts a new one', async () => {
     await api.confirmResumeText({ resumeId, text: `${RESUME}\nTableau Desktop Specialist, 2026` });
     expect(await api.getGapAnalysis({})).toMatchObject({ stale: true, analysis: { readings: [{}, {}] } });
     const fresh = await step({ step: 'recruiter' });
-    expect(fresh).toMatchObject({ match: null, additions: null });
+    expect(fresh).toMatchObject({ match: null, additions: null, rival: null });
     expect(fresh.readings.map((r) => r.lens)).toEqual(['recruiter']);
     expect((await api.getGapAnalysis({})).stale).toBe(false);
     await expect(step({ step: 'additions' })).rejects.toMatchObject({ code: 'analysis_not_ready' });

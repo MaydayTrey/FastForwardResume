@@ -963,7 +963,43 @@ export const AdditionSchema = z.object({
 });
 export type Addition = z.infer<typeof AdditionSchema>;
 
-export const AnalysisStepSchema = z.enum(['match', 'recruiter', 'hiring_manager', 'additions']);
+/** The areas a resume is compared with the rival's in. */
+export const RivalAreaSchema = z.enum(['skills', 'experience', 'projects', 'education', 'results']);
+export type RivalArea = z.infer<typeof RivalAreaSchema>;
+
+/** An invented applicant: the typical one who gets advanced for the role in a pool of the chosen size. Never a real person. */
+export const RivalProfileSchema = z.object({
+  headline: text(160),
+  education: text(240),
+  experience: z.array(text(240)).max(4),
+  projects: z.array(text(240)).max(3),
+  skills: z.array(text(60)).max(16),
+});
+export type RivalProfile = z.infer<typeof RivalProfileSchema>;
+
+export const RivalAreaResultSchema = z.object({
+  area: RivalAreaSchema,
+  winner: z.enum(['you', 'rival', 'even']),
+  /** What the resume shows in this area: its own words, or what is absent. */
+  yours: text(240),
+  theirs: text(240),
+  why: text(320),
+  /** Names of proposed additions that would help turn an area that is lost or even. Checked in code. */
+  closes: z.array(text(160)).max(5),
+});
+export type RivalAreaResult = z.infer<typeof RivalAreaResultSchema>;
+
+export const RivalComparisonSchema = z.object({
+  competition: CompetitionSchema,
+  rival: RivalProfileSchema,
+  areas: z.array(RivalAreaResultSchema).min(1).max(5),
+  winner: z.enum(['you', 'rival']),
+  summary: text(500),
+  ranAt: Timestamp,
+});
+export type RivalComparison = z.infer<typeof RivalComparisonSchema>;
+
+export const AnalysisStepSchema = z.enum(['match', 'recruiter', 'hiring_manager', 'additions', 'rival']);
 export type AnalysisStep = z.infer<typeof AnalysisStepSchema>;
 
 /** The latest analysis of the current resume against the listings read. Each part is null until its step has run. */
@@ -975,6 +1011,8 @@ export const GapAnalysisSchema = z.object({
   /** The resume it read, and the confirmed text's date, so a changed resume shows as out of date. */
   resumeId: z.uuid(),
   resumeConfirmedAt: Timestamp,
+  /** You against an invented rival (the owner asked for this on 24 December 2026). */
+  rival: RivalComparisonSchema.nullable().default(null),
   match: z
     .object({
       /** Listings read into requirements when this ran: what the shares are out of. */
