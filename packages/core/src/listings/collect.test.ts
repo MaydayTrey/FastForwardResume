@@ -608,8 +608,8 @@ describe('choosing how much a run does', () => {
 describe('searching every title of the target', () => {
   it('asks each search site for every chosen title, not only the first few', async () => {
     const chosen = ['Title B', 'Title C', 'Title D', 'Title E', 'Title F', 'Title G'];
-    const { deps, http, targets } = setup();
     const target = { ...TARGET, title: 'Title A', chosenTitles: chosen };
+    const { deps, http, targets } = setup(Object.fromEntries(['Title A', ...chosen].map((title) => [himalayasUrl(title, target, 1), { jobs: [] }])));
     await targets.save(OWNER, target);
     await collectListings(deps, OWNER);
     for (const title of ['Title A', ...chosen]) expect(http.requests).toContain(himalayasUrl(title, target, 1));
