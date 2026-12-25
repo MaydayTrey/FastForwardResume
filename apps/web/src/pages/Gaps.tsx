@@ -209,6 +209,8 @@ const TAG = { you: 'You win', even: 'Even', rival: 'Rival wins' } as const;
  */
 function RivalResume({ comparison }: { comparison: RivalComparison }) {
   const { rival, areas } = comparison;
+  const people = comparison.basedOnHired;
+  const typical = new Set(comparison.typical);
   const [only, setOnly] = useState<Winner[]>([]);
   const of = (area: RivalArea) => areas.find((a) => a.area === area);
   const results = of('results');
@@ -238,13 +240,14 @@ function RivalResume({ comparison }: { comparison: RivalComparison }) {
           <header>
             <p className="paper-name">Typical rival</p>
             <p className="paper-line">{rival.headline}</p>
-            <p className="paper-note">Invented applicant · not a real person</p>
+            <p className="paper-note">{people ? `The average of ${people} people who hold this job · not a real person` : 'Invented applicant · not a real person'}</p>
           </header>
           {visible.map(({ area, heading, lines, inline, note, result }) => (
             <section key={area} className={`paper-section tone-${result ? TONE[result.winner] : 'none'}`}>
               <h3>{heading}</h3>
-              {lines.length === 0 ? <p>{result?.theirs || 'Nothing listed.'}</p> : inline ? <p>{lines[0]}</p> : <ul>{lines.map((line, i) => <li key={i}>{line}</li>)}</ul>}
+              {lines.length === 0 ? <p>{result?.theirs || 'Nothing listed.'}</p> : inline ? <p>{lines[0]}</p> : <ul>{lines.map((line, i) => <li key={i}>{line}{typical.has(line) && <span className="from-hired" title="This line follows the counts from people who hold the job"> typical of the {people}</span>}</li>)}</ul>}
               {note && <p className="paper-note">{note}</p>}
+              {people !== null && (area === 'skills' || area === 'projects') && lines.length > 0 && <p className="paper-note">Profiles carry no dated {area}; this is filled in from your listings.</p>}
             </section>
           ))}
           {visible.length < sections.length && <p className="paper-note paper-cut">{sections.length - visible.length} other section{sections.length - visible.length === 1 ? '' : 's'} hidden by the filter.</p>}
@@ -515,7 +518,7 @@ export function GapsPage({ keyConfigured }: { keyConfigured: boolean | undefined
           <h2>You against a typical rival <span className={`status ${analysis.rival.winner === 'you' ? 'verdict-advance' : 'verdict-reject'}`}>{analysis.rival.winner === 'you' ? 'You would be picked' : 'The rival would be picked'}</span></h2>
           <p className="fine">
             {analysis.rival.basedOnHired
-              ? <>The rival is a <strong>composite</strong>, not a person: their background follows counts across {analysis.rival.basedOnHired} public profiles of people who hold this job, as it stood when they started, and the rest comes from what your listings ask for when the employer is “{COMPETITION[analysis.rival.competition].label}” ({COMPETITION[analysis.rival.competition].applicants} applicants).</>
+              ? <>The rival is the <strong>average</strong> of {analysis.rival.basedOnHired} people who hold this job, not a person: their education and earlier jobs follow counts across those public profiles as they stood when each first started the job; lines marked “typical” rest on those counts. Skills, projects and results are not on the profiles and come from what your listings ask for when the employer is “{COMPETITION[analysis.rival.competition].label}” ({COMPETITION[analysis.rival.competition].applicants} applicants).</>
               : <>The rival is <strong>invented</strong>: an estimate of the typical applicant who gets advanced when the employer is “{COMPETITION[analysis.rival.competition].label}” ({COMPETITION[analysis.rival.competition].applicants} applicants), built from what your listings ask for. There is no data on real applicants behind it.</>} Sketched {when(analysis.rival.ranAt)}.
           </p>
           <p>{analysis.rival.summary}</p>

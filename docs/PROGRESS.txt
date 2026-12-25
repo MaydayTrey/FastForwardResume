@@ -1323,3 +1323,22 @@ Requirement names are matched across listings (Sprint 4)
     (recorded as `via`, and said on the page, since it favours people who
     describe their job there). Still at most 25 profiles bought.
   - The app now shows Bright Data's own reason for a refusal.
+
+25 Dec 2026 - Sprint 9 review: the rival becomes the average of the people
+  - The first real gather worked through the work-history field: 25
+    profiles returned, 24 showed the job, all 24 dated.
+  - The owner asked that the rival resume be the average of these people
+    and stand as the bar. Concept changed from "the rival's background
+    follows the counts" to "the rival is the average; listings fill only
+    what profiles cannot say (skills, projects, results)".
+  - The cut-off now falls at the FIRST time a person held the job, not
+    the latest, so an earlier job with the same title no longer counts
+    as experience before it.
+  - More counts kept, still nothing identifying: kinds of earlier jobs
+    (by rule), typical time in an earlier job, highest degree and shared
+    fields of study where stated, certificates three or more share.
+  - A separate model task (analysis.rivalFromHired) builds the rival from
+    the counts and names which of its lines follow them; code keeps only
+    lines the rival really has. The invented rival's task is unchanged.
+  - Counts made the earlier way may be gathered once more (a method
+    number on the baseline); otherwise the 30-day rule stands.

@@ -14,7 +14,8 @@ import type { TargetRepository } from '../roles/ports.ts';
 import { getInvestmentPlan } from '../variants/plan.ts';
 import { getApplicantDetails } from '../apply/kit.ts';
 import { isGeneralTrait, isStandardCondition, presentAnalysis } from './knockouts.ts';
-import { consensusTask, hiringManagerTask, matchBenchmarkTask, proposeAdditionsTask, recruiterTask, rivalTask } from './tasks.ts';
+import { consensusTask, hiredRivalTask, hiringManagerTask, matchBenchmarkTask, proposeAdditionsTask, recruiterTask, rivalTask } from './tasks.ts';
+import type { RivalOutput } from './tasks.ts';
 import type { BenchmarkItem } from './tasks.ts';
 
 /**
@@ -248,14 +249,14 @@ export async function runAnalysisStep(deps: AnalysisDeps, model: ModelDeps, owne
     const considered = analysis.additions?.items ?? [];
     // Counts from people who hold the job, when the user has gathered them for this role (RR-51).
     const hired = (await currentHiredBaseline(deps, ownerId))?.stats ?? null;
-    const { output, reused: kept } = await runModelTask(model, ownerId, rivalTask, {
-      ...(hired ? { hired: baselineLines(hired) } : {}),
-      target: targetFields,
-      competition: bar,
-      resumeText,
-      requirements: requirementItems,
-      additions: considered.map((a) => ({ id: a.id, field: a.field, name: a.name })),
-    });
+    const sent = { target: targetFields, competition: bar, resumeText, requirements: requirementItems, additions: considered.map((a) => ({ id: a.id, field: a.field, name: a.name })) };
+    // With counts, the rival is the average of those people; without, it is invented from the listings as before.
+    const { output, reused: kept }: { output: RivalOutput & { typical?: string[] }; reused: boolean } = hired
+      ? await runModelTask(model, ownerId, hiredRivalTask, { ...sent, hired: baselineLines(hired), people: hired.people })
+      : await runModelTask(model, ownerId, rivalTask, sent);
+    // Only lines the rival really has can be marked as following the counts.
+    const lines = new Set([output.rival.education, ...output.rival.experience]);
+    const typical = [...new Set(output.typical ?? [])].filter((line) => lines.has(line));
     reused = kept;
     const names = new Map(considered.map((a) => [a.id, a.name]));
     const seen = new Set<string>();
@@ -269,7 +270,7 @@ export async function runAnalysisStep(deps: AnalysisDeps, model: ModelDeps, owne
         closes: a.winner === 'you' ? [] : [...new Set(a.closes)].map((id) => names.get(id)).filter((n) => n !== undefined),
       }));
     const same = kept && analysis.rival?.competition === bar;
-    analysis.rival = { competition: bar, rival: output.rival, areas, winner: output.winner, summary: output.summary, ranAt: same ? analysis.rival!.ranAt : at, basedOnHired: hired?.people ?? null };
+    analysis.rival = { competition: bar, rival: output.rival, areas, winner: output.winner, summary: output.summary, ranAt: same ? analysis.rival!.ranAt : at, basedOnHired: hired?.people ?? null, typical };
   } else {
     if (!analysis.match) throw new CoreError('analysis_not_ready', 'Run the match against the listings first; the additions are worked out from what it finds missing.');
     const profile = await deps.profiles.get(ownerId, resume.id);

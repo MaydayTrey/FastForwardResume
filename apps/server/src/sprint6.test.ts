@@ -119,7 +119,7 @@ const reply = (request: ModelRequest): unknown =>
   : request.system.startsWith('You check a resume') ? MATCH
   : request.system.startsWith('You are a recruiter') ? RECRUITER
   : request.system.startsWith('You are the hiring manager') ? MANAGER
-  : request.system.startsWith('You help a job seeker see') ? RIVAL
+  : request.system.startsWith('You help a job seeker see') ? (request.prompt.includes('<hired') ? { ...RIVAL, typical: [RIVAL.rival.experience[0], 'A line the rival does not have'] } : RIVAL)
   : request.system.startsWith('Two people who have each read') ? CONSENSUS
   : ADDITIONS;
 const step = async (input: Parameters<typeof api.runAnalysisStep>[0]) => (await api.runAnalysisStep(input)).analysis;
@@ -128,6 +128,7 @@ const sentTo = (start: string) => modelRequests.filter((r) => r.system.startsWit
 let server: Server;
 let database: Database;
 let api: Client;
+let ownerId = '';
 let dir: string;
 let resumeId = '';
 const modelRequests: ModelRequest[] = [];
@@ -137,6 +138,7 @@ beforeAll(async () => {
   database = await openDatabase();
   const clock = () => new Date();
   const owner = await ensureLocalOwner(createOwnerRepository(database.db), clock, () => crypto.randomUUID());
+  ownerId = owner.id;
   let port = 0;
   const app = createApp({
     handlers: createHandlers({
@@ -408,6 +410,21 @@ describe('the archetype rival', () => {
     expect(few.reused).toBe(false);
     expect(few.analysis.rival!.competition).toBe('few');
     expect(sentTo('You help a job seeker see').at(-1)!.prompt).toContain('Pool: Fewer than 25 people applied');
+  });
+});
+
+describe('the rival as the average of people who hold the job', () => {
+  it('is built from the counts once they are gathered, and marks only lines the rival really has', async () => {
+    const title = (await api.getTarget({})).target!.title;
+    const stats = { people: 24, dated: 24, priorRolesMedian: 2, noPriorRole: 2, priorInternship: 6, priorTitles: [], monthsBeforeMedian: 30, educationListed: 14, studyingAtStart: 2, yearsAfterStudyMedian: 1, listedNow: { certifications: 10, projects: 1, volunteering: 9, awards: 5, courses: 3, languages: 4 } };
+    await createSettingsRepository(database.db).set(ownerId, 'hiredBaseline', { title, ranAt: new Date().toISOString(), returned: 25, method: 2, stats }, new Date());
+    const run = await api.runAnalysisStep({ step: 'rival', competition: 'few' });
+    expect(run.reused).toBe(false);
+    expect(run.analysis.rival).toMatchObject({ basedOnHired: 24, typical: ['Analytics intern at a regional retailer: weekly sales reporting in SQL'] });
+    const sent = sentTo('You help a job seeker see').at(-1)!.prompt;
+    expect(sent).toContain('<hired people="24">');
+    expect(sent).toContain('6 of 24 had held an internship');
+    await createSettingsRepository(database.db).set(ownerId, 'hiredBaseline', { none: true }, new Date());
   });
 });
 

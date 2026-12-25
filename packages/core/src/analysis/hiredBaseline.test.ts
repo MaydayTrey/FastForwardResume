@@ -37,6 +37,22 @@ describe('what a person had when they started the job (RR-51)', () => {
     expect(facts.priorTitles).toEqual(['sales intern', 'barista']);
     expect(facts.priorTitles).not.toContain('account executive');
     expect(facts).toMatchObject({ dated: true, internship: true, monthsBefore: 33, education: true, studying: false, yearsAfterStudy: 0 });
+    expect(facts.kinds.sort()).toEqual(['customer service, retail or hospitality', 'sales']);
+    // Sales Intern: 2 months; Barista: 20 months.
+    expect(facts.tenureMonths).toBe(11);
+  });
+
+  it('takes the FIRST time they held the job, so an earlier job with the same title is not counted as before it', () => {
+    const twice = factsOf(person({ experience: [
+      { title: 'Business Development Representative', company: 'Second', start_date: 'Jan 2026' },
+      { title: 'Business Development Representative', company: 'First', start_date: 'Jan 2024', end_date: 'Dec 2025' },
+      { title: 'Cashier', company: 'Shop', start_date: 'Jan 2022', end_date: 'Dec 2023' },
+    ], education: [{ title: 'A college', degree: 'Bachelor of Arts', field: 'Communications', end_year: '2023' }, { title: 'A college', degree: 'MBA', end_year: '2027' }] }), TITLES)!;
+    expect(twice.priorTitles).toEqual(['cashier']);
+    expect(twice.degree).toBe('a bachelor’s degree');
+    expect(twice.studyFields).toEqual(['communications']);
+    const undated = factsOf(person({ experience: [{ title: 'Sales Development Representative' }, { title: 'Business Development Representative' }, { title: 'Server' }] }), TITLES)!;
+    expect(undated.priorTitles).toEqual(['server']);
   });
 
   it('uses the order the profile lists jobs in when there are no dates, opens out several roles at one company, and skips a profile without the job', () => {
@@ -53,6 +69,10 @@ describe('what a person had when they started the job (RR-51)', () => {
     expect(stats).toMatchObject({ people: 10, dated: 10, priorRolesMedian: 2, priorInternship: 9, educationListed: 10, yearsAfterStudyMedian: 0 });
     expect(stats.priorTitles.map((t) => t.title)).toEqual(['Barista', 'Sales Intern']);
     expect(stats.listedNow.certifications).toBe(9);
+    expect(stats.priorKinds[0]).toEqual({ kind: 'customer service, retail or hospitality', people: 9 });
+    expect(stats.certificates).toEqual([{ name: 'Some Certificate', people: 9 }]);
+    expect(stats.tenureMonthsMedian).toBe(11);
+    expect(baselineLines(stats).join(' ')).toMatch(/Kinds of earlier jobs: .*sales \(9 of 10\)/);
     expect(baselineLines(stats).join(' ')).toMatch(/9 of 10 had held an internship/);
   });
 
@@ -97,6 +117,11 @@ describe('gathering the baseline', () => {
     const kept = JSON.stringify(await settings.get(OWNER, 'hiredBaseline'));
     expect(kept).not.toMatch(/Pat|Example|linkedin\.com|Globex|Initech|State University|2024/);
     expect(state.blocked).toMatch(/not bought again/);
+    expect(state.outdated).toBe(false);
+    // Counts made an older way may be gathered once more.
+    await settings.set(OWNER, 'hiredBaseline', { ...(await settings.get(OWNER, 'hiredBaseline') as object), method: 1 }, NOW);
+    expect(await getHiredBaseline(deps, OWNER)).toMatchObject({ blocked: '', outdated: true });
+    await settings.set(OWNER, 'hiredBaseline', state.baseline!, NOW);
     await expect(runHiredBaseline(deps, OWNER)).rejects.toMatchObject({ code: 'invalid_settings' });
     expect(calls.filter((c) => c.url.includes('/filter'))).toHaveLength(1);
   });

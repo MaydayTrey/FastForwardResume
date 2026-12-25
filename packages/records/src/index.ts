@@ -994,6 +994,16 @@ export const HiredStatsSchema = z.object({
   studyingAtStart: z.number().int().nonnegative(),
   /** Years from finishing their studies to starting; null when too few gave dates. */
   yearsAfterStudyMedian: z.number().nonnegative().nullable(),
+  /** What kinds of earlier jobs they held, sorted by rule from the job titles; each person counted once per kind. */
+  priorKinds: z.array(z.object({ kind: text(60), people: z.number().int().positive() })).max(10).default([]),
+  /** How long they typically stayed in an earlier job, in months; null when too few gave both dates. */
+  tenureMonthsMedian: z.number().nonnegative().nullable().default(null),
+  /** Highest degree stated by the time they started. */
+  degrees: z.array(z.object({ level: text(40), people: z.number().int().positive() })).max(6).default([]),
+  /** Fields of study several of them share. */
+  studyFields: z.array(z.object({ field: text(80), people: z.number().int().positive() })).max(6).default([]),
+  /** Certificates several of them list today; undated, so possibly gained after starting. */
+  certificates: z.array(z.object({ name: text(100), people: z.number().int().positive() })).max(6).default([]),
   /** Listed on the profile today; these carry no dates, so they may have come after the job. */
   listedNow: z.object({ certifications: z.number().int().nonnegative(), projects: z.number().int().nonnegative(), volunteering: z.number().int().nonnegative(), awards: z.number().int().nonnegative(), courses: z.number().int().nonnegative(), languages: z.number().int().nonnegative() }),
 });
@@ -1005,6 +1015,8 @@ export const HiredBaselineSchema = z.object({
   ranAt: Timestamp,
   /** Profiles Bright Data returned, each charged to the user. */
   returned: z.number().int().nonnegative(),
+  /** Which way of counting made it; an older one may be gathered afresh. */
+  method: z.number().int().positive().default(1),
   /** Where the job title was looked for: the work history, or failing that the profile's own summary, which favours people who describe their job there. */
   via: z.enum(['experience', 'about']).default('experience'),
   /** Null when too few profiles showed the job to say anything without pointing at a person. */
@@ -1042,6 +1054,8 @@ export const RivalComparisonSchema = z.object({
   ranAt: Timestamp,
   /** How many hired people's profiles the rival was built from; null when it was invented from the listings alone. */
   basedOnHired: z.number().int().positive().nullable().default(null),
+  /** The rival's lines that follow the counts from hired people rather than the listings. */
+  typical: z.array(text(400)).max(12).default([]),
 });
 export type RivalComparison = z.infer<typeof RivalComparisonSchema>;
 

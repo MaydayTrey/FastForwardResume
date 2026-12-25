@@ -136,7 +136,7 @@ export const ApiKeyStatusSchema = z.object({
 });
 export type ApiKeyStatus = z.infer<typeof ApiKeyStatusSchema>;
 
-export const HiredBaselineStateSchema = z.object({ baseline: HiredBaselineSchema.nullable(), lines: z.array(z.string()).max(12), blocked: z.string(), companies: z.number(), limit: z.number(), minPeople: z.number() });
+export const HiredBaselineStateSchema = z.object({ baseline: HiredBaselineSchema.nullable(), lines: z.array(z.string()).max(12), blocked: z.string(), outdated: z.boolean(), companies: z.number(), limit: z.number(), minPeople: z.number() });
 export type HiredBaselineState = z.infer<typeof HiredBaselineStateSchema>;
 
 export const contract = {

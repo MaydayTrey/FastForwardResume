@@ -1502,3 +1502,5 @@ li.req-card.exact { border-left-color: var(--ok); }
 
 ul.hired { margin: 0.4rem 0 0.6rem; padding-left: 1.2rem; }
 ul.hired li { margin: 0.25rem 0; }
+
+.from-hired { display: inline-block; margin-left: 0.4rem; padding: 0 0.4rem; border: 1px solid currentColor; border-radius: 999px; font-size: 0.7rem; opacity: 0.7; white-space: nowrap; }
