@@ -54,7 +54,7 @@ export function FixFirst({ analysis, onChange }: { analysis: GapAnalysis; onChan
               {o.choice ? <span className={`status ${o.choice.mode === 'example' ? 'invented' : 'verdict-advance'}`}>{MODES[o.choice.mode]}</span> : o.kind !== 'new_work' && <span className="fine">Skipped: it stands</span>}
             </p>
             <h3>{o.point}</h3>
-            {o.quote && <p className="fine">On your resume: “{o.quote}”</p>}
+            {o.quote && <p className="fine">{o.kind === 'reword' ? 'This whole sentence on your resume would be replaced' : 'Your line would go under this one on your resume'}: “{o.quote}”</p>}
             {o.kind === 'new_work' ? (
               <p className="fine">{KINDS.new_work.note}</p>
             ) : o.choice ? (
@@ -71,7 +71,7 @@ export function FixFirst({ analysis, onChange }: { analysis: GapAnalysis; onChan
                     type="text"
                     maxLength={300}
                     aria-label={`Your own line for: ${o.point}`}
-                    placeholder={o.kind === 'reword' ? 'How it should read, in your words' : 'The line with your real figure'}
+                    placeholder={o.kind === 'reword' ? 'The whole sentence as it should read, in your words' : 'A new line with your real figure'}
                     value={drafts[o.id] ?? ''}
                     onChange={(e) => setDrafts({ ...drafts, [o.id]: e.target.value })}
                   />

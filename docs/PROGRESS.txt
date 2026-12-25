@@ -1461,3 +1461,24 @@ Requirement names are matched across listings (Sprint 4)
     contradiction to be valid rejections; they are kept as raised and
     are for the person to answer or leave.
   - Privacy notice version 15. 346 tests pass; checked on a demo copy.
+
+25 Dec 2026 - Fixes were being read as damage
+  - On the owner's first real run the readers rejected every variant
+    for a garbled summary, a bullet cut in two and unfilled "[number]"
+    blanks. All three were the app's doing, not the resume's:
+    * A rewording replaced only the few words quoted, so a full
+      rewritten sentence was spliced into the old one. A fix now
+      replaces the whole sentence or bullet the words sit in, found
+      across the line wraps a PDF leaves (analysis/sentence.ts), and
+      the Fix first list shows exactly which sentence that is.
+    * A line of evidence was put after the first line of a wrapped
+      bullet. It now goes under the end of the whole bullet.
+    * Planned lines keep "[number]" where a figure is to be recorded,
+      but the readers were shown the blank. variants.propose now also
+      gives each such line as it would read finished (readAs), with
+      modest illustrative figures; only the readers see it, it is
+      marked Illustrative on the Roadmap, and the line the person
+      keeps still has its blank.
+  - Checked by applying her saved answers to her real resume text
+    locally (no model): the summary is replaced cleanly and the
+    evidence sits on its own line. 351 tests pass.

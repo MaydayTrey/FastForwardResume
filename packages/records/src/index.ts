@@ -1197,7 +1197,12 @@ export const ListingScoreSchema = z.object({
 export type ListingScore = z.infer<typeof ListingScoreSchema>;
 
 /** An addition as the roadmap holds it: with the line it would add to the resume, and the addition it is an alternative to, if any. */
-export const PlannedAdditionSchema = AdditionSchema.extend({ line: text(240), alternativeTo: text(40).nullable().default(null) });
+export const PlannedAdditionSchema = AdditionSchema.extend({
+  line: text(240),
+  /** The line with illustrative figures in place of its blanks: what the readers are shown, since a blank reads as an unfinished template. Never written to a resume. */
+  readAs: text(240).default(''),
+  alternativeTo: text(40).nullable().default(null),
+});
 export type PlannedAddition = z.infer<typeof PlannedAdditionSchema>;
 
 /** A target resume: the current resume plus planned additions (RR-21). Existing history is never altered. */

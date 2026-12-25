@@ -3,7 +3,7 @@ import type { Addition, ListingRequirements } from '@ffr/records';
 import { isGeneralTrait, isStandardCondition } from '../analysis/knockouts.ts';
 import { layOut, scoreListings, variantResumeText, wilson } from './roadmap.ts';
 
-const addition = (id: string, name: string, effortHours: number, prerequisites: string[] = []): Addition & { line: string; alternativeTo: null } => ({ alternativeTo: null, answers: [], id, field: 'project', name, what: 'Do it.', effortHours, prerequisites, evidence: [{ key: 'skill|sql', name: 'SQL', kind: 'skill', listings: 1, required: 1, share: 1 }], fitsBudget: true, line: name });
+const addition = (id: string, name: string, effortHours: number, prerequisites: string[] = []): Addition & { line: string; readAs: string; alternativeTo: null } => ({ alternativeTo: null, answers: [], readAs: '', id, field: 'project', name, what: 'Do it.', effortHours, prerequisites, evidence: [{ key: 'skill|sql', name: 'SQL', kind: 'skill', listings: 1, required: 1, share: 1 }], fitsBudget: true, line: name });
 
 describe('wilson', () => {
   it('is wide for few listings and narrows with more', () => {

@@ -1,6 +1,7 @@
 import { GapAnalysisSchema } from '@ffr/records';
 import type { FixMode, Objection } from '@ffr/records';
 import { sortObjectionsTask } from './objectionsTask.ts';
+import { wholeSentence } from './sentence.ts';
 import type { Focus, Addition, AdditionField, AnalysisStep, Competition, GapAnalysis, GapAnalysisStatus, InvestmentPlan, KnockoutCheck, Lens, Pattern, RequirementMatch, Resume, RivalArea, Target } from '@ffr/records';
 import { CoreError } from '../errors.ts';
 import { listingsInSearch, searchKey } from '../listings/searches.ts';
@@ -145,8 +146,6 @@ export async function getGapAnalysisStatus(deps: AnalysisDeps, model: Pick<Model
   };
 }
 
-const squash = (s: string) => s.replace(/\s+/g, ' ').trim().toLowerCase();
-
 /**
  * Keeps how the person answers one objection: their own words, the suggested
  * rewording, an invented example, or nothing (skipped: the objection stands).
@@ -284,11 +283,11 @@ export async function runAnalysisStep(deps: AnalysisDeps, model: ModelDeps, owne
       const { output, reused: kept } = await runModelTask(model, ownerId, sortObjectionsTask, { target: targetFields, resumeText, reasons: reasons.slice(0, 16) });
       reused = kept;
       const same = kept && analysis.objections?.competition === bar;
-      const flat = squash(resumeText);
       const earlier = new Map((same ? analysis.objections!.items : []).map((o) => [o.point, o.choice]));
       const items: Objection[] = output.objections.map((o, i) => {
         // A quote that is not in the resume is dropped: a fix is only ever placed against real words.
-        const quote = o.quote.trim() !== '' && flat.includes(squash(o.quote)) ? o.quote.trim() : '';
+        // And it is widened to the whole sentence or bullet, so the person sees exactly what a fix would replace.
+        const quote = o.quote.trim() === '' ? '' : wholeSentence(resumeText, o.quote);
         const fixable = o.kind !== 'new_work';
         return { id: `o${i + 1}`, point: o.point, quote, kind: o.kind, ask: fixable ? o.ask : '', suggestion: o.kind === 'reword' ? o.suggestion.trim() : '', example: fixable ? o.example.trim() : '', choice: earlier.get(o.point) ?? null };
       });

@@ -115,7 +115,7 @@ const RIVAL = {
 };
 const CONSENSUS = { verdict: 'advance', statement: 'We would not interview on this resume. The internship is relevant but there is no independent work.', settled: 'The hiring manager\'s point about independent work outweighed the tidy first impression.', strengths: ['A relevant internship with a number attached.', ''], concerns: ['No project of their own.'], change: 'Add one project built alone and say what it does.' };
 const VARIANTS = {
-  lines: [{ id: 'a1', line: 'Tableau Desktop Specialist (certified)' }, { id: 'a2', line: 'Sales dashboard built from public retail data, published' }, { id: 'a99', line: 'never proposed' }],
+  lines: [{ id: 'a1', line: 'Tableau Desktop Specialist (certified)', readAs: '' }, { id: 'a2', line: 'Sales dashboard built from public retail data, published', readAs: '' }, { id: 'a99', line: 'never proposed', readAs: '' }],
   variants: [
     { name: 'Credential and proof', rationale: 'Both the certificate and a project.', additionIds: ['a1', 'a2'] },
     { name: 'The same again', rationale: 'A repeat that must be dropped.', additionIds: ['a2', 'a1', 'a1'] },

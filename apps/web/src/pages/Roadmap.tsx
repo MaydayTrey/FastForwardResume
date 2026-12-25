@@ -131,6 +131,7 @@ function VariantCard({ variant, rank, roadmap, busy, onChoose, onCustomise, onRe
           {variant.additions.map((a) => (
             <li key={a.id}>
               <span className="planned">Planned</span> {a.line} <span className="fine">· goes under {SECTION[a.field]}, {a.effortHours.toLocaleString()} hours{a.answers.length > 0 && ' · answers a reader'}</span>
+              {a.readAs && <><br /><span className="fine"><span className="status invented">Illustrative</span> The readers were shown it finished, as: “{a.readAs}”. The figures are made up for the reading; yours go in when the work is done.</span></>}
             </li>
           ))}
         </ul>

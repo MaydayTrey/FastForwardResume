@@ -70,7 +70,7 @@ export interface VariantsInput {
 }
 
 const VariantsOutputSchema = z.object({
-  lines: z.array(z.object({ id: z.string().max(40), line: z.string().max(240) })).max(MAX_ADDITIONS),
+  lines: z.array(z.object({ id: z.string().max(40), line: z.string().max(240), readAs: z.string().max(240) })).max(MAX_ADDITIONS),
   variants: z.array(z.object({ name: z.string().max(80), rationale: z.string().max(320), additionIds: z.array(z.string().max(40)).max(MAX_ADDITIONS) })).max(10),
 });
 export type VariantsOutput = z.infer<typeof VariantsOutputSchema>;
@@ -82,8 +82,8 @@ export type VariantsOutput = z.infer<typeof VariantsOutputSchema>;
  */
 export const proposeVariantsTask: ModelTask<VariantsInput, VariantsOutput> = {
   name: 'variants.propose',
-  promptVersion: 2,
-  schemaVersion: 2,
+  promptVersion: 3,
+  schemaVersion: 3,
   input: z.object({
     target: z.object({ title: z.string().min(1).max(160), level: ExperienceLevelSchema, employmentType: EmploymentTypeSchema }),
     additions: z.array(AdditionInputSchema).min(1).max(MAX_ADDITIONS),
@@ -100,6 +100,7 @@ export const proposeVariantsTask: ModelTask<VariantsInput, VariantsOutput> = {
     'name: a short plain label for the strategy, at most six words. rationale: one or two sentences on who this suits and what it trades away.',
     '<objections>, when given, lists what a recruiter and a hiring manager held against the resume as it stands. Each variant will be read by them again as if its additions were done, and a variant that leaves their objections standing will be rejected again. So build most variants to answer as many objections as the hours allow, starting with the ones several additions do not answer, and say in the rationale which objections the variant answers and which it leaves. Keep at most one variant that aims only at listing coverage.',
     'lines: for every addition in the list, the one line it would add to the resume once done, written as a resume line that shows the thing in use, not just named: what was built or done with it, as the addition itself describes. For a skill, the name followed by a few words in brackets on how it was used, short enough to sit in a skills list. State only what the addition itself says would be done. Where the addition says a figure is to be recorded, leave a visible blank for it written as [number], never a made-up figure. Do not invent results, numbers, employers, dates or grades.',
+    'readAs: only for a line that contains a [number] blank, the same line with each blank filled by a modest, plausible figure for someone at this level who did the work competently (not exceptional). It is used once, to show two readers how the finished resume would read, and is shown to the person marked as illustrative; they will replace it with their real figures. For a line with no blank, an empty string.',
   ].join('\n'),
   prompt: ({ target, additions, objections, budgetHours, count }) =>
     `Role: ${target.title} (${target.level}, ${target.employmentType})\nHours available in total: ${budgetHours}\nVariants wanted: ${count}\n\n${objections.length > 0 ? `<objections>\n${objections.map((o) => `- ${o}`).join('\n')}\n</objections>\n\n` : ''}<additions>\n${additions

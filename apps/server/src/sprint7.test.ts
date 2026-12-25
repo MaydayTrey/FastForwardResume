@@ -115,7 +115,7 @@ const RIVAL = {
 };
 const CONSENSUS = { verdict: 'advance', statement: 'We would not interview on this resume. The internship is relevant but there is no independent work.', settled: 'The hiring manager\'s point about independent work outweighed the tidy first impression.', strengths: ['A relevant internship with a number attached.', ''], concerns: ['No project of their own.'], change: 'Add one project built alone and say what it does.' };
 const VARIANTS = {
-  lines: [{ id: 'a1', line: 'Tableau Desktop Specialist (certified)' }, { id: 'a2', line: 'Sales dashboard built from public retail data, published' }, { id: 'a99', line: 'never proposed' }],
+  lines: [{ id: 'a1', line: 'Tableau Desktop Specialist (certified)', readAs: '' }, { id: 'a2', line: 'Sales dashboard built from public retail data, published', readAs: '' }, { id: 'a99', line: 'never proposed', readAs: '' }],
   variants: [
     { name: 'Credential and proof', rationale: 'Both the certificate and a project.', additionIds: ['a1', 'a2'] },
     { name: 'The same again', rationale: 'A repeat that must be dropped.', additionIds: ['a2', 'a1', 'a1'] },
@@ -147,7 +147,7 @@ const AIMED = {
     { field: 'project', name: 'Rests on nothing', what: 'Answers an objection nobody raised.', effortHours: 10, prerequisites: [], answers: ['o77'], covers: [] },
   ],
 };
-const AIMED_VARIANTS = { lines: [{ id: 'a1', line: 'Sales dashboard built from public retail data, viewed by [number] people' }, { id: 'a2', line: 'Churn analysis of a public dataset, published' }], variants: [{ name: 'Answer the manager', rationale: 'Both projects answer the independent-work objection.', additionIds: ['a1', 'a2'] }] };
+const AIMED_VARIANTS = { lines: [{ id: 'a1', line: 'Sales dashboard built from public retail data, viewed by [number] people', readAs: 'Sales dashboard built from public retail data, viewed by 150 people' }, { id: 'a2', line: 'Churn analysis of a public dataset, published', readAs: '' }], variants: [{ name: 'Answer the manager', rationale: 'Both projects answer the independent-work objection.', additionIds: ['a1', 'a2'] }] };
 const reply = (request: ModelRequest): unknown =>
   request.system.startsWith('A recruiter and a hiring manager have each read one resume') ? OBJECTIONS
   : request.system.startsWith('You plan how a job seeker') && request.prompt.includes('<objections>') ? AIMED_VARIANTS
@@ -440,7 +440,8 @@ describe('the readers\' objections: fix first, aim the additions, read again', (
     expect(sent).toContain('hiring_manager | No project shows independent work.');
     for (const secret of ['ada@example.com', '555-0134']) expect(sent).not.toContain(secret);
     expect(analysis.objections!.items.map((o) => [o.id, o.kind, o.quote, o.suggestion, o.example, o.choice])).toEqual([
-      ['o1', 'reword', QUOTE, OBJECTIONS.objections[0]!.suggestion, 'Built dashboards that cut reporting time by 30%', null],
+      // A few quoted words are widened to the whole bullet they sit in.
+      ['o1', 'reword', `${QUOTE} across three regions of the business.`, OBJECTIONS.objections[0]!.suggestion, 'Built dashboards that cut reporting time by 30%', null],
       ['o2', 'evidence', '', '', 'Cleaned and joined 12,000 customer records', null],
       ['o3', 'new_work', '', '', '', null],
     ]);
@@ -481,11 +482,14 @@ describe('the readers\' objections: fix first, aim the additions, read again', (
 
     roadmap = await run({ step: 'read', variantId: variant.id, lens: 'hiring_manager' });
     const read = sentTo('You are the hiring manager').at(-1)!.prompt;
-    // The rewording replaces the words it was about; the example with no line to sit under goes into Experience; the additions follow.
-    expect(read).toContain('- Built weekly sales dashboards in SQL and Tableau that forty account managers used to plan their calls across three regions of the business.');
+    // The rewording replaces the whole bullet it was about, leaving no half of the old one; the example with no line to sit under goes into Experience; the additions follow.
+    expect(read).toContain('- Built weekly sales dashboards in SQL and Tableau that forty account managers used to plan their calls\n- Cleaned and joined customer records');
     expect(read).not.toContain('used by forty account managers');
     expect(read).toContain('- Cleaned and joined 12,000 customer records');
-    expect(read).toContain('- Sales dashboard built from public retail data, viewed by [number] people');
+    expect(read).toContain('- Sales dashboard built from public retail data, viewed by 150 people');
+    expect(read).not.toContain('[number]');
+    // The line the person keeps still has its blank: the figure shown to the readers is not theirs.
+    expect(variant.additions.find((a) => a.id === 'a1')).toMatchObject({ line: 'Sales dashboard built from public retail data, viewed by [number] people', readAs: 'Sales dashboard built from public retail data, viewed by 150 people' });
     expect(roadmap.variants.find((v) => v.id === variant.id)!.readings[0]).toMatchObject({ lens: 'hiring_manager', verdict: 'advance' });
     // The uploaded resume itself is untouched.
     expect((await api.getResume({})).resume!.extractedText).toContain('used by forty account managers');

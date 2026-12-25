@@ -4,6 +4,7 @@ import { benchmarkOf, fieldsOfPlan, requirementItemsOf, scopeOf, storedGapAnalys
 import type { AnalysisDeps } from '../analysis/gaps.ts';
 import { isGeneralTrait, isStandardCondition } from '../analysis/knockouts.ts';
 import { hiringManagerTask, recruiterTask } from '../analysis/tasks.ts';
+import { findWords, sentenceSpan } from '../analysis/sentence.ts';
 import { CoreError } from '../errors.ts';
 import { PRICES, requirementKey } from '../listings/requirements.ts';
 import { runModelTask } from '../model/runModelTask.ts';
@@ -210,8 +211,9 @@ const isHeading = (line: string, pattern: RegExp) => line.trim().length <= 40 &&
  * added under its usual heading. Contact details are replaced. Only for the
  * readers: the real resume is never changed.
  */
-export function variantResumeText(resumeText: string, variant: Pick<Variant, 'additions'>, fixes: Fix[] = []): string {
-  return placeLines(applyFixes(withoutContact(resumeText), fixes), variant.additions);
+export function variantResumeText(resumeText: string, variant: { additions: { field: AdditionField; line: string; readAs?: string }[] }, fixes: Fix[] = []): string {
+  // The readers are shown each planned line as it would read once done (readAs): a line with a blank left for a figure reads as an unfinished template.
+  return placeLines(applyFixes(withoutContact(resumeText), fixes), variant.additions.map((a) => ({ field: a.field, line: a.readAs || a.line })));
 }
 
 /** An answer to a reader's objection, to be read into the resume: a rewording of the quoted words, or a line of evidence beside them. */
@@ -221,8 +223,6 @@ export interface Fix {
   text: string;
 }
 
-const squash = (s: string) => s.replace(/\s+/g, ' ').trim().toLowerCase();
-
 /**
  * The resume as it would read with the person's answers to the readers'
  * objections: a rewording replaces the words it is about, and a line of
@@ -231,25 +231,26 @@ const squash = (s: string) => s.replace(/\s+/g, ' ').trim().toLowerCase();
  * reading; the real resume is never changed by it.
  */
 export function applyFixes(resumeText: string, fixes: Fix[]): string {
-  const lines = resumeText.split('\n');
+  let text = resumeText;
   const loose: { field: AdditionField; line: string }[] = [];
   for (const fix of fixes) {
-    const quote = squash(fix.quote);
-    const at = quote === '' ? -1 : lines.findIndex((l) => squash(l).includes(quote));
+    const found = findWords(text, fix.quote);
+    // The whole sentence or bullet the words sit in, however the lines wrap: a fix is never spliced into the middle of one.
+    const whole = found ? sentenceSpan(text, found) : undefined;
     if (fix.kind === 'reword') {
       // A rewording with nothing to replace has nowhere to go.
-      if (at < 0) continue;
-      const line = lines[at]!;
-      const start = line.toLowerCase().indexOf(fix.quote.trim().toLowerCase());
-      // Replace just the quoted words where they sit as written; otherwise the whole line, keeping its bullet.
-      lines[at] = start >= 0 ? line.slice(0, start) + fix.text + line.slice(start + fix.quote.trim().length) : (/^\s*[-•*]\s+/.exec(line)?.[0] ?? '') + fix.text;
-    } else if (at >= 0) {
-      lines.splice(at + 1, 0, `- ${fix.text}`);
+      if (!whole) continue;
+      text = text.slice(0, whole.start) + fix.text + text.slice(whole.end);
+    } else if (whole) {
+      // A line of evidence goes on its own line under the sentence it supports.
+      const lineEnd = text.indexOf('\n', whole.end) < 0 ? text.length : text.indexOf('\n', whole.end);
+      const rest = text.slice(whole.end, lineEnd).trim();
+      text = `${text.slice(0, whole.end)}\n- ${fix.text}${rest ? `\n${rest}` : ''}${text.slice(lineEnd)}`;
     } else {
       loose.push({ field: 'work_experience', line: fix.text });
     }
   }
-  return loose.length > 0 ? placeLines(lines.join('\n'), loose) : lines.join('\n');
+  return loose.length > 0 ? placeLines(text, loose) : text;
 }
 
 /** The answers the person gave to the objections of an analysis, ready to be read into the resume. */
@@ -315,13 +316,15 @@ export async function runRoadmapStep(deps: RoadmapDeps, model: ModelDeps, ownerI
       count: plan.variants,
     });
     const lines = new Map(output.lines.map((l) => [l.id, l.line.trim()]));
+    // How each line would read once the work is done, with illustrative figures: only where the real line leaves a blank.
+    const readAs = new Map(output.lines.filter((l) => l.line.includes('[') && l.readAs.trim() !== '' && !l.readAs.includes('[')).map((l) => [l.id, l.readAs.trim()]));
     const competition = analysis.competition;
     const ctx = contextOf(b);
     const same = before !== undefined && sameBasis(before, b);
     // Alternatives the user asked for are kept while the additions they stand in for are still there.
     const proposed = new Set(b.additions.map((a) => a.id));
     const pool: PlannedAddition[] = [
-      ...b.additions.map((a) => ({ ...a, fitsBudget: true, line: lines.get(a.id) || a.name, alternativeTo: null })),
+      ...b.additions.map((a) => ({ ...a, fitsBudget: true, line: lines.get(a.id) || a.name, readAs: readAs.get(a.id) ?? '', alternativeTo: null })),
       ...(same ? before.pool.filter((a) => a.alternativeTo !== null && proposed.has(a.alternativeTo)) : []),
     ];
     const byId = new Map(pool.map((a) => [a.id, a]));
@@ -619,7 +622,7 @@ export async function proposeAlternatives(deps: RoadmapDeps, model: ModelDeps, o
     const id = `${root}x${n}`;
     ids.add(id);
     names.add(name.toLowerCase());
-    added.push({ id, field: alt.field, name, what: alt.what, effortHours: alt.effortHours, prerequisites: alt.prerequisites.filter((p) => p.trim() !== ''), answers: original.answers, evidence: answers, fitsBudget: true, line: alt.line.trim() || name, alternativeTo: root });
+    added.push({ id, field: alt.field, name, what: alt.what, effortHours: alt.effortHours, prerequisites: alt.prerequisites.filter((p) => p.trim() !== ''), answers: original.answers, evidence: answers, fitsBudget: true, readAs: '', line: alt.line.trim() || name, alternativeTo: root });
   }
   return { roadmap: added.length > 0 ? await save(deps, ownerId, { ...roadmap, pool: [...roadmap.pool, ...added] }) : roadmap, added: added.length, reused };
 }
