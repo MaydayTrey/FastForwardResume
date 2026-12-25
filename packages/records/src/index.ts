@@ -418,7 +418,7 @@ export type ListingOrigin = z.infer<typeof ListingOriginSchema>;
 export const BoardSourceSchema = z.enum(['greenhouse', 'lever', 'ashby', 'workday']);
 export type BoardSource = z.infer<typeof BoardSourceSchema>;
 /** Where a listing came from. 'user' covers pasted, saved and imported listings. */
-export const ListingSourceSchema = z.enum(['user', 'greenhouse', 'lever', 'ashby', 'workday', 'himalayas', 'usajobs', 'adzuna', 'linkedin']);
+export const ListingSourceSchema = z.enum(['user', 'greenhouse', 'lever', 'ashby', 'workday', 'himalayas', 'usajobs', 'adzuna', 'linkedin', 'simplify']);
 export type ListingSource = z.infer<typeof ListingSourceSchema>;
 
 /** What could be read from pasted text or a saved file, for the user to check. Nothing is stored yet. */

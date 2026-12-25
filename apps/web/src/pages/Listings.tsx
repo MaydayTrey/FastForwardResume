@@ -256,6 +256,8 @@ function ListingRows({ listing, open, onToggle, onDelete }: { listing: Listing; 
             <br />
             {listing.source === 'adzuna' ? (
               <>From <a href="https://www.adzuna.com" target="_blank" rel="noreferrer noopener">Adzuna</a>, opening lines only</>
+            ) : listing.source === 'simplify' ? (
+              <>From <a href="https://github.com/SimplifyJobs" target="_blank" rel="noreferrer noopener">Simplify’s public lists</a>{listing.text.length < 200 && ', link only'}</>
             ) : listing.origin === 'collected' ? `From ${SOURCE_LABELS[listing.source]}` : ORIGIN_LABELS[listing.origin]}
             {listing.postedOn && <>, posted {day(listing.postedOn)}</>}
           </span>

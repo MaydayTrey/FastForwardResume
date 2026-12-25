@@ -15,6 +15,10 @@ import type { BoardRepository, CatalogueRepository, ListingRepository } from './
 import {
   ADZUNA_PAGE,
   adzunaUrl,
+  jobCodeOf,
+  readSimplify,
+  simplifyListUrl,
+  workdayPathOf,
   brightDataProgressUrl,
   brightDataSnapshotUrl,
   linkedinJobId,
@@ -41,7 +45,7 @@ import {
   workdayListUrl,
   workdaySearch,
 } from './sources.ts';
-import type { HttpJson, SourceListing, WorkdayRow } from './sources.ts';
+import type { HttpJson, SimplifyList, SourceListing, WorkdayRow } from './sources.ts';
 
 export interface CollectDeps {
   listings: ListingRepository;
@@ -67,6 +71,8 @@ export const MAX_WORKDAY_JOBS = 15;
 const KEYED_PAGES = 2;
 /** How many times Bright Data is asked whether a search has finished (a few seconds apart), and how many held postings it is told to skip. */
 const BRIGHTDATA_POLLS = 75;
+/** How many employer pages one run opens to fetch the text of jobs found on Simplify's lists. */
+const MAX_SIMPLIFY_OPENED = 40;
 const MAX_LINKEDIN_EXCLUDED = 2000;
 
 const nameOf = (tenant: string) => tenant.replace(/[-_]+/g, ' ').replace(/\b[a-z]/g, (c) => c.toUpperCase());
@@ -196,6 +202,8 @@ export interface CollectRun {
   linkedinLimit?: number;
   /** For an internship target, also keep full-time jobs that are plainly entry-level or junior. */
   entryLevelToo?: boolean;
+  /** False leaves Simplify's public lists out of the run. */
+  simplify?: boolean;
   onProgress?(progress: CollectProgress): void;
   /** Asked between sources; true ends the run with what it has. */
   shouldStop?(): boolean;
@@ -322,7 +330,7 @@ export async function collectListings(deps: CollectDeps, ownerId: OwnerId, run: 
     await take(opened, result);
   };
 
-  const searches: { source: 'himalayas' | 'usajobs' | 'adzuna' | 'linkedin'; read(result: SourceResult): Promise<void> }[] = [];
+  const searches: { source: 'himalayas' | 'usajobs' | 'adzuna' | 'linkedin' | 'simplify'; read(result: SourceResult): Promise<void> }[] = [];
   // Himalayas covers remote roles only, so it is asked only when the target accepts remote work.
   if (target.arrangements.includes('remote')) {
     searches.push({
@@ -367,6 +375,65 @@ export async function collectListings(deps: CollectDeps, ownerId: OwnerId, run: 
             await take(rows, result);
             if (rows.length < ADZUNA_PAGE) break;
           }
+        }
+      },
+    });
+  }
+
+  // Simplify's public lists name jobs and where to apply, with no text. For each entry that fits,
+  // the text is fetched from the employer's own feed when it is one this app reads.
+  const simplifyLists: SimplifyList[] =
+    target.employmentType === 'internship'
+      ? ['internships', ...(run.entryLevelToo ? (['new-grad'] as const) : [])]
+      : target.employmentType === 'full_time' && (target.level === 'entry' || target.level === 'junior')
+        ? ['new-grad']
+        : [];
+  if (simplifyLists.length > 0 && run.simplify !== false) {
+    searches.push({
+      source: 'simplify',
+      read: async (result) => {
+        let opened = 0;
+        for (const list of simplifyLists) {
+          say(`Reading Simplify’s public list of ${list === 'internships' ? 'internships' : 'new-graduate jobs'}`);
+          const rows = readSimplify(await deps.http.getJson(simplifyListUrl(list), undefined, keep), list);
+          result.fetched += rows.length;
+          const ready: SourceListing[] = [];
+          for (const row of rows) {
+            if (run.shouldStop?.()) break;
+            if (!fitsTarget(row, target, titles, run.entryLevelToo === true)) continue;
+            if (oldest && row.postedOn !== null && row.postedOn < oldest) continue;
+            if (links.has(row.link) || jobs.has(sameJob(row.company, row.title))) {
+              result.matched += 1;
+              result.duplicates += 1;
+              continue;
+            }
+            const board = parseBoardUrl(row.link);
+            if (!board) {
+              // Not an employer system this app reads: kept as a link to follow.
+              ready.push(row);
+              continue;
+            }
+            // One request each, and Workday is slow, so only so many are opened in a run; the rest wait for the next.
+            if (opened >= MAX_SIMPLIFY_OPENED) continue;
+            opened += 1;
+            say(`Fetching the description of “${row.title}” at ${row.company}`);
+            try {
+              let text = '';
+              if (board.source === 'workday') {
+                const path = workdayPathOf(row.link);
+                text = path ? (readWorkdayJob(board.token, row.company, path, await deps.http.getJson(workdayJobUrl(board.token, path), undefined, 'long'))?.text ?? '') : '';
+              } else {
+                const code = jobCodeOf(row.link);
+                const feed = readBoard(board.source, board.token, await deps.http.getJson(boardUrl(board.source, board.token), undefined, keep));
+                text = (code ? feed.find((job) => job.link.includes(code) || job.sourceListingId === code) : undefined)?.text ?? '';
+              }
+              ready.push(text ? { ...row, text } : row);
+            } catch {
+              // The employer's site did not answer this time (Workday often refuses). Left for the next run.
+            }
+          }
+          result.fetched -= ready.length;
+          await take(ready, result);
         }
       },
     });

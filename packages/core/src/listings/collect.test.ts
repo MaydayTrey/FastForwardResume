@@ -2,9 +2,13 @@ import { describe, expect, it } from 'vitest';
 import type { Target } from '@ffr/records';
 import { memoryBoards, memoryCatalogue, memoryListings, memorySecrets, memoryTargets, stubHttp } from '../testing.ts';
 import { classifyLevel, classifyType, fitsTarget, titleMatches, usStatus } from './classify.ts';
-import { addBoard, collectListings, listBoards, removeBoard } from './collect.ts';
+import { addBoard, collectListings as collectEverything, listBoards, removeBoard } from './collect.ts';
+import type { CollectDeps, CollectRun } from './collect.ts';
 import { addListing } from './intake.ts';
 import { boardUrl, himalayasUrl, parseBoardUrl, readBoard, readHimalayas } from './sources.ts';
+
+// Most tests here are about one source at a time, so Simplify's lists are left out unless a test asks for them.
+const collectListings = (deps: CollectDeps, ownerId: string, run: CollectRun = {}) => collectEverything(deps, ownerId, { simplify: false, ...run });
 
 const OWNER = 'owner-1';
 const NOW = new Date('2026-12-24T12:00:00.000Z');
@@ -632,5 +636,63 @@ describe('removing companies in one step', () => {
     expect(afterList.boards.map((b) => b.company)).toEqual(['Globex']);
     await expect(removeBoards(deps, OWNER, 'no-such-list')).rejects.toThrow(/not found/);
     expect(await removeBoards(deps, OWNER, null)).toMatchObject({ removed: 1, boards: [] });
+  });
+});
+
+describe('Simplify’s public lists', () => {
+  const LONG = 'You will write SQL and build dashboards for the operations team. A degree in progress is expected. '.repeat(3);
+  const entry = (n: number, extra: Record<string, unknown> = {}) => ({ id: `id-${n}`, company_name: `Company ${n}`, title: 'Data Analyst Intern', url: `https://example-ats.test/jobs/${n}?utm_source=Simplify&ref=Simplify`, locations: ['Austin, TX'], date_posted: 1797552000, active: true, is_visible: true, ...extra });
+
+  async function world(list: unknown[], pages: Record<string, unknown> = {}, target: Partial<Target> = {}) {
+    const s = await import('./sources.ts');
+    const made = setup({ [s.simplifyListUrl('internships')]: list, [s.simplifyListUrl('new-grad')]: [entry(90, { title: 'Data Analyst', company_name: 'Newgrad Co' })], ...pages });
+    await made.targets.save(OWNER, { ...TARGET, employmentType: 'internship', arrangements: ['remote', 'hybrid', 'on_site'], chosenTitles: [], ...target });
+    return { ...made, s };
+  }
+  const simplify = (report: Awaited<ReturnType<typeof collectEverything>>) => report.sources.find((r) => r.source === 'simplify')!;
+
+  it('keeps entries that fit, as links, and reads only the internship list for an internship target', async () => {
+    const { deps, http, s } = await world([entry(1), entry(2, { active: false }), entry(3, { title: 'Software Engineer Intern' }), entry(4, { locations: ['Toronto, ON, Canada'] }), entry(5, { is_visible: false })]);
+    const report = await collectEverything(deps, OWNER);
+    expect(simplify(report)).toMatchObject({ fetched: 3, matched: 1, added: 1, error: '' });
+    const stored = (await deps.listings.list(OWNER)).find((l) => l.source === 'simplify')!;
+    expect(stored).toMatchObject({ title: 'Data Analyst Intern', company: 'Company 1', link: 'https://example-ats.test/jobs/1', employmentType: 'internship', level: 'entry', postedOn: '2026-12-18', text: s.SIMPLIFY_NO_TEXT });
+    expect(s.SIMPLIFY_NO_TEXT.length).toBeLessThan(200);
+    expect(http.requests).not.toContain(s.simplifyListUrl('new-grad'));
+
+    // The new-graduate list is read as well only when the user asks for entry-level jobs too.
+    const wider = await collectEverything(deps, OWNER, { entryLevelToo: true });
+    expect(http.requests).toContain(s.simplifyListUrl('new-grad'));
+    expect(simplify(wider)).toMatchObject({ added: 1, duplicates: 1 });
+    expect((await deps.listings.list(OWNER)).find((l) => l.company === 'Newgrad Co')).toMatchObject({ employmentType: 'full_time' });
+  });
+
+  it('fetches the description from the employer’s own feed when the app reads that system', async () => {
+    const s = await import('./sources.ts');
+    const greenhouse = { jobs: [{ id: 4731637005, title: 'Data Analyst Intern', company_name: 'Globex', location: { name: 'Austin, TX' }, absolute_url: 'https://job-boards.greenhouse.io/globex/jobs/4731637005', content: LONG }] };
+    const workday = { jobPostingInfo: { title: 'Data Analyst Intern', jobDescription: `<p>${LONG}</p>`, location: 'Austin, TX', startDate: '2026-12-20', jobRequisitionLocation: { country: { alpha2Code: 'US' } } } };
+    const { deps, http } = await world(
+      [
+        entry(1, { company_name: 'Globex', url: 'https://job-boards.greenhouse.io/globex/jobs/4731637005?utm_source=Simplify' }),
+        entry(2, { company_name: 'Acme', url: 'https://acme.wd5.myworkdayjobs.com/en-US/Careers/job/Austin-TX/Data-Analyst-Intern_R1?utm_source=Simplify' }),
+        entry(3, { company_name: 'Refuses', url: 'https://refuses.wd1.myworkdayjobs.com/Jobs/job/Austin/Data-Analyst-Intern_R2' }),
+      ],
+      { [boardUrl('greenhouse', 'globex')]: greenhouse, [s.workdayJobUrl('acme.wd5.Careers', '/job/Austin-TX/Data-Analyst-Intern_R1')]: workday },
+    );
+    const report = await collectEverything(deps, OWNER);
+    // The third employer did not answer, so its entry is left for the next run, not kept without text.
+    expect(simplify(report)).toMatchObject({ matched: 2, added: 2 });
+    const stored = (await deps.listings.list(OWNER)).filter((l) => l.source === 'simplify');
+    expect(stored.map((l) => [l.company, l.text.length > 200]).sort()).toEqual([['Acme', true], ['Globex', true]]);
+    expect(http.requests.filter((r) => r.includes('refuses'))).toHaveLength(1);
+    expect(s.jobCodeOf('https://jobs.lever.co/acme/0a1b2c3d-1111-2222-3333-444455556666/apply')).toBe('0a1b2c3d-1111-2222-3333-444455556666');
+    expect(s.workdayPathOf('https://x.wd1.myworkdayjobs.com/Jobs/job/../../secret')).toBe('');
+  });
+
+  it('is not read for a mid-level or senior target', async () => {
+    const { deps, http, s } = await world([entry(1)], {}, { employmentType: 'full_time', level: 'senior' });
+    const report = await collectEverything(deps, OWNER);
+    expect(report.sources.some((r) => r.source === 'simplify')).toBe(false);
+    expect(http.requests).not.toContain(s.simplifyListUrl('new-grad'));
   });
 });

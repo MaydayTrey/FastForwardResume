@@ -7,7 +7,7 @@ import type { Clock, OwnerId, SettingsRepository } from './ports.ts';
  * Raise NOTICE_VERSION whenever what leaves the machine changes; the user is
  * then asked to read it again.
  */
-export const NOTICE_VERSION = 5;
+export const NOTICE_VERSION = 6;
 
 export interface NoticeItem {
   what: string;
@@ -63,6 +63,11 @@ const NOTICE: Omit<PrivacyNotice, 'acknowledgedAt'> = {
       what: 'USAJOBS and Adzuna, if you save a key for them',
       detail:
         'Your job titles and employment type are sent with your key. USAJOBS also requires the email address its key was issued to, which is sent with every request to USAJOBS and nowhere else. Adzuna listings show only the opening of the description and are never sent to the model.',
+    },
+    {
+      what: 'Simplify’s public lists',
+      detail:
+        'For an internship or entry-level target, the app downloads Simplify’s public lists of jobs from GitHub and, for entries that fit, fetches the description from the employer’s own job site. Nothing about you or your search is sent: the whole list is downloaded and matched on this computer. The lists carry no licence; they are read for personal use.',
     },
     {
       what: 'Bright Data, if you save a key for it',

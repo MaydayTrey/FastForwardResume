@@ -15,6 +15,7 @@ export const SOURCE_LABELS: Record<ListingSource, string> = {
   usajobs: 'USAJOBS',
   adzuna: 'Adzuna',
   linkedin: 'LinkedIn (through Bright Data)',
+  simplify: 'Simplify’s public lists',
 };
 
 // Company boards confirmed to exist, offered as examples of the address format.
@@ -129,8 +130,9 @@ export function CollectCard({ go, onCollected }: { go: Go; onCollected: () => vo
       <h2>Collect listings for your target</h2>
       <p>
         The app reads the job boards and Workday careers sites of companies you add, and searches{' '}
-        <a href="https://himalayas.app" target="_blank" rel="noreferrer noopener">Himalayas</a> for remote roles. With a free key it also searches USAJOBS and Adzuna. It keeps US
-        listings that match your target titles, level, employment type and work arrangement. LinkedIn and Indeed are never read.
+        <a href="https://himalayas.app" target="_blank" rel="noreferrer noopener">Himalayas</a> for remote roles. For an internship or entry-level target it also reads{' '}
+        <a href="https://github.com/SimplifyJobs" target="_blank" rel="noreferrer noopener">Simplify’s public lists</a> of internships and new-graduate jobs. With your own key it searches USAJOBS, Adzuna and,
+        through Bright Data, LinkedIn. It keeps US listings that match your target titles, level, employment type and work arrangement. The app itself never reads LinkedIn or Indeed.
       </p>
 
       {starters.map((starter) => {

@@ -49,6 +49,7 @@ export const SOURCE_NAMES: Record<ListingSource, string> = {
   adzuna: 'Adzuna',
   himalayas: 'Himalayas',
   linkedin: 'LinkedIn (through Bright Data)',
+  simplify: 'Simplify’s public lists',
 };
 
 type Json = Record<string, unknown>;
@@ -545,4 +546,82 @@ export function readLinkedin(json: unknown): SourceListing[] | null {
     })
     .filter((row) => row.title !== '' && row.link !== '' && row.company !== '')
     .map(internsAreEntry);
+}
+
+// ---- Simplify's public lists of internships and new-graduate jobs ------------
+//
+// Simplify keeps two public lists on GitHub, updated through the day, each
+// with a data file: employer, title, places, dates and the employer's own
+// apply address. There is no job text. The repositories carry no licence; the
+// owner chose on 24 December 2026 to read them for personal local use.
+// The internship repository is named for its season and changes each year.
+
+export type SimplifyList = 'internships' | 'new-grad';
+const SIMPLIFY_REPOS: Record<SimplifyList, string> = { internships: 'Summer2027-Internships', 'new-grad': 'New-Grad-Positions' };
+export const simplifyListUrl = (list: SimplifyList): string => `https://raw.githubusercontent.com/SimplifyJobs/${SIMPLIFY_REPOS[list]}/dev/.github/scripts/listings.json`;
+export const simplifyPage = (list: SimplifyList): string => `https://github.com/SimplifyJobs/${SIMPLIFY_REPOS[list]}`;
+
+/** What is kept as a listing's text when only the list entry is known. Too short to be read for requirements. */
+export const SIMPLIFY_NO_TEXT = 'Found on Simplify’s public list. The description is on the employer’s page; open the link to read it.';
+
+/** An address without the parts added to track where a visitor came from. */
+function withoutTracking(link: string): string {
+  try {
+    const url = new URL(link);
+    for (const name of [...url.searchParams.keys()]) if (/^(utm_|ref$|src$|source$|gh_src$)/i.test(name)) url.searchParams.delete(name);
+    return url.toString();
+  } catch {
+    return link;
+  }
+}
+
+export function readSimplify(json: unknown, list: SimplifyList): SourceListing[] {
+  return arr(json)
+    .map(obj)
+    .filter((job) => job.active === true && job.is_visible !== false)
+    .map((job): SourceListing => {
+      const title = str(job.title).replace(/\s+/g, ' ');
+      const places = arr(job.locations).map(str).filter(Boolean);
+      const link = webLink(withoutTracking(str(job.url)));
+      const us = places.map(usStatus);
+      const posted = typeof job.date_posted === 'number' && job.date_posted > 0 ? new Date(job.date_posted * 1000).toISOString().slice(0, 10) : null;
+      return {
+        source: 'simplify',
+        sourceListingId: str(job.id) || link,
+        title,
+        company: str(job.company_name),
+        link,
+        applyLink: link,
+        location: places.join('; ').slice(0, 160),
+        us: us.includes('yes') ? 'yes' : us.length > 0 && us.every((u) => u === 'no') ? 'no' : 'unknown',
+        arrangement: arrangementOf('', `${title} ${places.join(' ')}`),
+        // The list an entry is on says what kind of job it is.
+        employmentType: list === 'internships' ? 'internship' : 'full_time',
+        level: 'entry',
+        text: SIMPLIFY_NO_TEXT,
+        postedOn: posted,
+      };
+    })
+    .filter((row) => row.title !== '' && row.link !== '' && row.company !== '');
+}
+
+/** The part of a Workday job address after the site name, if it is one. */
+export function workdayPathOf(link: string): string {
+  try {
+    const path = /\/job\/.+$/.exec(new URL(link).pathname)?.[0] ?? '';
+    return /^\/job\/[A-Za-z0-9_.~%\/-]+$/.test(path) && !path.includes('..') ? path : '';
+  } catch {
+    return '';
+  }
+}
+
+/** The number or code that names one job in a Greenhouse, Lever or Ashby address. */
+export function jobCodeOf(link: string): string {
+  try {
+    const url = new URL(link);
+    const parts = url.pathname.split('/').filter(Boolean);
+    return [url.searchParams.get('gh_jid') ?? '', ...parts.reverse()].find((p) => /^\d{5,}$/.test(p) || /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(p)) ?? '';
+  } catch {
+    return '';
+  }
 }

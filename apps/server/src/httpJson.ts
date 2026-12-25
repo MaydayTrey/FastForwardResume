@@ -15,7 +15,9 @@ import type { HttpJson, SourceCredentials } from '@ffr/core';
 const ALLOWED_HOSTS = new Set(['boards-api.greenhouse.io', 'api.lever.co', 'api.ashbyhq.com', 'himalayas.app', 'data.usajobs.gov', 'api.adzuna.com', 'api.brightdata.com']);
 // A company's Workday careers site, for example intel.wd1.myworkdayjobs.com.
 const WORKDAY_HOST = /^[a-z0-9-]+\.wd\d{1,3}\.myworkdayjobs\.com$/;
-const allowed = (host: string) => ALLOWED_HOSTS.has(host) || WORKDAY_HOST.test(host);
+// Simplify's public lists are files on GitHub; nothing else on that host is read.
+const SIMPLIFY_FILE = /^\/SimplifyJobs\/[A-Za-z0-9-]+\/dev\/\.github\/scripts\/listings\.json$/;
+const allowed = (host: string, path = '') => ALLOWED_HOSTS.has(host) || WORKDAY_HOST.test(host) || (host === 'raw.githubusercontent.com' && SIMPLIFY_FILE.test(path));
 const USER_AGENT = 'FastForwardResume/0.1 (local job-search app)';
 const TIMEOUT_MS = 30_000;
 const MAX_BYTES = 40 * 1024 * 1024;
@@ -54,7 +56,7 @@ export function createHttpJson(cacheDirectory: string, options: { ttlMs?: number
   return {
     async getJson(address, body, keep = 'day') {
       const url = new URL(address);
-      if (url.protocol !== 'https:' || !allowed(url.hostname)) throw new Error('That address is not one of the listing sources.');
+      if (url.protocol !== 'https:' || !allowed(url.hostname, url.pathname)) throw new Error('That address is not one of the listing sources.');
       const payload = body === undefined ? undefined : JSON.stringify(body);
 
       // The cache is keyed by the request as the core wrote it, before any key is added.

@@ -31,6 +31,9 @@ describe('the feed fetcher', () => {
     for (const url of ['https://example.com/x', 'http://api.lever.co/v0/postings/x', 'https://acme.wd5.myworkdayjobs.com.evil.example/x', 'https://myworkdayjobs.com/x', 'https://evil.example/?h=acme.wd5.myworkdayjobs.com']) {
       await expect(http.getJson(url)).rejects.toThrow('not one of the listing sources');
     }
+    // On GitHub, only Simplify's two list files are read.
+    await expect(http.getJson('https://raw.githubusercontent.com/someone/else/dev/.github/scripts/listings.json')).rejects.toThrow('not one of the listing sources');
+    await expect(http.getJson('https://raw.githubusercontent.com/SimplifyJobs/New-Grad-Positions/dev/README.md')).rejects.toThrow('not one of the listing sources');
     expect(calls).toEqual([]);
   });
 

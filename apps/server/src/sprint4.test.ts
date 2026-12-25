@@ -38,6 +38,9 @@ import { createTextExtractor } from './textExtractor.ts';
 
 const BODY = 'You will write SQL, build Tableau dashboards and explain findings to the operations team. A degree in progress or completed is expected. '.repeat(3);
 const FEEDS: Record<string, unknown> = {
+  // Simplify's public lists, with one entry that does not fit the target.
+  'https://raw.githubusercontent.com/SimplifyJobs/New-Grad-Positions/dev/.github/scripts/listings.json': [{ id: 's1', company_name: 'Vandelay', title: 'Hardware Engineer', url: 'https://example.com/jobs/1', locations: ['Austin, TX'], date_posted: 1797552000, active: true, is_visible: true }],
+  'https://raw.githubusercontent.com/SimplifyJobs/Summer2027-Internships/dev/.github/scripts/listings.json': [],
   [boardUrl('greenhouse', 'globex')]: {
     jobs: [
       { id: 1, title: 'Data Analyst', company_name: 'Globex', location: { name: 'Austin, TX' }, absolute_url: 'https://boards.greenhouse.io/globex/jobs/1', first_published: '2026-12-01T10:00:00-05:00', content: `&lt;p&gt;${BODY}&lt;/p&gt;` },
@@ -142,6 +145,7 @@ describe('RR-10 collecting listings', () => {
       ['greenhouse', 'Globex', 3, 1, 1, ''],
       ['ashby', 'Hooli', 1, 1, 1, ''],
       ['himalayas', 'Himalayas', 1, 1, 1, ''],
+      ['simplify', 'Simplify’s public lists', 1, 0, 0, ''],
     ]);
     expect(report.added).toBe(3);
 
@@ -168,7 +172,7 @@ describe('RR-10 collecting listings', () => {
     expect(fetched.length).toBe(requestsBefore);
     // Each board was fetched once in all: adding a company and collecting shared one request.
     expect(fetched.filter((u) => u === boardUrl('greenhouse', 'globex'))).toHaveLength(1);
-    expect(fetched.every((u) => /^https:\/\/(boards-api\.greenhouse\.io|api\.lever\.co|api\.ashbyhq\.com|himalayas\.app)\//.test(u))).toBe(true);
+    expect(fetched.every((u) => /^https:\/\/(boards-api\.greenhouse\.io|api\.lever\.co|api\.ashbyhq\.com|himalayas\.app|raw\.githubusercontent\.com\/SimplifyJobs)\//.test(u))).toBe(true);
   });
 
   it('removes a company', async () => {
@@ -191,7 +195,7 @@ describe('RR-11 requirements', () => {
     await expect(api.extractRequirements({ limit: 5, skip: [] })).rejects.toMatchObject({ code: 'notice_not_acknowledged' });
     expect(modelRequests).toHaveLength(0);
     const notice = await api.getPrivacyNotice({});
-    expect(notice.version).toBe(5);
+    expect(notice.version).toBe(6);
     await api.acknowledgePrivacyNotice({ version: notice.version });
   });
 

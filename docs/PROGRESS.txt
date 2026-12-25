@@ -489,6 +489,33 @@ API key has been available during development.
   - Checks: 236 tests pass, typecheck clean.
 
 
+24 Dec 2026 (night) - Simplify's public lists added as a free source
+  - The owner chose to add Simplify's public GitHub lists of internships
+    and new-graduate jobs. Each has a data file (about 5,200 active
+    internships and 3,000 new-graduate jobs when read): employer, title,
+    places, dates and the employer's own apply address; no job text.
+  - Licence: the repositories carry none, so no reuse rights are granted.
+    The owner accepted this for personal local use. To be reviewed before
+    any hosted version. Simplify's own site and extension are not touched.
+  - How it works: the whole file is downloaded once a day and matched on
+    this computer, so nothing about the user or the search is sent. An
+    internship target reads the internship list; an entry-level or junior
+    full-time target reads the new-graduate list; "also keep entry-level
+    jobs" reads both. Mid and senior targets do not use it.
+  - Full text: when an entry's apply address is on Greenhouse, Lever,
+    Ashby or Workday, the description is fetched from that employer's own
+    feed (up to 40 a run). Other entries are kept as links only and are
+    not read for requirements. A Workday entry whose site refuses is left
+    for the next run.
+  - Live trial on a sample copy, "Data Engineer" internship: 5,170 entries
+    read, 76 fitted, 74 added, 30 with full text, about four minutes.
+  - Limits seen: the lists lean to software, data, hardware, quant and
+    product roles. For the owner's "Sales Engineer" target only about four
+    entries fit. The internship repository's name includes its season and
+    will change each year (SIMPLIFY_REPOS in sources.ts).
+  - Privacy notice raised to version 6. Checks: 239 tests pass.
+
+
 3. How the concepts have developed
 ----------------------------------
 
