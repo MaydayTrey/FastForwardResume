@@ -1229,3 +1229,5 @@ ol.additions { padding-left: 1.4rem; }
 ol.additions > li { padding: 0.5rem 0 0.75rem; border-top: 1px solid var(--line); }
 ol.additions h3 { margin-top: 0.2rem; }
 ol.additions p { margin: 0.2rem 0 0.4rem; }
+details.fine-print { margin: 0.75rem 0; }
+details.fine-print > summary { cursor: pointer; font-weight: 600; }

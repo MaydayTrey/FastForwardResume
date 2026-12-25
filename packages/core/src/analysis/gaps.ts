@@ -10,6 +10,8 @@ import { withoutContact } from '../resume/parserView.ts';
 import type { ProfileRepository, ResumeRepository } from '../resume/ports.ts';
 import type { TargetRepository } from '../roles/ports.ts';
 import { getInvestmentPlan } from '../variants/plan.ts';
+import { getApplicantDetails } from '../apply/kit.ts';
+import { presentAnalysis } from './knockouts.ts';
 import { hiringManagerTask, matchBenchmarkTask, proposeAdditionsTask, recruiterTask } from './tasks.ts';
 import type { BenchmarkItem } from './tasks.ts';
 
@@ -86,7 +88,7 @@ export async function getGapAnalysisStatus(deps: AnalysisDeps, model: Pick<Model
   const price = PRICES[model.model];
   const inputTokens = INSTRUCTIONS + Math.round(((resume?.extractedText.length ?? 0) * 3 + JSON.stringify(profile?.data ?? {}).length) / CHARS_PER_TOKEN);
   return {
-    analysis: analysis ?? null,
+    analysis: analysis ? presentAnalysis(analysis, await getApplicantDetails(deps, ownerId)) : null,
     stale: analysis !== undefined && !sameResume(analysis, resume),
     ready: { resumeConfirmed: Boolean(resume?.textConfirmedAt), profile: profile !== undefined, target: target !== undefined, listingsRead: records.length },
     estimate: { model: model.model, usd: price ? Math.round(((inputTokens * price[0] + OUTPUT_TOKENS * price[1]) / 1_000_000) * 100) / 100 : null },
@@ -141,7 +143,7 @@ export async function runAnalysisStep(deps: AnalysisDeps, model: ModelDeps, owne
     });
     const knockouts: KnockoutCheck[] = benchmark.knockouts.map((p, i) => {
       const answer = checks.get(knockoutItems[i]!.id);
-      return { key: p.key, name: p.name, listings: p.required + p.preferred, share: share(p), status: answer?.status ?? 'unknown', note: answer?.note ?? '' };
+      return { key: p.key, name: p.name, listings: p.required + p.preferred, share: share(p), status: answer?.status ?? 'unknown', note: answer?.note ?? '', topic: 'other', fromDetails: false };
     });
     analysis.match = { sampleSize: benchmark.sampleSize, matches, knockouts, ranAt: at };
     // Additions were worked out from the earlier match.
@@ -193,5 +195,5 @@ export async function runAnalysisStep(deps: AnalysisDeps, model: ModelDeps, owne
 
   const saved = GapAnalysisSchema.parse(analysis);
   await deps.settings.set(ownerId, KEY, saved, deps.clock());
-  return saved;
+  return presentAnalysis(saved, await getApplicantDetails(deps, ownerId));
 }

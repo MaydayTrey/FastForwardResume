@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createClient } from '@ffr/contract';
 import type { Client, Profile } from '@ffr/contract';
-import { ensureLocalOwner } from '@ffr/core';
+import { ensureLocalOwner, knockoutTopic, sortKnockout } from '@ffr/core';
 import type { ModelRequest } from '@ffr/core';
 import {
   createApplicationRepository,
@@ -219,7 +219,7 @@ describe('RR-15 match against the benchmark', () => {
 
   it('lists knockout conditions apart, and does not guess at what a resume cannot show', async () => {
     const { analysis } = await api.getGapAnalysis({});
-    expect(analysis!.match!.knockouts).toEqual([{ key: 'knockout|us work authorization', name: 'US work authorization', listings: 3, share: 1, status: 'unknown', note: 'A resume does not say.' }]);
+    expect(analysis!.match!.knockouts).toEqual([{ key: 'knockout|us work authorization', name: 'US work authorization', listings: 3, share: 1, status: 'unknown', note: 'A resume does not say.', topic: 'authorization', fromDetails: false }]);
     expect(analysis!.match!.matches.some((m) => m.kind === 'knockout')).toBe(false);
   });
 
@@ -236,6 +236,25 @@ describe('RR-15 match against the benchmark', () => {
   it('does not pay for the same match twice', async () => {
     await api.runAnalysisStep({ step: 'match' });
     expect(sentTo('You check a resume')).toHaveLength(1);
+  });
+});
+
+describe('standard conditions', () => {
+  it('answers work authorisation from the saved application details, without a model call', async () => {
+    const sent = modelRequests.length;
+    await api.saveApplicantDetails({ ...(await api.getApplicantDetails({})), authorizedToWork: 'yes' });
+    expect((await api.getGapAnalysis({})).analysis!.match!.knockouts[0]).toMatchObject({ status: 'met', fromDetails: true, topic: 'authorization', note: 'You said you are authorised to work in the US.' });
+    expect(modelRequests).toHaveLength(sent);
+  });
+
+  it('sorts the usual fine print by topic', () => {
+    const topics = (names: string[]) => names.map(knockoutTopic);
+    expect(topics(['On-Site Attendance', 'Travel', 'Willingness to Relocate'])).toEqual(['location', 'location', 'location']);
+    expect(topics(['No Visa Sponsorship', 'US Citizenship', 'Background Check', 'Drug Screening'])).toEqual(['authorization', 'authorization', 'screening', 'screening']);
+    expect(topics(['Reliable Vehicle', 'Acceptable Motor Vehicle Record', 'Clean Driving Record', 'Proof of Insurance', "Valid Driver's License"])).toEqual(['driving', 'driving', 'driving', 'driving', 'driving']);
+    expect(topics(['Ability to Lift 50 Pounds', 'Graduation Date Window', 'Internship Date Availability', 'Minimum GPA 3.0'])).toEqual(['physical', 'dates', 'dates', 'other']);
+    // Citizenship is stricter than permission to work, so it is not answered from it.
+    expect(sortKnockout({ key: 'k', name: 'US Citizenship', listings: 1, share: 1, status: 'unknown', note: '', topic: 'other', fromDetails: false }, { authorizedToWork: 'yes', needsSponsorship: 'no', willingToRelocate: '', availableFrom: '', graduation: '', gpa: '', desiredPay: '' })).toMatchObject({ status: 'unknown', fromDetails: false });
   });
 });
 

@@ -621,6 +621,25 @@ API key has been available during development.
     is emulated (a won't-have); it models a keyword search and knockout
     questions in general.
 
+24 Dec 2026 (night) - Sprint 6 review, first note: knockout noise
+  - Owner ran the analysis on 26 real listings. Fifteen knockout
+    conditions came back, all "check yourself", nearly all boilerplate
+    (background check, vehicle, drug test, sponsorship, travel).
+  - Change: knockouts are sorted by topic by rule when the analysis is
+    read (work authorisation, screening, driving, physical, place, dates,
+    other). Only those the resume contradicts, or could state and does
+    not (dates, other), are listed. The rest sit in a collapsed "standard
+    conditions in the fine print" table, one row per topic.
+  - Sponsorship, work authorisation and relocation are answered from the
+    saved application details, locally. Citizenship and clearances are
+    not inferred from permission to work.
+  - No prompt changed, so nothing is paid for again. On the owner's data
+    15 flagged items become 2 (graduation window, internship dates).
+  - Owner also asked whether the two readers are a true analysis and
+    floated a dial for how critical they are. Answered honestly: they are
+    a model following a written description of how each reader reads,
+    not calibrated against real decisions. A dial is proposed, not built.
+
 
 3. How the concepts have developed
 ----------------------------------

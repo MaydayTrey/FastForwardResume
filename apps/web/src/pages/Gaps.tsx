@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { AdditionField, AnalysisStep, Coverage, GapAnalysis, GapAnalysisStatus, KnockoutCheck, Lens } from '@ffr/contract';
+import type { AdditionField, AnalysisStep, Coverage, GapAnalysis, GapAnalysisStatus, KnockoutCheck, KnockoutTopic, Lens } from '@ffr/contract';
 import { api } from '../api.ts';
 import { message, when } from '../util.ts';
 import { KIND_LABELS } from './Patterns.tsx';
@@ -21,6 +21,9 @@ const LENSES: Record<Lens, { title: string; model: string }> = {
 };
 const FIELDS: Record<AdditionField, string> = { skill: 'Skill', certification: 'Certification', bachelors: 'Bachelor’s degree', masters: 'Master’s degree', project: 'Project', work_experience: 'Work experience' };
 const KNOCKOUT: Record<KnockoutCheck['status'], string> = { unmet: 'Not met', unknown: 'Check yourself', met: 'Met' };
+const TOPICS: Record<KnockoutTopic, string> = { authorization: 'Work authorisation', location: 'Place, travel and relocation', screening: 'Background and drug screening', driving: 'Driving and vehicle', physical: 'Physical demands', dates: 'Dates and availability', other: 'Other' };
+/** Topics a resume can reasonably state; the rest are standard terms answered on the application form. */
+const RESUME_CAN_ANSWER: KnockoutTopic[] = ['dates', 'other'];
 const pct = (share: number) => `${Math.round(share * 100)}%`;
 const hours = (h: number) => (h >= 2000 ? `${(h / 2000).toFixed(1).replace('.0', '')} years full-time` : `${h.toLocaleString()} hours`);
 
@@ -74,7 +77,11 @@ export function GapsPage({ keyConfigured }: { keyConfigured: boolean | undefined
   const all = STEPS.map((s) => s.step);
   const match = analysis?.match;
   const count = (c: Coverage) => match?.matches.filter((m) => m.coverage === c).length ?? 0;
-  const flagged = match?.knockouts.filter((k) => k.status !== 'met') ?? [];
+  const knockouts = match?.knockouts ?? [];
+  const flagged = knockouts.filter((k) => k.status === 'unmet' || (k.status === 'unknown' && RESUME_CAN_ANSWER.includes(k.topic)));
+  const finePrint = knockouts.filter((k) => !flagged.includes(k) && !(k.status === 'met' && !k.fromDetails));
+  const metByResume = knockouts.filter((k) => k.status === 'met' && !k.fromDetails).length;
+  const finePrintTopics = (Object.keys(TOPICS) as KnockoutTopic[]).map((topic) => ({ topic, rows: finePrint.filter((k) => k.topic === topic) })).filter((g) => g.rows.length > 0);
 
   return (
     <>
@@ -126,7 +133,7 @@ export function GapsPage({ keyConfigured }: { keyConfigured: boolean | undefined
           {flagged.length > 0 && (
             <>
               <h3>Knockout conditions to check <span className="count">{flagged.length}</span></h3>
-              <p className="fine">A listing with one of these rejects an applicant who does not meet it, whatever their skills. A resume rarely says, so check each yourself.</p>
+              <p className="fine">A listing with one of these rejects an applicant who does not meet it, whatever their skills. These are the ones your resume contradicts or could state and does not.</p>
               <ul className="problems">
                 {flagged.sort((a, b) => (a.status === 'unmet' ? -1 : 1) - (b.status === 'unmet' ? -1 : 1)).map((k) => (
                   <li key={k.key} className={k.status === 'unmet' ? 'sev-high' : 'sev-medium'}>
@@ -137,7 +144,33 @@ export function GapsPage({ keyConfigured }: { keyConfigured: boolean | undefined
               </ul>
             </>
           )}
-          {match.knockouts.length > 0 && flagged.length === 0 && <p className="ok">Your resume shows every knockout condition the listings state is met.</p>}
+          {metByResume > 0 && <p className="fine">Your resume shows {metByResume} other condition{metByResume === 1 ? ' is' : 's are'} met.</p>}
+          {finePrintTopics.length > 0 && (
+            <details className="fine-print">
+              <summary>Standard conditions in the fine print <span className="count">{finePrint.length}</span></summary>
+              <p className="fine">
+                Usual terms of employment. No resume answers these and none belongs on one; the application form asks. Glance through for any that rule you out.
+                Work authorisation, sponsorship and relocation are answered from the details you saved for application forms, which stay on this computer.
+              </p>
+              <table className="data">
+                <tbody>
+                  {finePrintTopics.map(({ topic, rows }) => (
+                    <tr key={topic}>
+                      <th scope="row">{TOPICS[topic]}<br /><span className="fine">up to {pct(Math.max(...rows.map((k) => k.share)))} of listings</span></th>
+                      <td>
+                        {rows.map((k) => (
+                          <div key={k.key}>
+                            {k.name} <span className="fine">· {k.listings} of {match.sampleSize}</span>
+                            {k.fromDetails && <span className={k.status === 'met' ? 'ok' : 'error'}> · {k.note}</span>}
+                          </div>
+                        ))}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </details>
+          )}
 
           {(['missing', 'near', 'exact'] as const).map((coverage) => {
             const rows = match.matches.filter((m) => m.coverage === coverage);

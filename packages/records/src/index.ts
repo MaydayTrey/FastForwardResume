@@ -891,6 +891,10 @@ export const RequirementMatchSchema = z.object({
 export type RequirementMatch = z.infer<typeof RequirementMatchSchema>;
 
 /** A condition that rejects an applicant outright, and whether the resume shows it is met. */
+/** What a knockout condition is about. Most are standard terms no resume answers. */
+export const KnockoutTopicSchema = z.enum(['authorization', 'screening', 'driving', 'physical', 'location', 'dates', 'other']);
+export type KnockoutTopic = z.infer<typeof KnockoutTopicSchema>;
+
 export const KnockoutCheckSchema = z.object({
   key: text(200),
   name: text(80),
@@ -899,6 +903,10 @@ export const KnockoutCheckSchema = z.object({
   /** unknown: a resume does not say, so the user must check it themselves. */
   status: z.enum(['met', 'unmet', 'unknown']),
   note: text(240),
+  /** Worked out by rule when the analysis is read. */
+  topic: KnockoutTopicSchema.default('other'),
+  /** True when the status comes from the user's saved application details, not from the resume. */
+  fromDetails: z.boolean().default(false),
 });
 export type KnockoutCheck = z.infer<typeof KnockoutCheckSchema>;
 
