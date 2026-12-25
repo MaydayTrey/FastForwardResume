@@ -516,6 +516,24 @@ API key has been available during development.
   - Privacy notice raised to version 6. Checks: 239 tests pass.
 
 
+24 Dec 2026 (night) - Sprint 4 accepted and merged
+  - The owner accepted Sprint 4. Branch sprint-4 merged to main.
+  - What Sprint 4 ended up holding, beyond its three stories: listing
+    sources (Greenhouse, Lever, Ashby, Workday, Himalayas, USAJOBS,
+    Adzuna, LinkedIn through Bright Data, Simplify's public lists), two
+    starter lists of companies, a catalogue of Workday jobs, background
+    collection with live progress, and posted-date and refresh options.
+  - Tried against the real services: Greenhouse, Ashby, Workday,
+    Himalayas, Bright Data (LinkedIn) and Simplify's lists. Not tried:
+    USAJOBS and Adzuna (no keys saved), and a full catalogue of all 74
+    Workday companies.
+  - Still open: the spec PDF has not been re-rendered since the Workday
+    and Bright Data exceptions were written into spec.html (the file was
+    open in another program). About 55 Workday candidates were never
+    checked for the starter list.
+  - Next: Sprint 5, find and apply. Scope to be agreed first.
+
+
 3. How the concepts have developed
 ----------------------------------
 
