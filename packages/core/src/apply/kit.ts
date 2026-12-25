@@ -165,6 +165,7 @@ const SOURCE_OF: Record<Listing['source'], ApplicationSource> = {
   adzuna: 'job_board',
   simplify: 'job_board',
   linkedin: 'linkedin',
+  indeed: 'indeed',
 };
 
 /**

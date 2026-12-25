@@ -11,6 +11,7 @@ import {
   RoadmapExportSchema,
   VariantPreviewSchema,
   FocusSchema,
+  HiredBaselineSchema,
   ListingMatchesSchema,
   TailoredResumeSchema,
   ListingFreshnessSchema,
@@ -135,6 +136,9 @@ export const ApiKeyStatusSchema = z.object({
 });
 export type ApiKeyStatus = z.infer<typeof ApiKeyStatusSchema>;
 
+export const HiredBaselineStateSchema = z.object({ baseline: HiredBaselineSchema.nullable(), lines: z.array(z.string()).max(12), blocked: z.string(), companies: z.number(), limit: z.number(), minPeople: z.number() });
+export type HiredBaselineState = z.infer<typeof HiredBaselineStateSchema>;
+
 export const contract = {
   getStatus: route('GET', '/api/status', NoInput, StatusSchema),
   getPrivacyNotice: route('GET', '/api/privacy-notice', NoInput, PrivacyNoticeSchema),
@@ -258,6 +262,15 @@ export const contract = {
   listBoards: route('GET', '/api/boards', NoInput, z.object({ boards: z.array(BoardSchema).max(400) })),
   addBoard: route('POST', '/api/boards', z.object({ url: z.string().trim().min(4).max(600) }).strict(), BoardSchema),
   removeBoard: route('DELETE', '/api/boards', z.object({ boardId: z.uuid() }).strict(), z.object({ deleted: z.literal(true) })),
+  getHiredBaseline: route('GET', '/api/hired', NoInput, HiredBaselineStateSchema),
+  runHiredBaseline: route('POST', '/api/hired/run', NoInput, HiredBaselineStateSchema),
+  probeHiredFields: route('GET', '/api/probe/hired/fields', NoInput, z.object({ fields: z.array(z.object({ name: z.string(), type: z.string() })).max(500) })),
+  probeHired: route(
+    'POST',
+    '/api/probe/hired',
+    z.object({ conditions: z.array(z.object({ name: z.string().min(1).max(80), operator: z.enum(['=', 'includes']), value: z.string().min(2).max(120) }).strict()).min(2).max(4) }).strict(),
+    z.object({ snapshotSize: z.number(), cost: z.number().nullable(), downloaded: z.number(), filled: z.record(z.string(), z.number()), lists: z.record(z.string(), z.object({ records: z.number(), keys: z.record(z.string(), z.number()), shapes: z.record(z.string(), z.array(z.string())) })) }),
+  ),
   getSourceKeys: route('GET', '/api/settings/source-keys', NoInput, SourceKeyStatusSchema),
   setUsajobsKey: route('POST', '/api/settings/source-keys/usajobs', z.object({ email: z.string().min(3).max(200), key: z.string().min(1).max(200) }).strict(), SourceKeyStatusSchema),
   setAdzunaKey: route('POST', '/api/settings/source-keys/adzuna', z.object({ appId: z.string().min(1).max(80), appKey: z.string().min(1).max(200) }).strict(), SourceKeyStatusSchema),

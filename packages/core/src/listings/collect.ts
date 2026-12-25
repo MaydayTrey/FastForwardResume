@@ -23,6 +23,9 @@ import {
   brightDataProgressUrl,
   brightDataSnapshotUrl,
   linkedinJobId,
+  indeedSearch,
+  indeedTriggerUrl,
+  readIndeed,
   linkedinSearch,
   linkedinTriggerUrl,
   readBrightDataProgress,
@@ -201,6 +204,8 @@ export interface CollectRun {
   includeWorkday?: boolean;
   /** The most LinkedIn postings to ask for, for each title. Each one returned is charged to the user. */
   linkedinLimit?: number;
+  /** Also ask Bright Data for Indeed postings, capped like LinkedIn. Each one returned is charged to the user. */
+  includeIndeed?: boolean;
   /** For an internship target, also keep full-time jobs that are plainly entry-level or junior. */
   entryLevelToo?: boolean;
   /** False leaves Simplify's public lists out of the run. */
@@ -340,7 +345,7 @@ export async function collectListings(deps: CollectDeps, ownerId: OwnerId, run: 
     await take(opened, result);
   };
 
-  const searches: { source: 'himalayas' | 'usajobs' | 'adzuna' | 'linkedin' | 'simplify'; read(result: SourceResult): Promise<void> }[] = [];
+  const searches: { source: 'himalayas' | 'usajobs' | 'adzuna' | 'linkedin' | 'simplify' | 'indeed'; read(result: SourceResult): Promise<void> }[] = [];
   // Himalayas covers remote roles only, so it is asked only when the target accepts remote work.
   if (target.arrangements.includes('remote')) {
     searches.push({
@@ -479,6 +484,34 @@ export async function collectListings(deps: CollectDeps, ownerId: OwnerId, run: 
         if (rows !== null) say(`Checking ${rows.length} LinkedIn ${rows.length === 1 ? 'posting' : 'postings'} against your target`);
         if (rows === null) throw new Error('Bright Data is still preparing the results. Collect again in a minute; the same search is picked up, not started again.');
         await take(rows, result);
+      },
+    });
+  }
+
+  // Indeed, through Bright Data, only when the user has a key and asked for it in this run.
+  if (keys.brightdata.configured && run.includeIndeed === true) {
+    searches.push({
+      source: 'indeed',
+      read: async (result) => {
+        // Indeed cannot be told which postings are already held, so later runs ask for the last week only.
+        const recentOnly = (await deps.listings.list(ownerId)).some((l) => l.source === 'indeed');
+        say(`Asking Bright Data to search Indeed for ${titles.length === 1 ? `“${titles[0]}”` : `your ${titles.length} titles`}`);
+        const snapshot = readBrightDataTrigger(await deps.http.getJson(indeedTriggerUrl(titles.length, run.linkedinLimit), indeedSearch(titles, target, recentOnly, run.linkedinLimit), keep));
+        if (snapshot === '') throw new Error('Bright Data did not start the Indeed search.');
+        for (let asked = 0; ; asked += 1) {
+          const progress = readBrightDataProgress(await deps.http.getJson(brightDataProgressUrl(snapshot), undefined, 'fresh'));
+          if (progress.state === 'empty') return;
+          if (progress.state === 'failed') throw new Error(`Bright Data could not finish the Indeed search${progress.message ? `: ${progress.message}` : '.'}`);
+          if (progress.state === 'ready') break;
+          say(`Waiting for Bright Data to finish searching Indeed (asked ${asked + 1} ${asked === 0 ? 'time' : 'times'}; this takes a minute or two)`);
+          if (asked >= BRIGHTDATA_POLLS || run.shouldStop?.()) throw new Error('Bright Data is still collecting from Indeed. Collect again in a few minutes; the same search is picked up, not started again.');
+        }
+        const rows = readIndeed(await deps.http.getJson(brightDataSnapshotUrl(snapshot), undefined, 'long'));
+        if (rows === null) throw new Error('Bright Data is still preparing the Indeed results. Collect again in a minute; the same search is picked up, not started again.');
+        // The cap is enforced here too: anything past it is dropped, whatever was sent.
+        const most = Math.min(Math.max(1, run.linkedinLimit ?? 50), 250) * titles.length;
+        say(`Checking ${Math.min(rows.length, most)} Indeed ${rows.length === 1 ? 'posting' : 'postings'} against your target`);
+        await take(rows.slice(0, most), result);
       },
     });
   }

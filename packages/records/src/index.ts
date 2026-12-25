@@ -418,7 +418,7 @@ export type ListingOrigin = z.infer<typeof ListingOriginSchema>;
 export const BoardSourceSchema = z.enum(['greenhouse', 'lever', 'ashby', 'workday']);
 export type BoardSource = z.infer<typeof BoardSourceSchema>;
 /** Where a listing came from. 'user' covers pasted, saved and imported listings. */
-export const ListingSourceSchema = z.enum(['user', 'greenhouse', 'lever', 'ashby', 'workday', 'himalayas', 'usajobs', 'adzuna', 'linkedin', 'simplify']);
+export const ListingSourceSchema = z.enum(['user', 'greenhouse', 'lever', 'ashby', 'workday', 'himalayas', 'usajobs', 'adzuna', 'linkedin', 'simplify', 'indeed']);
 export type ListingSource = z.infer<typeof ListingSourceSchema>;
 
 /** What could be read from pasted text or a saved file, for the user to check. Nothing is stored yet. */
@@ -599,6 +599,8 @@ export const CollectionOptionsSchema = z.object({
   includeWorkday: z.boolean().default(true),
   /** The most LinkedIn postings to ask Bright Data for, for each job title. Each one returned is charged to the user. */
   linkedinLimit: z.union([z.literal(50), z.literal(100), z.literal(250)]).default(50),
+  /** Also ask Bright Data for Indeed postings, up to the same number for each job title and charged the same way. */
+  includeIndeed: z.boolean().default(false),
   /** For an internship target only: also keep full-time jobs that are plainly entry-level or junior. Off unless asked for. */
   entryLevelToo: z.boolean().default(false),
 });
@@ -970,6 +972,44 @@ export const RivalAreaSchema = z.enum(['skills', 'experience', 'projects', 'educ
 export type RivalArea = z.infer<typeof RivalAreaSchema>;
 
 /** An invented applicant: the typical one who gets advanced for the role in a pool of the chosen size. Never a real person. */
+/**
+ * What people who hold the target job had when they started it (RR-51): counts
+ * across a group of public profiles, never a person. Nothing that could name
+ * anyone is kept: no name, link, employer or date.
+ */
+export const HiredStatsSchema = z.object({
+  /** Profiles in which the job was found, which is what every count below is out of. */
+  people: z.number().int().nonnegative(),
+  /** Of those, how many gave the month they started, so that dates could be used. */
+  dated: z.number().int().nonnegative(),
+  priorRolesMedian: z.number().nonnegative(),
+  noPriorRole: z.number().int().nonnegative(),
+  priorInternship: z.number().int().nonnegative(),
+  /** Earlier job titles several of them share, most common first. */
+  priorTitles: z.array(z.object({ title: text(80), people: z.number().int().positive() })).max(8),
+  /** Months from the first job listed to starting this one; null when too few gave dates. */
+  monthsBeforeMedian: z.number().nonnegative().nullable(),
+  educationListed: z.number().int().nonnegative(),
+  /** Still studying when they started, among those with dates. */
+  studyingAtStart: z.number().int().nonnegative(),
+  /** Years from finishing their studies to starting; null when too few gave dates. */
+  yearsAfterStudyMedian: z.number().nonnegative().nullable(),
+  /** Listed on the profile today; these carry no dates, so they may have come after the job. */
+  listedNow: z.object({ certifications: z.number().int().nonnegative(), projects: z.number().int().nonnegative(), volunteering: z.number().int().nonnegative(), awards: z.number().int().nonnegative(), courses: z.number().int().nonnegative(), languages: z.number().int().nonnegative() }),
+});
+export type HiredStats = z.infer<typeof HiredStatsSchema>;
+
+export const HiredBaselineSchema = z.object({
+  /** The target role it was gathered for. */
+  title: text(160),
+  ranAt: Timestamp,
+  /** Profiles Bright Data returned, each charged to the user. */
+  returned: z.number().int().nonnegative(),
+  /** Null when too few profiles showed the job to say anything without pointing at a person. */
+  stats: HiredStatsSchema.nullable(),
+});
+export type HiredBaseline = z.infer<typeof HiredBaselineSchema>;
+
 export const RivalProfileSchema = z.object({
   headline: text(160),
   education: text(240),
@@ -998,6 +1038,8 @@ export const RivalComparisonSchema = z.object({
   winner: z.enum(['you', 'rival']),
   summary: text(500),
   ranAt: Timestamp,
+  /** How many hired people's profiles the rival was built from; null when it was invented from the listings alone. */
+  basedOnHired: z.number().int().positive().nullable().default(null),
 });
 export type RivalComparison = z.infer<typeof RivalComparisonSchema>;
 

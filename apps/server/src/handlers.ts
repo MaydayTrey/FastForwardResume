@@ -42,6 +42,10 @@ import {
   removeSourceKey,
   setAdzunaKey,
   setBrightDataKey,
+  probeFields,
+  runProbe,
+  getHiredBaseline,
+  runHiredBaseline,
   setUsajobsKey,
   getStarterLists,
   collectListings,
@@ -210,6 +214,7 @@ export function createHandlers(deps: Dependencies): Handlers<RequestContext> {
     clock,
   };
   const freshnessDeps = { listings: deps.listings, targets: deps.targets, settings, clock, keptListingIds: async (ownerId: string) => (await deps.kits.list(ownerId)).map((k) => k.listingId) };
+  const hiredDeps = { listings: deps.listings, targets: deps.targets, settings, http: deps.http, clock, hasBrightDataKey: async (ownerId: string) => (await getSourceKeyStatus(secrets, ownerId)).brightdata.configured };
   const analysisDeps: AnalysisDeps = { resumes: deps.resumes, profiles: deps.profiles, targets: deps.targets, listings: deps.listings, requirements: deps.requirements, settings, clock };
   const fileOf = (input: { fileName: string; contentBase64: string }) => ({
     fileName: input.fileName,
@@ -295,6 +300,10 @@ export function createHandlers(deps: Dependencies): Handlers<RequestContext> {
       await removeBoard(collectDeps, owner.id, boardId);
       return { deleted: true as const };
     },
+    getHiredBaseline: (_input, { owner }) => getHiredBaseline(hiredDeps, owner.id),
+    runHiredBaseline: (_input, { owner }) => runHiredBaseline(hiredDeps, owner.id),
+    probeHiredFields: async () => ({ fields: await probeFields(deps.http) }),
+    probeHired: ({ conditions }) => runProbe(deps.http, conditions),
     getSourceKeys: (_input, { owner }) => getSourceKeyStatus(secrets, owner.id),
     setUsajobsKey: (input, { owner }) => setUsajobsKey(secrets, clock, owner.id, input),
     setAdzunaKey: (input, { owner }) => setAdzunaKey(secrets, clock, owner.id, input),

@@ -1,0 +1,115 @@
+import { describe, expect, it } from 'vitest';
+import type { Listing, Target } from '@ffr/records';
+import { memoryListings, memorySettings } from '../testing.ts';
+import type { HttpJson } from '../listings/sources.ts';
+import type { TargetRepository } from '../roles/ports.ts';
+import { baselineFilter, baselineLines, factsOf, getHiredBaseline, MIN_PEOPLE, monthOf, runHiredBaseline, tally } from './hiredBaseline.ts';
+
+const OWNER = '00000000-0000-4000-8000-000000000001';
+const NOW = new Date('2026-12-25T12:00:00.000Z');
+const target = { title: 'business development representative', chosenTitles: ['Sales Development Representative'] } as Target;
+const TITLES = [target.title, ...target.chosenTitles];
+
+// Shaped like the dataset's records (field names from the capped probe of 25 December 2026). The people are made up.
+const person = (over: Record<string, unknown> = {}) => ({
+  name: 'Pat Example',
+  url: 'https://www.linkedin.com/in/pat-example',
+  experience: [
+    { title: 'Account Executive', company: 'Globex', start_date: 'Mar 2026', end_date: 'Present' },
+    { title: 'Business Development Representative', company: 'Globex', start_date: 'Jun 2024', end_date: 'Mar 2026' },
+    { title: 'Sales Intern', company: 'Initech', start_date: 'Jun 2023', end_date: 'Aug 2023' },
+    { title: 'Barista', company: 'Cafe', start_date: 'Sep 2021', end_date: 'May 2023' },
+  ],
+  education: [{ title: 'State University', start_year: '2020', end_year: '2024' }],
+  certifications: [{ title: 'Some certificate' }],
+  ...over,
+});
+
+describe('what a person had when they started the job (RR-51)', () => {
+  it('reads months, and nothing from "Present"', () => {
+    expect(monthOf('Jun 2024')).toBe(2024 * 12 + 5);
+    expect(monthOf('2024')).toBe(2024 * 12);
+    expect(monthOf('Present')).toBeNull();
+  });
+
+  it('cuts the profile off at the start of the job: later roles are ignored', () => {
+    const facts = factsOf(person(), TITLES)!;
+    expect(facts.priorTitles).toEqual(['sales intern', 'barista']);
+    expect(facts.priorTitles).not.toContain('account executive');
+    expect(facts).toMatchObject({ dated: true, internship: true, monthsBefore: 33, education: true, studying: false, yearsAfterStudy: 0 });
+  });
+
+  it('uses the order the profile lists jobs in when there are no dates, opens out several roles at one company, and skips a profile without the job', () => {
+    const undated = factsOf(person({ experience: [{ title: 'Sales Development Representative' }, { title: 'Server' }] }), TITLES)!;
+    expect(undated).toMatchObject({ dated: false, priorTitles: ['server'], monthsBefore: null, studying: null });
+    const grouped = factsOf(person({ experience: [{ company: 'Globex', positions: [{ title: 'Manager', start_date: 'Jan 2026' }, { title: 'Business Development Representative', start_date: 'Jan 2025' }] }, { title: 'Cashier', start_date: 'Jan 2023' }] }), TITLES)!;
+    expect(grouped.priorTitles).toEqual(['cashier']);
+    expect(factsOf(person({ experience: [{ title: 'Engineer' }] }), TITLES)).toBeNull();
+  });
+
+  it('counts across the group and keeps only titles several people share', () => {
+    const group = [...Array.from({ length: 9 }, () => factsOf(person(), TITLES)!), factsOf(person({ experience: [{ title: 'Business Development Representative', start_date: 'Jan 2025' }, { title: 'Rare Job Nobody Else Had', start_date: 'Jan 2024' }], certifications: [] }), TITLES)!];
+    const stats = tally(group);
+    expect(stats).toMatchObject({ people: 10, dated: 10, priorRolesMedian: 2, priorInternship: 9, educationListed: 10, yearsAfterStudyMedian: 0 });
+    expect(stats.priorTitles.map((t) => t.title)).toEqual(['Barista', 'Sales Intern']);
+    expect(stats.listedNow.certifications).toBe(9);
+    expect(baselineLines(stats).join(' ')).toMatch(/9 of 10 had held an internship/);
+  });
+
+  it('asks only about the companies in the listings, in the US, for the titles', () => {
+    const filter = baselineFilter(target, ['Globex', 'Initech']);
+    expect(filter.filters[0]).toEqual({ name: 'country_code', operator: '=', value: 'US' });
+    expect(filter.filters[1]).toEqual({ name: 'current_company_name', operator: 'in', value: ['Globex', 'Initech'] });
+    expect(JSON.stringify(filter.filters[2])).toContain('Business Development Representative');
+  });
+});
+
+describe('gathering the baseline', () => {
+  const listing = (company: string): Listing => ({ id: crypto.randomUUID(), title: 'BDR', company, link: '', location: '', arrangement: null, text: 'x'.repeat(300), origin: 'collected', sourceFileName: '', source: 'greenhouse', applyLink: '', postedOn: null, level: null, employmentType: null, addedAt: NOW.toISOString(), search: target.title });
+
+  async function setup(rows: unknown[]) {
+    const listings = memoryListings();
+    await listings.create(OWNER, listing('Globex'), 'a');
+    const settings = memorySettings();
+    const calls: { url: string; body: unknown; keep: unknown }[] = [];
+    const http: HttpJson = {
+      getJson: async (url, body, keep) => {
+        calls.push({ url, body, keep });
+        if (url.includes('/filter')) return { snapshot_id: 's_abc123' };
+        if (url.includes('/download')) return rows;
+        return { status: 'ready', dataset_size: rows.length, cost: 0 };
+      },
+    };
+    const deps = { listings, settings, http, clock: () => NOW, targets: { get: async () => target } as unknown as TargetRepository, hasBrightDataKey: async () => true };
+    return { deps, settings, calls };
+  }
+
+  it('sends one capped request, keeps counts only, and does not buy again within a month', async () => {
+    const { deps, settings, calls } = await setup(Array.from({ length: 12 }, () => person()));
+    const state = await runHiredBaseline(deps, OWNER);
+    const sent = calls.filter((c) => c.url.includes('/filter'));
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.url).toContain('records_limit=25');
+    expect(sent[0]!.body).toMatchObject({ records_limit: 25 });
+    expect(calls.every((c) => c.keep === 'never')).toBe(true);
+    expect(state.baseline?.stats?.people).toBe(12);
+    const kept = JSON.stringify(await settings.get(OWNER, 'hiredBaseline'));
+    expect(kept).not.toMatch(/Pat|Example|linkedin\.com|Globex|Initech|State University|2024/);
+    expect(state.blocked).toMatch(/not bought again/);
+    await expect(runHiredBaseline(deps, OWNER)).rejects.toMatchObject({ code: 'invalid_settings' });
+    expect(calls.filter((c) => c.url.includes('/filter'))).toHaveLength(1);
+  });
+
+  it('shows nothing when fewer people than the minimum had the job', async () => {
+    const { deps } = await setup(Array.from({ length: MIN_PEOPLE - 1 }, () => person()));
+    const state = await runHiredBaseline(deps, OWNER);
+    expect(state.baseline).toMatchObject({ returned: MIN_PEOPLE - 1, stats: null });
+    expect(state.lines).toEqual([]);
+  });
+
+  it('will not run without a key or without listings', async () => {
+    const { deps } = await setup([]);
+    expect((await getHiredBaseline({ ...deps, hasBrightDataKey: async () => false }, OWNER)).blocked).toMatch(/key/);
+    expect((await getHiredBaseline({ ...deps, listings: memoryListings() }, OWNER)).blocked).toMatch(/Collect some listings/);
+  });
+});

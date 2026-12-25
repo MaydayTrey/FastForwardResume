@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { FocusPicker } from './FocusPicker';
+import { HiredBaseline } from './HiredBaseline.tsx';
 import type { AdditionField, AnalysisStep, Competition, RivalArea, RivalComparison, Coverage, GapAnalysis, GapAnalysisStatus, KnockoutCheck, KnockoutTopic, Lens, LensReading, Consensus as ConsensusRecord } from '@ffr/contract';
 import { api } from '../api.ts';
 import { message, when } from '../util.ts';
@@ -507,11 +508,15 @@ export function GapsPage({ keyConfigured }: { keyConfigured: boolean | undefined
         </section>
       )}
 
+      {analysis && <HiredBaseline role={analysis.title} usedByRival={analysis.rival?.basedOnHired ?? null} />}
+
       {analysis?.rival && (
         <section className="card breakout">
           <h2>You against a typical rival <span className={`status ${analysis.rival.winner === 'you' ? 'verdict-advance' : 'verdict-reject'}`}>{analysis.rival.winner === 'you' ? 'You would be picked' : 'The rival would be picked'}</span></h2>
           <p className="fine">
-            The rival is <strong>invented</strong>: an estimate of the typical applicant who gets advanced when the employer is “{COMPETITION[analysis.rival.competition].label}” ({COMPETITION[analysis.rival.competition].applicants} applicants), built from what your listings ask for. There is no data on real applicants behind it. Sketched {when(analysis.rival.ranAt)}.
+            {analysis.rival.basedOnHired
+              ? <>The rival is a <strong>composite</strong>, not a person: their background follows counts across {analysis.rival.basedOnHired} public profiles of people who hold this job, as it stood when they started, and the rest comes from what your listings ask for when the employer is “{COMPETITION[analysis.rival.competition].label}” ({COMPETITION[analysis.rival.competition].applicants} applicants).</>
+              : <>The rival is <strong>invented</strong>: an estimate of the typical applicant who gets advanced when the employer is “{COMPETITION[analysis.rival.competition].label}” ({COMPETITION[analysis.rival.competition].applicants} applicants), built from what your listings ask for. There is no data on real applicants behind it.</>} Sketched {when(analysis.rival.ranAt)}.
           </p>
           <p>{analysis.rival.summary}</p>
           <RivalResume comparison={analysis.rival} />

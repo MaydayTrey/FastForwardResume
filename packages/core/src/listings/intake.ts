@@ -68,6 +68,9 @@ export async function draftListingFromFile(
 
 /** Two listings are the same if they share a link, or else a company, title and opening text. */
 export function listingKey(listing: Pick<ListingInput, 'title' | 'company' | 'link' | 'text'>): string {
+  // An Indeed address names the job in its query, which is otherwise dropped.
+  const indeed = /indeed\.com\/.*[?&]jk=([a-z0-9]{8,32})/i.exec(listing.link)?.[1];
+  if (indeed) return `link:indeed:${indeed.toLowerCase()}`;
   if (listing.link !== '') return `link:${listing.link.toLowerCase().replace(/[#?].*$/, '').replace(/\/+$/, '')}`.slice(0, 700);
   const squash = (value: string) => value.toLowerCase().replace(/\s+/g, ' ').trim();
   return `text:${companyKey(listing.company)}|${squash(listing.title)}|${squash(listing.text).slice(0, 200)}`;

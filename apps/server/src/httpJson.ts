@@ -27,6 +27,18 @@ const LONG_MS = 60 * DAY_MS;
 const GAP_MS = 1000;
 // Bright Data collects in the background and is asked now and then whether it has finished.
 const BRIGHTDATA_GAP_MS = 4000;
+// Bright Data's dataset filter charges for every record it returns. A request to it must carry a real
+// filter and a small limit, whatever the caller sent; this is the last check before the network.
+const FILTER_PATH = '/datasets/filter';
+const FILTER_MAX_RECORDS = 25;
+function checkFilterRequest(url: URL, body: unknown) {
+  const b = (typeof body === 'object' && body !== null ? body : {}) as { records_limit?: unknown; filter?: { filters?: unknown } };
+  const limits = [b.records_limit, Number(url.searchParams.get('records_limit'))];
+  const conditions = Array.isArray(b.filter?.filters) ? b.filter.filters.length : 0;
+  if (limits.some((n) => typeof n !== 'number' || !Number.isInteger(n) || n < 1 || n > FILTER_MAX_RECORDS) || conditions < 2) {
+    throw new Error(`A dataset filter request must name at least two conditions and a limit of ${FILTER_MAX_RECORDS} records or fewer. Nothing was sent.`);
+  }
+}
 // Every company's Workday site sits behind one service, so they are paced as
 // one host and more slowly than the rest.
 const WORKDAY_GAP_MS = 2000;
@@ -57,13 +69,14 @@ export function createHttpJson(cacheDirectory: string, options: { ttlMs?: number
     async getJson(address, body, keep = 'day') {
       const url = new URL(address);
       if (url.protocol !== 'https:' || !allowed(url.hostname, url.pathname)) throw new Error('That address is not one of the listing sources.');
+      if (url.hostname === 'api.brightdata.com' && url.pathname === FILTER_PATH) checkFilterRequest(url, body);
       const payload = body === undefined ? undefined : JSON.stringify(body);
 
       // The cache is keyed by the request as the core wrote it, before any key is added.
       const file = join(cacheDirectory, `${createHash('sha256').update(payload === undefined ? address : `${address}\n${payload}`).digest('hex')}.json`);
       try {
         const maxAge = keep === 'fresh' ? 0 : keep === 'long' ? Math.max(ttl, LONG_MS) : ttl;
-        if (Date.now() - (await stat(file)).mtimeMs < maxAge) return JSON.parse(await readFile(file, 'utf8')) as unknown;
+        if (keep !== 'never' && Date.now() - (await stat(file)).mtimeMs < maxAge) return JSON.parse(await readFile(file, 'utf8')) as unknown;
       } catch {
         // Not cached, or the cached copy is unreadable: fetch it.
       }
@@ -103,6 +116,7 @@ export function createHttpJson(cacheDirectory: string, options: { ttlMs?: number
         if (!(workday && response.status === 429 && attempt < WORKDAY_TRIES)) break;
         await new Promise((resolve) => setTimeout(resolve, options.workdayRetryMs ?? WORKDAY_RETRY_MS));
       }
+      if (response.status === 402) throw new Error('The source says the account does not have enough balance for this request (402).');
       if (response.status === 401 || response.status === 403) throw new Error(`The source refused the request (${response.status}). If it needs a key, check the key you saved.`);
       if (response.status === 404) throw new Error('Not found (404). The company name in the address may be wrong.');
       if (response.status === 429 && workday) {
@@ -120,7 +134,7 @@ export function createHttpJson(cacheDirectory: string, options: { ttlMs?: number
         throw new Error('The source did not send data this app can read.');
       }
       // "Accepted, not ready yet" (202) is not the answer, so it is not kept.
-      if (response.status !== 202) {
+      if (response.status !== 202 && keep !== 'never') {
         await mkdir(cacheDirectory, { recursive: true });
         await writeFile(file, text, 'utf8');
       }

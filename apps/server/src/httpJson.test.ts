@@ -37,6 +37,20 @@ describe('the feed fetcher', () => {
     expect(calls).toEqual([]);
   });
 
+  it('never sends a dataset filter without a small limit and a real filter, and keeps a never-store answer off the disk', async () => {
+    const { http, calls, cache } = setup();
+    const address = 'https://api.brightdata.com/datasets/filter?dataset_id=gd_x';
+    const filter = { operator: 'and', filters: [{ name: 'a', operator: '=', value: 'x' }, { name: 'b', operator: '=', value: 'y' }] };
+    await expect(http.getJson(address, { dataset_id: 'gd_x', filter: {} }, 'never')).rejects.toThrow(/Nothing was sent/);
+    await expect(http.getJson(address, { dataset_id: 'gd_x', filter }, 'never')).rejects.toThrow(/Nothing was sent/);
+    await expect(http.getJson(`${address}&records_limit=25`, { dataset_id: 'gd_x', records_limit: 5000, filter }, 'never')).rejects.toThrow(/Nothing was sent/);
+    await expect(http.getJson(`${address}&records_limit=25`, { dataset_id: 'gd_x', records_limit: 25, filter: { operator: 'and', filters: [filter.filters[0]] } }, 'never')).rejects.toThrow(/Nothing was sent/);
+    expect(calls).toHaveLength(0);
+    await http.getJson(`${address}&records_limit=25`, { dataset_id: 'gd_x', records_limit: 25, filter }, 'never');
+    expect(calls).toHaveLength(1);
+    expect(() => readdirSync(cache)).toThrow();
+  });
+
   it('posts a Workday search and caches it by address and body', async () => {
     const { http, calls } = setup();
     const url = 'https://acme.wd5.myworkdayjobs.com/wday/cxs/acme/Careers/jobs';

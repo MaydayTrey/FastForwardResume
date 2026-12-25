@@ -7,7 +7,7 @@ import type { Clock, OwnerId, SettingsRepository } from './ports.ts';
  * Raise NOTICE_VERSION whenever what leaves the machine changes; the user is
  * then asked to read it again.
  */
-export const NOTICE_VERSION = 12;
+export const NOTICE_VERSION = 13;
 
 export interface NoticeItem {
   what: string;
@@ -92,7 +92,12 @@ const NOTICE: Omit<PrivacyNotice, 'acknowledgedAt'> = {
     {
       what: 'Bright Data, if you save a key for it',
       detail:
-        'Your job titles and location are sent to Bright Data with your key, and it gathers matching public postings from LinkedIn, which does not license this; its terms make you responsible for how the data is used. Each posting returned counts against your Bright Data account. Their text is sent to the model when you choose "Read listings".',
+        'Your job titles and location are sent to Bright Data with your key, and it gathers matching public postings from LinkedIn, which does not license this; its terms make you responsible for how the data is used. Each posting returned is charged to your account; Indeed is searched the same way if you tick it. Posting text goes to the model when you choose "Read listings".',
+    },
+    {
+      what: 'Bright Data, if you ask what people who hold the job had',
+      detail:
+        'Your job titles and the company names in your listings are sent to Bright Data, which returns up to 25 public LinkedIn profiles, each charged to your account. They are reduced to counts on this computer and discarded: no name, link or profile is stored. If you then run the rival comparison, those counts are sent to the model.',
     },
   ],
   staysLocal: [

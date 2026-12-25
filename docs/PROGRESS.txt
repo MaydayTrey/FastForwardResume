@@ -1282,3 +1282,35 @@ Requirement names are matched across listings (Sprint 4)
     one real query confirms access and how complete the dates are.
   - On branch sprint-9, cut from listings-per-target (not yet merged to
     main). Sprint 9 stories proposed to the owner, not yet agreed.
+
+25 Dec 2026 - Sprint 9: a real baseline for the rival, and Indeed
+  - Plan changed. The Sprint 9 stories first proposed (separate profiles
+    and others) were set aside: the owner chose Indeed listings and a
+    baseline built from people who hold the job, so that the rival is
+    not invented. Glassdoor information about a position and company,
+    without pay, was noted for later (RR-54).
+  - Concept changed. The RR-50 spike had recommended Bright Data's
+    Business Search. The owner found that the profiles dataset can be
+    filtered directly, which needs no new access, so RR-51 uses the
+    dataset filter instead. The dataset itself ($175,218) is never bought.
+  - The owner's fear was an accidental massive request. Every profile
+    request is capped at 25, and httpJson.ts refuses, before sending, any
+    dataset request without that cap or with fewer than two conditions.
+  - Real probe on the owner's key (25 records, counts only, not charged
+    according to the owner; listed rate $2.50 per 1,000): the headline
+    title field is empty, titles and dates live in the work history, only
+    about one entry in ten has a start date, and skills are absent.
+    Findings are in the spike's addendum.
+  - RR-51 built (analysis/hiredBaseline.ts, "People who hold this job" on
+    the Gaps page): one request on the user's click for people in the US
+    at the companies in the user's listings; each profile cut off at the
+    start of the job, by date or by the profile's own order; counts only
+    are kept; nothing shown under ten people; not bought again within 30
+    days. The rival task is sent the counts and the rival is labelled a
+    composite when built from them (rival prompt unchanged without them).
+  - RR-53 built: Indeed postings through Bright Data, ticked per run,
+    capped like LinkedIn, pay not kept, jobs told apart by Indeed's key.
+  - Privacy notice version 13. Spec 0.9: 256 points, 172 accepted, 14 in
+    Sprint 9 awaiting review, 70 remaining.
+  - Not proven on real services: the Indeed request form and the filter on
+    titles inside work history. Neither has been sent. 325 tests pass.

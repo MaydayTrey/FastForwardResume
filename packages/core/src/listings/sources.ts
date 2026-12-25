@@ -18,9 +18,10 @@ export interface HttpJson {
   /**
    * `keep` says how long an earlier answer may be reused: 'day' (the default),
    * 'long' for a page that does not change, such as one job's description,
-   * or 'fresh' to ask again now.
+   * 'fresh' to ask again now, or 'never' for an answer that must not be
+   * written to disk at all (it may describe people).
    */
-  getJson(url: string, body?: unknown, keep?: 'day' | 'long' | 'fresh'): Promise<unknown>;
+  getJson(url: string, body?: unknown, keep?: 'day' | 'long' | 'fresh' | 'never'): Promise<unknown>;
 }
 
 export interface SourceListing {
@@ -50,6 +51,7 @@ export const SOURCE_NAMES: Record<ListingSource, string> = {
   himalayas: 'Himalayas',
   linkedin: 'LinkedIn (through Bright Data)',
   simplify: 'Simplify’s public lists',
+  indeed: 'Indeed (through Bright Data)',
 };
 
 type Json = Record<string, unknown>;
@@ -624,4 +626,74 @@ export function jobCodeOf(link: string): string {
   } catch {
     return '';
   }
+}
+
+// ---- Indeed postings through Bright Data -------------------------------------
+//
+// The same paid service and the same start, wait and download steps as for
+// LinkedIn. Input and output names are from Bright Data's scraper catalogue
+// (docs.brightdata.com/scrapers/gd_l4dx9j9sscpvs7no2.json) as read on 25
+// December 2026. The catalogue gives no example of the search address for
+// Indeed, so 'discover_by=keyword' follows the LinkedIn search; the first real
+// run will show whether that and the cap hold. Every posting returned is charged.
+
+const INDEED_DATASET = 'gd_l4dx9j9sscpvs7no2';
+const cap = (limit: number) => Math.min(Math.max(1, Math.round(limit)), LINKEDIN_MAX_LIMIT);
+
+/** The cap is sent twice: for each title in the body, and for the whole search in the address. */
+export const indeedTriggerUrl = (titles: number, limit = LINKEDIN_LIMIT): string =>
+  `${BRIGHTDATA}/trigger?dataset_id=${INDEED_DATASET}&notify=false&include_errors=true&type=discover_new&discover_by=keyword&limit_multiple_results=${cap(limit) * Math.max(1, titles)}`;
+
+/** One search for all the titles. `recentOnly` asks for the last week, once Indeed postings are already held, so fewer are paid for twice. */
+export function indeedSearch(titles: string[], target: Pick<Target, 'location'>, recentOnly: boolean, limit = LINKEDIN_LIMIT): unknown {
+  return {
+    input: titles.map((title) => ({
+      country: 'US',
+      domain: 'indeed.com',
+      keyword_search: title.replace(/"/g, ''),
+      location: target.location || 'United States',
+      date_posted: recentOnly ? 'Last 7 days' : '',
+      posted_by: '',
+      location_radius: '',
+    })),
+    limit_per_input: cap(limit),
+  };
+}
+
+/** The job key in an Indeed address, such as a4d97fa27223cc84. */
+export function indeedJobKey(link: string): string {
+  return /indeed\.com\/.*[?&]jk=([a-z0-9]{8,32})/i.exec(link)?.[1] ?? '';
+}
+
+/** Null means the download was not ready; an array is the postings, without the ones that failed or have closed. */
+export function readIndeed(json: unknown): SourceListing[] | null {
+  if (!Array.isArray(json)) return null;
+  return json
+    .map(obj)
+    .filter((job) => str(job.error) === '' && job.is_expired !== true)
+    .map((job): SourceListing => {
+      const title = str(job.job_title).replace(/\s+/g, ' ');
+      const text = (str(job.description_text) || plain(str(job.job_description_formatted)) || str(job.description)).trim();
+      const location = str(job.location);
+      const id = str(job.jobid) || indeedJobKey(str(job.url));
+      // The address is rebuilt from the job key, without tracking parts.
+      const link = id ? `https://www.indeed.com/viewjob?jk=${id}` : webLink(job.url);
+      const country = str(job.country).toUpperCase();
+      return {
+        source: 'indeed',
+        sourceListingId: id || link,
+        title,
+        company: str(job.company_name),
+        link,
+        applyLink: webLink(job.apply_link) || link,
+        location,
+        us: country === 'US' ? 'yes' : country !== '' ? 'no' : usStatus(location),
+        arrangement: arrangementOf('', `${title} ${location} ${str(job.job_location)}`) ?? guessArrangement(text),
+        employmentType: classifyType(title, str(job.job_type).replace(/-/g, ' ')),
+        level: classifyLevel(title, text, ''),
+        text,
+        postedOn: day(job.date_posted_parsed) ?? day(job.date_posted),
+      };
+    })
+    .filter((row) => row.title !== '' && row.link !== '' && row.company !== '');
 }

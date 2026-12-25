@@ -1499,3 +1499,6 @@ li.req-card.exact { border-left-color: var(--ok); }
 .searchpick { margin: 0.4rem 0 0.8rem; }
 .searchpick .field { max-width: 34rem; }
 .searchpick .row { display: flex; flex-wrap: wrap; gap: 0.6rem; margin: 0.5rem 0; }
+
+ul.hired { margin: 0.4rem 0 0.6rem; padding-left: 1.2rem; }
+ul.hired li { margin: 0.25rem 0; }

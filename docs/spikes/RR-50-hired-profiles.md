@@ -110,3 +110,65 @@ One real query by the owner, to answer:
 1. Does the key reach Business Search, or is early access needed?
 2. For a known company and title, how many records come back, and how many have dated positions?
 3. What was actually charged?
+
+## Addendum, 25 December 2026: what a real probe found
+
+The owner pointed out that Bright Data sells a filter over its LinkedIn
+profiles dataset (dataset `gd_l1viktl72bvl7bjuj0`, the Filter API), which
+needs no separate access. This replaces Business Search in the
+recommendation above. The whole dataset is priced at $175,218 and is never
+bought; only a filtered, capped request is sent.
+
+**Guard.** The owner's fear was an accidental huge request. Every request is
+capped at 25 records, sent both in the address and in the body, and
+`httpJson.ts` refuses, before sending, any dataset request without that cap
+or with fewer than two conditions. A snapshot reported as larger than the
+cap is not downloaded.
+
+**The probe.** One request (US, one named employer), 25 records, reduced to
+counts and discarded. The owner's account showed no charge; the listed rate
+is $2.50 per 1,000 records, so 25 would be about 6 cents. Three earlier
+filters matched nothing and were free.
+
+- 42 fields. There is no skills field.
+- `position` (the headline title) was empty in all 25, so a title cannot be
+  matched there. Titles live in `experience[].title` (in 38 of 77 entries;
+  some companies group several roles under `positions`).
+- `experience` was filled in 16 of 25. Only 8 of 77 entries carried a
+  `start_date` ("Mon YYYY"); `end_date` is a month or "Present".
+- `education` was filled in 21 of 25, with `start_year` and `end_year`.
+- Certifications (6 of 25), projects (4), volunteering (4), awards (6),
+  courses (1) and languages (6) carry no dates.
+
+**What follows for RR-51.**
+
+- The cut-off uses the start date where there is one and otherwise the
+  order the profile lists jobs in (newest first): everything listed after
+  the target job is earlier.
+- Undated sections cannot be cut off, so they are reported separately as
+  "listed today, possibly gained after starting" and never as what the
+  person had when hired.
+- With dates this sparse, figures that rest on dates are shown only when at
+  least three people gave them, and nothing at all is shown for fewer than
+  ten usable profiles.
+- 25 profiles is a small sample. Raising the cap is the owner's decision.
+- Unverified: filtering on `experience.title` (a nested field) has not been
+  sent. If Bright Data rejects it, the run fails before anything is bought.
+
+## Addendum: Indeed and Glassdoor through Bright Data
+
+From Bright Data's scraper catalogue, read 25 December 2026.
+
+- **Indeed jobs** (`gd_l4dx9j9sscpvs7no2`): searched by keyword, with
+  `country`, `domain`, `keyword_search` and `location` required and
+  `date_posted` of "Last 24 hours" or "Last 7 days". $1.50 per 1,000
+  records. There is no way to name postings already held, so later runs ask
+  for the last week only. The catalogue shows no example request for the
+  search, so its form is inferred from the LinkedIn one. Built as RR-53.
+  Indeed's terms forbid collection and use with AI models: a personal local
+  use exception, the owner's decision.
+- **Glassdoor**: job listings (`gd_lpfbbndm1xnopbrcr0`), company overviews
+  (`gd_l7j0bx501ockwldaqf`) and reviews (`gd_l7j1po0921hbu0ri1z`), $1.50
+  per 1,000. A job record already carries the company's ratings and what
+  reviewers in the same job say for and against. Pay fields would be left
+  out at the owner's instruction. Not built; recorded as RR-54.

@@ -696,3 +696,38 @@ describe('Simplify’s public lists', () => {
     expect(http.requests).not.toContain(s.simplifyListUrl('new-grad'));
   });
 });
+
+describe('Indeed postings through Bright Data', () => {
+  const LONG = 'You will write SQL and build dashboards for the operations team. '.repeat(4);
+  const job = (id: string, extra: Record<string, unknown> = {}) => ({ jobid: id, job_title: 'Data Analyst', company_name: `Hooli ${id}`, location: 'Austin, TX', job_location: 'Hybrid', description_text: LONG, url: `https://www.indeed.com/viewjob?jk=${id}`, job_type: 'Full-time', country: 'US', date_posted_parsed: '2026-12-20T00:00:00.000Z', ...extra });
+
+  async function world(includeKey = true) {
+    const s = await import('./sources.ts');
+    const k = await import('./sourceKeys.ts');
+    const titles = ['Data Analyst', 'Business Intelligence Analyst'];
+    const made = setup({
+      [`${s.indeedTriggerUrl(2, 50)} ${JSON.stringify(s.indeedSearch(titles, { location: '' }, false, 50))}`]: { snapshot_id: 'sd_indeed1' },
+      [s.brightDataProgressUrl('sd_indeed1')]: { status: 'ready' },
+      [s.brightDataSnapshotUrl('sd_indeed1')]: [job('aaaaaaaa00000001'), job('aaaaaaaa00000002'), job('aaaaaaaa00000003', { is_expired: true })],
+    });
+    await made.targets.save(OWNER, { ...TARGET, arrangements: ['hybrid'] });
+    if (includeKey) await k.setBrightDataKey(made.secrets, () => NOW, OWNER, { token: 'x'.repeat(64) });
+    return made;
+  }
+
+  it('is searched only when asked for in the run, and keeps two jobs whose addresses differ only by job key', async () => {
+    const off = await world();
+    expect((await collectListings(off.deps, OWNER)).sources.some((r) => r.source === 'indeed')).toBe(false);
+
+    const on = await world();
+    const report = await collectListings(on.deps, OWNER, { includeIndeed: true, linkedinLimit: 50 });
+    expect(report.sources.find((r) => r.source === 'indeed')).toMatchObject({ fetched: 2, added: 2, error: '' });
+    const stored = (await on.deps.listings.list(OWNER)).filter((l) => l.source === 'indeed');
+    expect(stored.map((l) => l.link).sort()).toEqual(['https://www.indeed.com/viewjob?jk=aaaaaaaa00000001', 'https://www.indeed.com/viewjob?jk=aaaaaaaa00000002']);
+  });
+
+  it('is not searched without a Bright Data key', async () => {
+    const none = await world(false);
+    expect((await collectListings(none.deps, OWNER, { includeIndeed: true })).sources.some((r) => r.source === 'indeed')).toBe(false);
+  });
+});

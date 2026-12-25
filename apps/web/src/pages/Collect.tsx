@@ -16,6 +16,7 @@ export const SOURCE_LABELS: Record<ListingSource, string> = {
   adzuna: 'Adzuna',
   linkedin: 'LinkedIn (through Bright Data)',
   simplify: 'Simplify’s public lists',
+  indeed: 'Indeed (through Bright Data)',
 };
 
 // Company boards confirmed to exist, offered as examples of the address format.
@@ -28,6 +29,7 @@ export function CollectCard({ go, onCollected }: { go: Go; onCollected: () => vo
   const [progress, setProgress] = useState<CollectionProgress>();
   const [within, setWithin] = useState('');
   const [refresh, setRefresh] = useState(false);
+  const [includeIndeed, setIncludeIndeed] = useState(false);
   const [linkedinLimit, setLinkedinLimit] = useState<50 | 100 | 250>(50);
   const timer = useRef<number | undefined>(undefined);
   const [hasTarget, setHasTarget] = useState(true);
@@ -108,7 +110,7 @@ export function CollectCard({ go, onCollected }: { go: Go; onCollected: () => vo
     });
   const collect = () =>
     void run('collect', async () => {
-      watch(await api.startCollection({ postedWithinDays: within === '' ? null : Number(within), refresh, linkedinLimit, entryLevelToo: internshipTarget && entryLevelToo }));
+      watch(await api.startCollection({ postedWithinDays: within === '' ? null : Number(within), refresh, linkedinLimit, includeIndeed, entryLevelToo: internshipTarget && entryLevelToo }));
     });
   const stop = () => void api.stopCollection({}).catch((err) => setError(message(err)));
   const running = progress?.state === 'running';
@@ -258,12 +260,18 @@ export function CollectCard({ go, onCollected }: { go: Go; onCollected: () => vo
             )}
             {keys?.brightdata.configured && (
               <label className="field">
-                <span>LinkedIn postings per job title</span>
+                <span>Postings per job title, from each site</span>
                 <select value={linkedinLimit} onChange={(e) => setLinkedinLimit(Number(e.target.value) as 50 | 100 | 250)} disabled={running}>
                   <option value="50">Up to 50 (about $0.08 a title)</option>
                   <option value="100">Up to 100 (about $0.15 a title)</option>
                   <option value="250">Up to 250 (about $0.38 a title)</option>
                 </select>
+              </label>
+            )}
+            {keys?.brightdata.configured && (
+              <label className="check">
+                <input type="checkbox" checked={includeIndeed} onChange={(e) => setIncludeIndeed(e.target.checked)} disabled={running} />
+                <span>Also search Indeed through Bright Data (charged the same again for each title; not yet proven on a real run)</span>
               </label>
             )}
             {running ? (

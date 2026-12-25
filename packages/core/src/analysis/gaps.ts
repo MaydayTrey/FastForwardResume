@@ -2,6 +2,7 @@ import { GapAnalysisSchema } from '@ffr/records';
 import type { Focus, Addition, AdditionField, AnalysisStep, Competition, GapAnalysis, GapAnalysisStatus, InvestmentPlan, KnockoutCheck, Lens, Pattern, RequirementMatch, Resume, RivalArea, Target } from '@ffr/records';
 import { CoreError } from '../errors.ts';
 import { listingsInSearch, searchKey } from '../listings/searches.ts';
+import { baselineLines, currentHiredBaseline } from './hiredBaseline.ts';
 import type { ListingRepository, RequirementsRepository } from '../listings/ports.ts';
 import { buildPatternReport, PRICES, requirementKey } from '../listings/requirements.ts';
 import { runModelTask } from '../model/runModelTask.ts';
@@ -245,7 +246,10 @@ export async function runAnalysisStep(deps: AnalysisDeps, model: ModelDeps, owne
     const bar = competition ?? analysis.competition;
     analysis.competition = bar;
     const considered = analysis.additions?.items ?? [];
+    // Counts from people who hold the job, when the user has gathered them for this role (RR-51).
+    const hired = (await currentHiredBaseline(deps, ownerId))?.stats ?? null;
     const { output, reused: kept } = await runModelTask(model, ownerId, rivalTask, {
+      ...(hired ? { hired: baselineLines(hired) } : {}),
       target: targetFields,
       competition: bar,
       resumeText,
@@ -265,7 +269,7 @@ export async function runAnalysisStep(deps: AnalysisDeps, model: ModelDeps, owne
         closes: a.winner === 'you' ? [] : [...new Set(a.closes)].map((id) => names.get(id)).filter((n) => n !== undefined),
       }));
     const same = kept && analysis.rival?.competition === bar;
-    analysis.rival = { competition: bar, rival: output.rival, areas, winner: output.winner, summary: output.summary, ranAt: same ? analysis.rival!.ranAt : at };
+    analysis.rival = { competition: bar, rival: output.rival, areas, winner: output.winner, summary: output.summary, ranAt: same ? analysis.rival!.ranAt : at, basedOnHired: hired?.people ?? null };
   } else {
     if (!analysis.match) throw new CoreError('analysis_not_ready', 'Run the match against the listings first; the additions are worked out from what it finds missing.');
     const profile = await deps.profiles.get(ownerId, resume.id);

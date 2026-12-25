@@ -46,10 +46,10 @@
   <h1>FastForwardResume</h1>
   <div class="sub">Product specification and prioritised backlog</div>
   <table class="meta">
-    <tr><td>Version</td><td>0.8, brought up to date with the build</td></tr>
+    <tr><td>Version</td><td>0.9, Sprint 9 planned and built</td></tr>
     <tr><td>Date</td><td>25 December 2026</td></tr>
     <tr><td>Process</td><td>Scrum with MoSCoW prioritisation; two-week sprints; every backlog item names its sprint</td></tr>
-    <tr><td>Changes</td><td>0.8: brought up to date after Sprints 0 to 8 (section 12, as built); backlog marked with what is done; three new backlog items (RR-50 to RR-52); listing sources, privacy, risks and decisions revised to match the build. 0.7: outcome flow specified as a node tree with a reference image (4.7, RR-29); listing sources chosen by the RR-0 spike (4.2). 0.5: built to scale to a web application or browser extension; typed model calls. 0.4: logical modules; company and role profiles; education options; variant count. 0.3: embedded Postgres chosen; shared repository deferred; listing capture and batch import added. 0.2: tracker first; outcomes repository; find and apply; Won't-have list.</td></tr>
+    <tr><td>Changes</td><td>0.9: Sprint 9 agreed as RR-50, RR-51 and a new RR-53 (Indeed postings through Bright Data); RR-51 rewritten from what the spike's real probe found; RR-54 (position and company information from Glassdoor, without pay) added for later; sections 4.2, 4.6 and 12 revised. 0.8: brought up to date after Sprints 0 to 8 (section 12, as built); backlog marked with what is done; three new backlog items (RR-50 to RR-52); listing sources, privacy, risks and decisions revised to match the build. 0.7: outcome flow specified as a node tree with a reference image (4.7, RR-29); listing sources chosen by the RR-0 spike (4.2). 0.5: built to scale to a web application or browser extension; typed model calls. 0.4: logical modules; company and role profiles; education options; variant count. 0.3: embedded Postgres chosen; shared repository deferred; listing capture and batch import added. 0.2: tracker first; outcomes repository; find and apply; Won't-have list.</td></tr>
     <tr><td>Status</td><td>Sprints 0 to 8 are built and accepted, including milestone M4, the first full release. Section 12 records what was built and where it differs from the plan. The remaining backlog is ordered at sprint planning.</td></tr>
   </table>
   <div class="vision">
@@ -141,7 +141,7 @@ listings the user pastes or imports; employer feeds from Greenhouse, Lever and A
 Jobicy for remote roles; Adzuna for discovery only, since it returns a snippet and not the full text. No single
 permitted source gives broad entry-level coverage with full text, and many large-employer internships are
 reachable only by pasting, so the first release will be strongest for technology, federal and remote roles.</p>
-<p><b>Sources as built (Sprint 4 and after).</b> Use showed that pasting was the bottleneck, so the owner widened the set. Built: Greenhouse, Lever, Ashby and Workday boards of companies the user adds (with starter lists of large US employers); Himalayas; USAJOBS and Adzuna with the user's own keys; LinkedIn postings bought through Bright Data with the user's own key, which became the main source; and Simplify's public lists of internships and new-graduate jobs. Jobicy and Indeed are not built. Workday, LinkedIn through Bright Data and the Simplify lists are exceptions for personal local use only and must be replaced by licensed sources before any hosted version. The app never reads LinkedIn or Indeed itself and never disguises itself as a browser. A listing records the target role it was collected for, and the benchmark reads only the current role's listings.</p>
+<p><b>Sources as built (Sprint 4 and after).</b> Use showed that pasting was the bottleneck, so the owner widened the set. Built: Greenhouse, Lever, Ashby and Workday boards of companies the user adds (with starter lists of large US employers); Himalayas; USAJOBS and Adzuna with the user's own keys; LinkedIn postings bought through Bright Data with the user's own key, which became the main source; and Simplify's public lists of internships and new-graduate jobs. Indeed postings are bought through Bright Data in the same way when the user ticks it for a run (Sprint 9, RR-53). Jobicy is not built. Workday, LinkedIn and Indeed through Bright Data, and the Simplify lists are exceptions for personal local use only and must be replaced by licensed sources before any hosted version. The app never reads LinkedIn or Indeed itself and never disguises itself as a browser. A listing records the target role it was collected for, and the benchmark reads only the current role's listings.</p>
 <h3>4.3 Roadmap variants</h3>
 <ul>
   <li>A variant is the user's current resume plus planned additions. Existing history is never altered.</li>
@@ -168,7 +168,7 @@ and submits, follows after a spike comparing approaches (section 5.3).</p>
 <h3>4.6 Privacy</h3>
 <p>All data is stored locally. Resume and listing text is sent to the language-model
 provider for analysis using the user's own API key; a setup screen states this plainly.
-A notice in the app lists exactly what is sent and is acknowledged again whenever it changes. Contact details are removed from what the model is sent for analysis, and the user's saved answers to form questions are never sent. Listing sources receive only the job titles searched, with the user's key where the source needs one; keys are stored locally and never enter the code that collects listings, the cache or an error message. Nothing else leaves the machine.</p>
+A notice in the app lists exactly what is sent and is acknowledged again whenever it changes. Contact details are removed from what the model is sent for analysis, and the user's saved answers to form questions are never sent. Listing sources receive only the job titles searched, with the user's key where the source needs one; keys are stored locally and never enter the code that collects listings, the cache or an error message. When the user asks what people who hold the job had (RR-51), the job titles and the company names in their listings are sent to Bright Data; the profiles that come back are reduced to counts in memory and discarded, never written to disk, and only the counts may later be sent to the model. Nothing else leaves the machine.</p>
 
 <h3>4.7 Outcome flow view</h3>
 <p>The tracker shows progression as a <b>node tree</b> read left to right, as in the reference image
@@ -246,17 +246,17 @@ is evaluated only in the assisted-fill spike.</p>
   <tbody>
     <tr><td class="id">E1 Foundation and intake</td><td>The app runs locally on a skeleton that can grow; a resume and target are captured and structured.</td><td class="num">37</td></tr>
     <tr><td class="id">E2 Role discovery</td><td>The user sees and chooses the titles their target job goes by.</td><td class="num">9</td></tr>
-    <tr><td class="id">E3 Market benchmark</td><td>Active listings are collected and summarised into recurring requirements.</td><td class="num">24</td></tr>
-    <tr><td class="id">E4 Resume analysis</td><td>The resume is interpreted through several lenses; company and role profiles.</td><td class="num">36</td></tr>
+    <tr><td class="id">E3 Market benchmark</td><td>Active listings are collected and summarised into recurring requirements.</td><td class="num">27</td></tr>
+    <tr><td class="id">E4 Resume analysis</td><td>The resume is interpreted through several lenses; company and role profiles.</td><td class="num">41</td></tr>
     <tr><td class="id">E5 Roadmap variants</td><td>Ranked, achievable target resumes and a time-phased plan.</td><td class="num">45</td></tr>
     <tr><td class="id">E6 Application tracker</td><td>Real applications tracked by stage, with a flow diagram.</td><td class="num">32</td></tr>
     <tr><td class="id">E7 Calibration</td><td>Predictions are checked against real outcomes and outside feedback.</td><td class="num">8</td></tr>
     <tr><td class="id">E8 Outcomes repository</td><td>Proven resumes searchable by company and position.</td><td class="num">18</td></tr>
     <tr><td class="id">E9 Find and apply</td><td>Matched listings, prepared answers, assisted filling.</td><td class="num">28</td></tr>
-    <tr><td class="id">E10 Evidence from people hired</td><td>The benchmark is checked against what people hired into the role had at the time. Added in version 0.8; depends on a spike.</td><td class="num">11</td></tr>
+    <tr><td class="id">E10 Evidence from people hired</td><td>The benchmark is checked against what people hired into the role had at the time. Added in version 0.8; built in Sprint 9 after the spike.</td><td class="num">11</td></tr>
   </tbody>
 </table>
-<p class="note">Totals: 248 points. Must 150, Should 66, Could 32. Built and accepted through Sprint 8: 172 points. Remaining: 76 points. Points are relative size on a Fibonacci scale, not days.</p>
+<p class="note">Totals: 256 points. Must 150, Should 69, Could 37. Built and accepted through Sprint 8: 172 points. Sprint 9, built and awaiting the owner's review: 14 points. Remaining after it: 70 points. Points are relative size on a Fibonacci scale, not days.</p>
 
 <h2>7. Product backlog</h2>
 <p>Priority follows MoSCoW: <span class="tag must">Must</span> is required for the first
@@ -305,6 +305,7 @@ shows the build each item belongs to; "Later" items are ordered at sprint planni
     <tr><td class="id">RR-12</td><td>As a user, I see the recurring patterns across listings.</td><td>Each requirement shows the share of listings asking for it, split by required and preferred, with the sample size.</td><td><span class="tag must">Must</span></td><td>4</td><td class="num">5</td></tr>
     <tr><td class="id">RR-13</td><td>As a user, I refresh the benchmark.</td><td>Re-fetch removes duplicates and flags listings older than a set age.</td><td><span class="tag should">Should</span></td><td>8</td><td class="num">3</td></tr>
 
+    <tr><td class="id">RR-53</td><td>As a user, I collect postings from Indeed as well.</td><td>Bought through Bright Data with the user's own key, only when ticked for a run; capped for each title and for the whole request, and the cap enforced again on what comes back; pay figures are not kept; two jobs are told apart by Indeed's job key; later runs ask for the last week only; the cost is stated before the run. The app never reads Indeed itself.</td><td><span class="tag should">Should</span></td><td>9</td><td class="num">3</td></tr>
     <tr class="epic"><td colspan="6">E9 Find and apply</td></tr>
     <tr><td class="id">RR-40</td><td>As a user, I browse listings that match my target.</td><td>List of collected listings with filters for title, arrangement, location and date; each opens the original posting.</td><td><span class="tag must">Must</span></td><td>5</td><td class="num">5</td></tr>
     <tr><td class="id">RR-41</td><td>As a user, I get prepared answers for an application.</td><td>For a chosen listing: copy-ready contact details, education, work history, links and answers to common questions, plus the resume version to attach.</td><td><span class="tag must">Must</span></td><td>5</td><td class="num">5</td></tr>
@@ -323,6 +324,7 @@ shows the build each item belongs to; "Later" items are ordered at sprint planni
     <tr><td class="id">RR-46</td><td>As a user, I see what a company generally looks for.</td><td>Requirements aggregated across all of one company's collected listings, with the number of listings shown.</td><td><span class="tag should">Should</span></td><td>Later</td><td class="num">5</td></tr>
     <tr><td class="id">RR-47</td><td>As a user, I see what a specific role at a company looks for and what has worked.</td><td>That role's listing requirements beside the resumes in the repository that reached a follow-up there, with counts; states plainly when there are none.</td><td><span class="tag should">Should</span></td><td>Later</td><td class="num">5</td></tr>
 
+    <tr><td class="id">RR-54</td><td>As a user, I see what is said about a position and a company.</td><td>For one listing in focus: the company's size, industry and ratings and what reviewers in the same job say for and against, from Glassdoor through Bright Data with the user's key. Pay figures are not requested, kept or shown. Capped and charged like other Bright Data requests; nothing about a reviewer is kept.</td><td><span class="tag could">Could</span></td><td>Later</td><td class="num">5</td></tr>
     <tr class="epic"><td colspan="6">E5 Roadmap variants</td></tr>
     <tr><td class="id">RR-19</td><td>As a user, I set how much I will invest and what may change.</td><td>Timeframe in months or years; hours per week; toggles for Skills, Education (certification, bachelor's, master's, with a named college), Projects and Work experience, with Work experience off by default; number of variants from three to ten, default six.</td><td><span class="tag must">Must</span></td><td>5</td><td class="num">3</td></tr>
     <tr><td class="id">RR-20</td><td>As a user, I see the additions worth considering.</td><td>Each addition has a field type, effort estimate, prerequisites and listing evidence; only enabled fields appear.</td><td><span class="tag must">Must</span></td><td>6</td><td class="num">8</td></tr>
@@ -338,7 +340,7 @@ shows the build each item belongs to; "Later" items are ordered at sprint planni
     <tr><td class="id">RR-34</td><td>As a user, I ask a mentor or recruiter for feedback.</td><td>Export of top variants, clearly labelled hypothetical, for outside review.</td><td><span class="tag could">Could</span></td><td>Later</td><td class="num">3</td></tr>
     <tr class="epic"><td colspan="6">E10 Evidence from people hired</td></tr>
     <tr><td class="id">RR-50</td><td>Spike: evaluate sources of profiles of people recently hired into a role.</td><td>Written comparison of sources on what can be searched (company, title, start date), fields returned, cost, terms of use and privacy; a recommendation to build, change or drop RR-51.</td><td><span class="tag should">Should</span></td><td>9</td><td class="num">3</td></tr>
-    <tr><td class="id">RR-51</td><td>As a user, I compare my resume with what people recently hired into the role had when they were hired.</td><td>Built only if RR-50 recommends it. Profiles are cut off at the date the person started the role; only counts across the group are kept; no name, photo, link or single profile is stored or shown; the sample size is shown; the result is labelled as an aggregate, not a person.</td><td><span class="tag could">Could</span></td><td>Later</td><td class="num">8</td></tr>
+    <tr><td class="id">RR-51</td><td>As a user, I compare my resume with what people recently hired into the role had when they were hired.</td><td>One request, on the user's click, for at most 25 public profiles of people in the US who hold the target job at the companies in the user's listings; the request is refused before it is sent if it is not capped or has fewer than two conditions. Each profile is cut off at the start of that job (by date where given, otherwise by the order the profile lists jobs in). Only counts across the group are kept; no name, photo, link, employer, date or single profile is stored or shown; fewer than ten usable profiles show nothing; the sample size is shown. The rival is then built to match the counts and is labelled a composite, not a person. Not bought again within 30 days.</td><td><span class="tag could">Could</span></td><td>9</td><td class="num">8</td></tr>
   </tbody>
 </table>
 
@@ -360,8 +362,8 @@ rest is built.</p>
     <tr><td class="id">6</td><td>Know the gaps</td><td>RR-15, RR-16, RR-20</td><td class="num">18</td><td>Multi-lens analysis and the list of worthwhile additions.</td></tr>
     <tr><td class="id">7</td><td>Roadmap</td><td>RR-21, RR-22, RR-23</td><td class="num">21</td><td>Ranked variants and a time-phased plan. <b>Milestone M4: first full release.</b></td></tr>
     <tr><td class="id">8</td><td>Finish the loop</td><td>RR-24, RR-45, RR-25, RR-13, RR-18</td><td class="num">19</td><td>Milestones recorded as real resume lines; export; tailoring; listing freshness; lenses side by side.</td></tr>
-    <tr><td class="id">9</td><td>To be agreed</td><td>RR-50 (spike), plus stories chosen at planning</td><td class="num">3+</td><td>A recommendation on evidence from people hired.</td></tr>
-    <tr><td class="id">Later</td><td>Depth and polish</td><td>Should: RR-8, RR-17, RR-31, RR-35, RR-43, RR-44, RR-46, RR-47, RR-52. Could: RR-32, RR-33, RR-34, RR-39, RR-51.</td><td class="num">73</td><td>Ordered at each sprint planning from what use reveals.</td></tr>
+    <tr><td class="id">9</td><td>A real baseline</td><td>RR-50 (spike), RR-51, RR-53</td><td class="num">14</td><td>The rival is built from people who hold the job; Indeed is a second paid source of postings.</td></tr>
+    <tr><td class="id">Later</td><td>Depth and polish</td><td>Should: RR-8, RR-17, RR-31, RR-35, RR-43, RR-44, RR-46, RR-47, RR-52. Could: RR-32, RR-33, RR-34, RR-39, RR-54.</td><td class="num">70</td><td>Ordered at each sprint planning from what use reveals.</td></tr>
   </tbody>
 </table>
 
@@ -387,7 +389,7 @@ rest is built.</p>
     <tr><td>A planned resume is sent as if it were real.</td><td>User misrepresents themselves.</td><td>Planned items marked in the app and exports until recorded complete.</td></tr>
     <tr><td>A source used under a personal-use exception changes, refuses or objects.</td><td>Listing collection shrinks or stops.</td><td>Several independent sources; pasted and imported listings always work; exceptions replaced by licensed sources before any hosted version.</td></tr>
     <tr><td>Paid listing data costs more than expected.</td><td>Unexpected spend on the user's Bright Data balance.</td><td>One capped search per run; answers reused for a day; postings already held are not bought again; caps raised only by the owner.</td></tr>
-    <tr><td>Profiles of real people are collected (RR-51).</td><td>Personal data held without need; terms of use and privacy exposure.</td><td>Spike first (RR-50); aggregate only; nothing identifying stored; not built if the spike advises against.</td></tr>
+    <tr><td>Profiles of real people are collected (RR-51).</td><td>Personal data held without need; terms of use and privacy exposure.</td><td>Spike first (RR-50); one capped request of 25 on the user's click; reduced to counts in memory and discarded; nothing identifying stored; nothing shown for fewer than ten people.</td></tr>
   </tbody>
 </table>
 
@@ -416,8 +418,8 @@ rest is built.</p>
 
 <h2>11. Open decisions</h2>
 <ol>
-  <li><b>Sprint 9.</b> Which of the remaining stories to build after the RR-50 spike.</li>
-  <li><b>Evidence from people hired.</b> Whether to build RR-51, decided by the RR-50 spike.</li>
+  <li><b>Size of the hired-people sample.</b> Capped at 25 profiles a request at the owner's instruction. Whether that is enough for a useful baseline, and whether to raise it, is the owner's decision after the first real run.</li>
+  <li><b>Indeed's terms.</b> Indeed forbids collecting its postings and using them with AI models. Postings are bought from Bright Data for personal local use; whether their text may go to the model with "Read listings" is the owner's decision, and the source must be replaced before any hosted version.</li>
   <li><b>Separate profiles.</b> Whether one installation should serve more than one person (RR-52). Today a second person's resume replaces the first as the current one and both share one tracker.</li>
   <li><b>Hosting.</b> Not planned. Before any hosted version the three personal-use sources must be replaced by licensed ones.</li>
 </ol>
@@ -436,12 +438,13 @@ rest is built.</p>
     <tr><td class="id">7</td><td>Every variant read by both readers; standard conditions and general traits kept from driving additions or scores.</td></tr>
     <tr><td class="id">8</td><td>An hours control, ordering and filters on the roadmap; a builder for the user's own combination of additions with a live checklist of requirements covered; alternatives to an addition; the listings behind a score shown by name; analysis and roadmap for one chosen listing; a filter bar on the listings page.</td></tr>
     <tr><td class="id">After 8</td><td>Listings filed under the target role they were collected for, with a menu to switch between searches.</td></tr>
+    <tr><td class="id">9</td><td>A guard in the one file that calls listing sources: a dataset request without a limit of 25 or fewer, or with fewer than two conditions, is refused before it is sent. Two diagnostic routes used for the spike's probe, which return counts only.</td></tr>
   </tbody>
 </table>
 
 <h3>12.2 Where the build differs from the plan</h3>
 <ul>
-  <li><b>Listing sources.</b> Wider than the RR-0 set (section 4.2). Jobicy is not built. Indeed is not built.</li>
+  <li><b>Listing sources.</b> Wider than the RR-0 set (section 4.2). Jobicy is not built. Indeed is read only through Bright Data (RR-53).</li>
   <li><b>Listing intake.</b> Title, company and link are guessed by rule and checked by the user; no model is used.</li>
   <li><b>Variant scoring.</b> By rule against every listing, with a fixed pass mark of one half, which is a working figure. The reader lenses still use the model.</li>
   <li><b>Export (RR-25).</b> Markdown only; a PDF is made by printing.</li>
@@ -449,10 +452,10 @@ rest is built.</p>
 </ul>
 
 <h3>12.3 Not yet proven against real services</h3>
-<p>Built and tested with stand-in replies, but not yet run by the owner against the real model or source: resume tailoring, alternatives to an addition, analysis of a single listing, drafted answers in the application kit, USAJOBS, Adzuna, and the full Workday catalogue. The working figures (the pass mark, the readers' advance rates, effort estimates) have not been calibrated against real outcomes; that is RR-33.</p>
+<p>Built and tested with stand-in replies, but not yet run by the owner against the real model or source: resume tailoring, alternatives to an addition, analysis of a single listing, drafted answers in the application kit, USAJOBS, Adzuna, the full Workday catalogue, and both Sprint 9 features. For Indeed, Bright Data's catalogue gives the search inputs but no example request, so the form of the request is inferred from the LinkedIn one. For the hired-people baseline, a real probe of 25 profiles (25 December 2026, not charged) showed which fields are filled, but matching a job title inside a profile's work history is a filter that has not yet been sent. The working figures (the pass mark, the readers' advance rates, effort estimates) have not been calibrated against real outcomes; that is RR-33.</p>
 
 <h3>12.4 What remains</h3>
-<p>Fifteen backlog items, 76 points: RR-8, RR-17, RR-31, RR-35, RR-43, RR-44, RR-46, RR-47, RR-50 and RR-52 (Should); RR-32, RR-33, RR-34, RR-39 and RR-51 (Could). RR-51 waits on the RR-50 spike.</p>
+<p>After Sprint 9, fourteen backlog items, 70 points: RR-8, RR-17, RR-31, RR-35, RR-43, RR-44, RR-46, RR-47 and RR-52 (Should); RR-32, RR-33, RR-34, RR-39 and RR-54 (Could).</p>
 
 
 </body>
