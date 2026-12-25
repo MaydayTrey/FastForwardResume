@@ -46,11 +46,11 @@
   <h1>FastForwardResume</h1>
   <div class="sub">Product specification and prioritised backlog</div>
   <table class="meta">
-    <tr><td>Version</td><td>0.7 draft for review</td></tr>
-    <tr><td>Date</td><td>24 December 2026</td></tr>
+    <tr><td>Version</td><td>0.8, brought up to date with the build</td></tr>
+    <tr><td>Date</td><td>25 December 2026</td></tr>
     <tr><td>Process</td><td>Scrum with MoSCoW prioritisation; two-week sprints; every backlog item names its sprint</td></tr>
-    <tr><td>Changes</td><td>0.7: outcome flow specified as a node tree with a reference image (4.7, RR-29); listing sources chosen by the RR-0 spike (4.2). 0.5: built to scale to a web application or browser extension; typed model calls. 0.4: logical modules; company and role profiles; education options; variant count. 0.3: embedded Postgres chosen; shared repository deferred; listing capture and batch import added. 0.2: tracker first; outcomes repository; find and apply; Won't-have list.</td></tr>
-    <tr><td>Status</td><td>Sprint 0 built and awaiting review. Section 11 lists the decisions still open.</td></tr>
+    <tr><td>Changes</td><td>0.8: brought up to date after Sprints 0 to 8 (section 12, as built); backlog marked with what is done; three new backlog items (RR-50 to RR-52); listing sources, privacy, risks and decisions revised to match the build. 0.7: outcome flow specified as a node tree with a reference image (4.7, RR-29); listing sources chosen by the RR-0 spike (4.2). 0.5: built to scale to a web application or browser extension; typed model calls. 0.4: logical modules; company and role profiles; education options; variant count. 0.3: embedded Postgres chosen; shared repository deferred; listing capture and batch import added. 0.2: tracker first; outcomes repository; find and apply; Won't-have list.</td></tr>
+    <tr><td>Status</td><td>Sprints 0 to 8 are built and accepted, including milestone M4, the first full release. Section 12 records what was built and where it differs from the plan. The remaining backlog is ordered at sprint planning.</td></tr>
   </table>
   <div class="vision">
     <b>Product vision.</b> A local application that tells a job seeker, most often someone
@@ -141,6 +141,7 @@ listings the user pastes or imports; employer feeds from Greenhouse, Lever and A
 Jobicy for remote roles; Adzuna for discovery only, since it returns a snippet and not the full text. No single
 permitted source gives broad entry-level coverage with full text, and many large-employer internships are
 reachable only by pasting, so the first release will be strongest for technology, federal and remote roles.</p>
+<p><b>Sources as built (Sprint 4 and after).</b> Use showed that pasting was the bottleneck, so the owner widened the set. Built: Greenhouse, Lever, Ashby and Workday boards of companies the user adds (with starter lists of large US employers); Himalayas; USAJOBS and Adzuna with the user's own keys; LinkedIn postings bought through Bright Data with the user's own key, which became the main source; and Simplify's public lists of internships and new-graduate jobs. Jobicy and Indeed are not built. Workday, LinkedIn through Bright Data and the Simplify lists are exceptions for personal local use only and must be replaced by licensed sources before any hosted version. The app never reads LinkedIn or Indeed itself and never disguises itself as a browser. A listing records the target role it was collected for, and the benchmark reads only the current role's listings.</p>
 <h3>4.3 Roadmap variants</h3>
 <ul>
   <li>A variant is the user's current resume plus planned additions. Existing history is never altered.</li>
@@ -167,7 +168,7 @@ and submits, follows after a spike comparing approaches (section 5.3).</p>
 <h3>4.6 Privacy</h3>
 <p>All data is stored locally. Resume and listing text is sent to the language-model
 provider for analysis using the user's own API key; a setup screen states this plainly.
-Nothing else leaves the machine.</p>
+A notice in the app lists exactly what is sent and is acknowledged again whenever it changes. Contact details are removed from what the model is sent for analysis, and the user's saved answers to form questions are never sent. Listing sources receive only the job titles searched, with the user's key where the source needs one; keys are stored locally and never enter the code that collects listings, the cache or an error message. Nothing else leaves the machine.</p>
 
 <h3>4.7 Outcome flow view</h3>
 <p>The tracker shows progression as a <b>node tree</b> read left to right, as in the reference image
@@ -243,7 +244,7 @@ is evaluated only in the assisted-fill spike.</p>
 <table>
   <thead><tr><th>Epic</th><th>Outcome</th><th class="num">Points</th></tr></thead>
   <tbody>
-    <tr><td class="id">E1 Foundation and intake</td><td>The app runs locally on a skeleton that can grow; a resume and target are captured and structured.</td><td class="num">29</td></tr>
+    <tr><td class="id">E1 Foundation and intake</td><td>The app runs locally on a skeleton that can grow; a resume and target are captured and structured.</td><td class="num">37</td></tr>
     <tr><td class="id">E2 Role discovery</td><td>The user sees and chooses the titles their target job goes by.</td><td class="num">9</td></tr>
     <tr><td class="id">E3 Market benchmark</td><td>Active listings are collected and summarised into recurring requirements.</td><td class="num">24</td></tr>
     <tr><td class="id">E4 Resume analysis</td><td>The resume is interpreted through several lenses; company and role profiles.</td><td class="num">36</td></tr>
@@ -252,16 +253,17 @@ is evaluated only in the assisted-fill spike.</p>
     <tr><td class="id">E7 Calibration</td><td>Predictions are checked against real outcomes and outside feedback.</td><td class="num">8</td></tr>
     <tr><td class="id">E8 Outcomes repository</td><td>Proven resumes searchable by company and position.</td><td class="num">18</td></tr>
     <tr><td class="id">E9 Find and apply</td><td>Matched listings, prepared answers, assisted filling.</td><td class="num">28</td></tr>
+    <tr><td class="id">E10 Evidence from people hired</td><td>The benchmark is checked against what people hired into the role had at the time. Added in version 0.8; depends on a spike.</td><td class="num">11</td></tr>
   </tbody>
 </table>
-<p class="note">Totals: 229 points. Must 150, Should 55, Could 24. Points are relative size on a Fibonacci scale, not days.</p>
+<p class="note">Totals: 248 points. Must 150, Should 66, Could 32. Built and accepted through Sprint 8: 172 points. Remaining: 76 points. Points are relative size on a Fibonacci scale, not days.</p>
 
 <h2>7. Product backlog</h2>
 <p>Priority follows MoSCoW: <span class="tag must">Must</span> is required for the first
 full release, <span class="tag should">Should</span> is important but not blocking,
 <span class="tag could">Could</span> is included if capacity allows, and
 <span class="tag wont">Won't</span> items are listed in section 1. The Sprint column
-shows the build each item belongs to; "Later" items are ordered at sprint planning.</p>
+shows the build each item belongs to; "Later" items are ordered at sprint planning. Every item with a sprint number from 0 to 8 is built and accepted.</p>
 <table>
   <thead><tr><th>ID</th><th>User story</th><th>Acceptance criteria</th><th>Priority</th><th>Sprint</th><th class="num">Pts</th></tr></thead>
   <tbody>
@@ -275,6 +277,7 @@ shows the build each item belongs to; "Later" items are ordered at sprint planni
     <tr><td class="id">RR-3</td><td>As a user, I see my resume as a structured profile and can correct it.</td><td>Education, experience, projects and skills are separated; edits are saved.</td><td><span class="tag must">Must</span></td><td>1</td><td class="num">5</td></tr>
     <tr><td class="id">RR-4</td><td>As a user, I specify the job I want.</td><td>Title, experience level, and full-time, part-time or internship are required. Work arrangement is any of remote, hybrid, on-site. US location optional.</td><td><span class="tag must">Must</span></td><td>1</td><td class="num">3</td></tr>
 
+    <tr><td class="id">RR-52</td><td>As a user, I keep more than one person's work apart.</td><td>Separate profiles in one installation, each with its own resume, target, listings, tracker and saved answers; switching profile never mixes them.</td><td><span class="tag should">Should</span></td><td>Later</td><td class="num">8</td></tr>
     <tr class="epic"><td colspan="6">E2 Role discovery</td></tr>
     <tr><td class="id">RR-6</td><td>As a user, I see the other titles my target job goes by.</td><td>A list of alternate titles, each with a description, typical seniority, and how it differs from my target.</td><td><span class="tag must">Must</span></td><td>1</td><td class="num">5</td></tr>
     <tr><td class="id">RR-7</td><td>As a user, I choose which titles to pursue.</td><td>Selected titles are saved to the target and drive the listing search.</td><td><span class="tag must">Must</span></td><td>1</td><td class="num">2</td></tr>
@@ -300,7 +303,7 @@ shows the build each item belongs to; "Later" items are ordered at sprint planni
     <tr><td class="id">RR-10</td><td>As a user, active listings for my chosen titles are collected for me.</td><td>Fetched from the sources chosen in RR-0; filtered by level, employment type and arrangement; source, link and fetch date stored.</td><td><span class="tag must">Must</span></td><td>4</td><td class="num">8</td></tr>
     <tr><td class="id">RR-11</td><td>As a user, each listing is broken into its requirements.</td><td>Required and preferred skills, education, years of experience, certifications, project signals and knockout conditions are extracted.</td><td><span class="tag must">Must</span></td><td>4</td><td class="num">5</td></tr>
     <tr><td class="id">RR-12</td><td>As a user, I see the recurring patterns across listings.</td><td>Each requirement shows the share of listings asking for it, split by required and preferred, with the sample size.</td><td><span class="tag must">Must</span></td><td>4</td><td class="num">5</td></tr>
-    <tr><td class="id">RR-13</td><td>As a user, I refresh the benchmark.</td><td>Re-fetch removes duplicates and flags listings older than a set age.</td><td><span class="tag should">Should</span></td><td>Later</td><td class="num">3</td></tr>
+    <tr><td class="id">RR-13</td><td>As a user, I refresh the benchmark.</td><td>Re-fetch removes duplicates and flags listings older than a set age.</td><td><span class="tag should">Should</span></td><td>8</td><td class="num">3</td></tr>
 
     <tr class="epic"><td colspan="6">E9 Find and apply</td></tr>
     <tr><td class="id">RR-40</td><td>As a user, I browse listings that match my target.</td><td>List of collected listings with filters for title, arrangement, location and date; each opens the original posting.</td><td><span class="tag must">Must</span></td><td>5</td><td class="num">5</td></tr>
@@ -308,14 +311,14 @@ shows the build each item belongs to; "Later" items are ordered at sprint planni
     <tr><td class="id">RR-42</td><td>As a user, applying logs itself.</td><td>Confirming "applied" creates the application with company, position and resume snapshot filled in.</td><td><span class="tag must">Must</span></td><td>5</td><td class="num">2</td></tr>
     <tr><td class="id">RR-43</td><td>Spike: assisted form filling.</td><td>The approaches in section 5.3 compared on terms of use, reliability and cost; one chosen. Covers saving the listing on the page being viewed.</td><td><span class="tag should">Should</span></td><td>Later</td><td class="num">3</td></tr>
     <tr><td class="id">RR-44</td><td>As a user, the application form is filled for me to review.</td><td>Fields filled in a visible browser from my profile; nothing is submitted until I submit it.</td><td><span class="tag should">Should</span></td><td>Later</td><td class="num">8</td></tr>
-    <tr><td class="id">RR-45</td><td>As a user, I tailor my resume to a listing.</td><td>A truthful reordering and re-emphasis for one listing, saved as a resume version.</td><td><span class="tag could">Could</span></td><td>Later</td><td class="num">5</td></tr>
+    <tr><td class="id">RR-45</td><td>As a user, I tailor my resume to a listing.</td><td>A truthful reordering and re-emphasis for one listing, saved as a resume version.</td><td><span class="tag could">Could</span></td><td>8</td><td class="num">5</td></tr>
 
     <tr class="epic"><td colspan="6">E4 Resume analysis</td></tr>
     <tr><td class="id">RR-14</td><td>As a user, I see what a parser recovers from my resume.</td><td>Shows detected sections, dates and contact details; lists layout problems and fixes.</td><td><span class="tag must">Must</span></td><td>5</td><td class="num">5</td></tr>
     <tr><td class="id">RR-15</td><td>As a user, I see how my resume matches the benchmark.</td><td>Coverage per requirement (exact, near, missing); unmet knockout conditions listed.</td><td><span class="tag must">Must</span></td><td>6</td><td class="num">5</td></tr>
     <tr><td class="id">RR-16</td><td>As a user, I see a recruiter's and a hiring manager's reading.</td><td>Each gives an advance or reject verdict with specific reasons.</td><td><span class="tag must">Must</span></td><td>6</td><td class="num">5</td></tr>
     <tr><td class="id">RR-17</td><td>As a user, I see results per ATS family.</td><td>Differences shown only where documented; every claim marked documented or inferred.</td><td><span class="tag should">Should</span></td><td>Later</td><td class="num">8</td></tr>
-    <tr><td class="id">RR-18</td><td>As a user, I compare the lenses side by side.</td><td>Disagreements between lenses are highlighted.</td><td><span class="tag should">Should</span></td><td>Later</td><td class="num">3</td></tr>
+    <tr><td class="id">RR-18</td><td>As a user, I compare the lenses side by side.</td><td>Disagreements between lenses are highlighted.</td><td><span class="tag should">Should</span></td><td>8</td><td class="num">3</td></tr>
 
     <tr><td class="id">RR-46</td><td>As a user, I see what a company generally looks for.</td><td>Requirements aggregated across all of one company's collected listings, with the number of listings shown.</td><td><span class="tag should">Should</span></td><td>Later</td><td class="num">5</td></tr>
     <tr><td class="id">RR-47</td><td>As a user, I see what a specific role at a company looks for and what has worked.</td><td>That role's listing requirements beside the resumes in the repository that reached a follow-up there, with counts; states plainly when there are none.</td><td><span class="tag should">Should</span></td><td>Later</td><td class="num">5</td></tr>
@@ -327,12 +330,15 @@ shows the build each item belongs to; "Later" items are ordered at sprint planni
     <tr><td class="id">RR-22</td><td>As a user, I see which variant performs best.</td><td>Each variant and my current resume are scored through the E4 lenses against the listings; pass rate, uncertainty and lift over current are shown.</td><td><span class="tag must">Must</span></td><td>7</td><td class="num">8</td></tr>
     <tr><td class="id">RR-23</td><td>As a user, I turn a variant into a plan.</td><td>Ranked list of variants; the chosen one becomes milestones laid out across the timeframe.</td><td><span class="tag must">Must</span></td><td>7</td><td class="num">5</td></tr>
     <tr><td class="id">RR-35</td><td>As a user with a distant goal, I see the jobs that lead to it.</td><td>With Work experience on, variants may include roles to hold and for how long; with it off, none appear.</td><td><span class="tag should">Should</span></td><td>Later</td><td class="num">5</td></tr>
-    <tr><td class="id">RR-24</td><td>As a user, I record progress.</td><td>Marking a milestone complete converts it to a real resume line and creates a resume version.</td><td><span class="tag should">Should</span></td><td>Later</td><td class="num">5</td></tr>
-    <tr><td class="id">RR-25</td><td>As a user, I export a variant or plan.</td><td>PDF or Markdown export; planned items carry a visible "planned" mark.</td><td><span class="tag could">Could</span></td><td>Later</td><td class="num">3</td></tr>
+    <tr><td class="id">RR-24</td><td>As a user, I record progress.</td><td>Marking a milestone complete converts it to a real resume line and creates a resume version.</td><td><span class="tag should">Should</span></td><td>8</td><td class="num">5</td></tr>
+    <tr><td class="id">RR-25</td><td>As a user, I export a variant or plan.</td><td>PDF or Markdown export; planned items carry a visible "planned" mark.</td><td><span class="tag could">Could</span></td><td>8</td><td class="num">3</td></tr>
 
     <tr class="epic"><td colspan="6">E7 Calibration</td></tr>
     <tr><td class="id">RR-33</td><td>As a user, I see whether predictions matched reality.</td><td>Predicted pass rates compared with real outcomes once enough applications exist.</td><td><span class="tag could">Could</span></td><td>Later</td><td class="num">5</td></tr>
     <tr><td class="id">RR-34</td><td>As a user, I ask a mentor or recruiter for feedback.</td><td>Export of top variants, clearly labelled hypothetical, for outside review.</td><td><span class="tag could">Could</span></td><td>Later</td><td class="num">3</td></tr>
+    <tr class="epic"><td colspan="6">E10 Evidence from people hired</td></tr>
+    <tr><td class="id">RR-50</td><td>Spike: evaluate sources of profiles of people recently hired into a role.</td><td>Written comparison of sources on what can be searched (company, title, start date), fields returned, cost, terms of use and privacy; a recommendation to build, change or drop RR-51.</td><td><span class="tag should">Should</span></td><td>9</td><td class="num">3</td></tr>
+    <tr><td class="id">RR-51</td><td>As a user, I compare my resume with what people recently hired into the role had when they were hired.</td><td>Built only if RR-50 recommends it. Profiles are cut off at the date the person started the role; only counts across the group are kept; no name, photo, link or single profile is stored or shown; the sample size is shown; the result is labelled as an aggregate, not a person.</td><td><span class="tag could">Could</span></td><td>Later</td><td class="num">8</td></tr>
   </tbody>
 </table>
 
@@ -341,6 +347,7 @@ shows the build each item belongs to; "Later" items are ordered at sprint planni
 velocity after Sprint 1. Every sprint ends with a working build that can be demonstrated.
 The tracker is built first so that logging starts early and data accumulates while the
 rest is built.</p>
+<p><b>Progress.</b> Sprints 0 to 8 are built, demonstrated and accepted by the owner. Sprints 0 to 7 delivered every Must story; Sprint 8 took five stories from the Later list. In practice the sprints ran far faster than two weeks, so the points record relative size only.</p>
 <table>
   <thead><tr><th>Sprint</th><th>Sprint goal</th><th>Stories</th><th class="num">Pts</th><th>Deliverable</th></tr></thead>
   <tbody>
@@ -352,7 +359,9 @@ rest is built.</p>
     <tr><td class="id">5</td><td>Find and apply</td><td>RR-40, RR-41, RR-42, RR-14, RR-19</td><td class="num">20</td><td>Listing finder and application kit; parser view. <b>Milestone M3.</b></td></tr>
     <tr><td class="id">6</td><td>Know the gaps</td><td>RR-15, RR-16, RR-20</td><td class="num">18</td><td>Multi-lens analysis and the list of worthwhile additions.</td></tr>
     <tr><td class="id">7</td><td>Roadmap</td><td>RR-21, RR-22, RR-23</td><td class="num">21</td><td>Ranked variants and a time-phased plan. <b>Milestone M4: first full release.</b></td></tr>
-    <tr><td class="id">Later</td><td>Depth and polish</td><td>Should: RR-8, RR-13, RR-17, RR-18, RR-24, RR-31, RR-35, RR-43, RR-44, RR-46, RR-47. Could: RR-25, RR-32, RR-33, RR-34, RR-39, RR-45.</td><td class="num">76</td><td>Ordered at each sprint planning from what use reveals.</td></tr>
+    <tr><td class="id">8</td><td>Finish the loop</td><td>RR-24, RR-45, RR-25, RR-13, RR-18</td><td class="num">19</td><td>Milestones recorded as real resume lines; export; tailoring; listing freshness; lenses side by side.</td></tr>
+    <tr><td class="id">9</td><td>To be agreed</td><td>RR-50 (spike), plus stories chosen at planning</td><td class="num">3+</td><td>A recommendation on evidence from people hired.</td></tr>
+    <tr><td class="id">Later</td><td>Depth and polish</td><td>Should: RR-8, RR-17, RR-31, RR-35, RR-43, RR-44, RR-46, RR-47, RR-52. Could: RR-32, RR-33, RR-34, RR-39, RR-51.</td><td class="num">73</td><td>Ordered at each sprint planning from what use reveals.</td></tr>
   </tbody>
 </table>
 
@@ -376,6 +385,9 @@ rest is built.</p>
     <tr><td>Effort estimates for additions are wrong.</td><td>Plans that do not fit the timeframe.</td><td>Estimates editable; plan recomputed on change.</td></tr>
     <tr><td>Model cost of scoring many variants against many listings.</td><td>Unexpected spend.</td><td>Estimate before each long run; a spending cap per run; configurable model and sample size.</td></tr>
     <tr><td>A planned resume is sent as if it were real.</td><td>User misrepresents themselves.</td><td>Planned items marked in the app and exports until recorded complete.</td></tr>
+    <tr><td>A source used under a personal-use exception changes, refuses or objects.</td><td>Listing collection shrinks or stops.</td><td>Several independent sources; pasted and imported listings always work; exceptions replaced by licensed sources before any hosted version.</td></tr>
+    <tr><td>Paid listing data costs more than expected.</td><td>Unexpected spend on the user's Bright Data balance.</td><td>One capped search per run; answers reused for a day; postings already held are not bought again; caps raised only by the owner.</td></tr>
+    <tr><td>Profiles of real people are collected (RR-51).</td><td>Personal data held without need; terms of use and privacy exposure.</td><td>Spike first (RR-50); aggregate only; nothing identifying stored; not built if the spike advises against.</td></tr>
   </tbody>
 </table>
 
@@ -393,15 +405,55 @@ rest is built.</p>
   <li>The repository is local first; the shared, multi-user repository is a later release.</li>
   <li>Listing sources for the first release are those chosen by the RR-0 spike (section 4.2).</li>
   <li>The outcome flow is a node tree following the reference image (section 4.7).</li>
-  <li>Listings are not scraped from sites that prohibit it. Sources are employer feeds, licensed APIs, and listings the user adds or imports. The two exceptions, both for personal local use only, are Workday careers sites and LinkedIn postings bought through Bright Data (see scope).</li>
+  <li>Listings are not scraped from sites that prohibit it. Sources are employer feeds, licensed APIs, and listings the user adds or imports. The two exceptions, both for personal local use only, are Workday careers sites and LinkedIn postings bought through Bright Data (see scope). A third, on the same terms, is Simplify's public lists of internships and new-graduate jobs.</li>
+  <li>The app runs as a browser tab on localhost. Long runs show an estimate first, and a roadmap run estimated above 5 US dollars is refused.</li>
+  <li>Roadmap variants are scored against listings by rule, not by the model; the recruiter and hiring-manager lenses read every variant.</li>
+  <li>The readers' bar is set by a competition setting (few, typical or many applicants). The two readers write one joint verdict, and an invented typical applicant is compared with the resume. All are labelled as models.</li>
+  <li>Listings belong to the target role they were collected for; a new search never clears another's listings.</li>
+  <li>Internship targets keep internships only unless the user chooses, per run, to include plainly entry-level jobs.</li>
+  <li>Any use of profiles of real people keeps aggregates only and discards everything identifying (RR-50, RR-51).</li>
 </ul>
 
 <h2>11. Open decisions</h2>
 <ol>
-  <li><b>Form.</b> Proposed default: a browser tab on localhost, with a desktop wrapper possible later.</li>
-  <li><b>Cost ceiling.</b> Proposed default: an estimate before every long run and a cap of 5 US dollars per roadmap run, adjustable in settings.</li>
-  <li><b>Listing sources.</b> Raised by the RR-0 spike, to settle before Sprint 4: whether to include Adzuna given snippet-only data; whether to ask Simplify, SmartRecruiters and the ATS vendors for written permission; whether a remote-heavy result set is acceptable for the first release.</li>
+  <li><b>Sprint 9.</b> Which of the remaining stories to build after the RR-50 spike.</li>
+  <li><b>Evidence from people hired.</b> Whether to build RR-51, decided by the RR-50 spike.</li>
+  <li><b>Separate profiles.</b> Whether one installation should serve more than one person (RR-52). Today a second person's resume replaces the first as the current one and both share one tracker.</li>
+  <li><b>Hosting.</b> Not planned. Before any hosted version the three personal-use sources must be replaced by licensed ones.</li>
 </ol>
+<p class="note">Settled since version 0.7: the app's form and the cost ceiling took their proposed defaults; the listing sources were settled in Sprint 4 (section 4.2).</p>
+
+<h2 class="pb">12. As built (version 0.8)</h2>
+<p>This section records what exists after Sprints 0 to 8 and where it differs from the plan above. Where the two disagree, this section describes the app. The running history is in <span class="nw">docs/PROGRESS.txt</span>.</p>
+
+<h3>12.1 Built beyond the stories</h3>
+<p>Each of these was asked for by the owner in a sprint review and has no story of its own.</p>
+<table>
+  <thead><tr><th>Sprint</th><th>Addition</th></tr></thead>
+  <tbody>
+    <tr><td class="id">4</td><td>Workday boards, USAJOBS and Adzuna; starter lists of large US employers added in one click; collection that runs in the background, reports what it is searching in words, and never asks a source for what it already holds; an opt-in catalogue of every open job at each Workday company; LinkedIn postings through Bright Data; Simplify's public lists; every chosen title searched at every source.</td></tr>
+    <tr><td class="id">6</td><td>A competition setting that moves the readers' bar; a joint verdict written by the two readers; an invented typical applicant shown as a resume and compared in five areas; knockout conditions sorted by topic and answered from the user's saved details, with standard terms set aside.</td></tr>
+    <tr><td class="id">7</td><td>Every variant read by both readers; standard conditions and general traits kept from driving additions or scores.</td></tr>
+    <tr><td class="id">8</td><td>An hours control, ordering and filters on the roadmap; a builder for the user's own combination of additions with a live checklist of requirements covered; alternatives to an addition; the listings behind a score shown by name; analysis and roadmap for one chosen listing; a filter bar on the listings page.</td></tr>
+    <tr><td class="id">After 8</td><td>Listings filed under the target role they were collected for, with a menu to switch between searches.</td></tr>
+  </tbody>
+</table>
+
+<h3>12.2 Where the build differs from the plan</h3>
+<ul>
+  <li><b>Listing sources.</b> Wider than the RR-0 set (section 4.2). Jobicy is not built. Indeed is not built.</li>
+  <li><b>Listing intake.</b> Title, company and link are guessed by rule and checked by the user; no model is used.</li>
+  <li><b>Variant scoring.</b> By rule against every listing, with a fixed pass mark of one half, which is a working figure. The reader lenses still use the model.</li>
+  <li><b>Export (RR-25).</b> Markdown only; a PDF is made by printing.</li>
+  <li><b>Sprint length.</b> Sprints were reviewed and accepted as soon as each was demonstrated, not on a two-week cycle.</li>
+</ul>
+
+<h3>12.3 Not yet proven against real services</h3>
+<p>Built and tested with stand-in replies, but not yet run by the owner against the real model or source: resume tailoring, alternatives to an addition, analysis of a single listing, drafted answers in the application kit, USAJOBS, Adzuna, and the full Workday catalogue. The working figures (the pass mark, the readers' advance rates, effort estimates) have not been calibrated against real outcomes; that is RR-33.</p>
+
+<h3>12.4 What remains</h3>
+<p>Fifteen backlog items, 76 points: RR-8, RR-17, RR-31, RR-35, RR-43, RR-44, RR-46, RR-47, RR-50 and RR-52 (Should); RR-32, RR-33, RR-34, RR-39 and RR-51 (Could). RR-51 waits on the RR-50 spike.</p>
+
 
 </body>
 </html>
