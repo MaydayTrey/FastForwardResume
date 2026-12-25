@@ -54,3 +54,14 @@ export async function removeSearchListings(deps: SearchDeps & { keptListingIds(o
   }
   return { removed, kept: held };
 }
+
+/** Moves the listings named into the current search, or sets them aside as an earlier one. Nothing is removed. */
+export async function moveListings(deps: SearchDeps, ownerId: OwnerId, input: { listingIds: string[]; to: 'current' | 'earlier' }): Promise<{ moved: number }> {
+  const current = await currentSearch(deps, ownerId);
+  if (input.to === 'current' && current === '') throw new CoreError('target_missing', 'Set your target role first, on the Target role page.');
+  const search = input.to === 'current' ? current : EARLIER_SEARCH;
+  const wanted = new Set(input.listingIds);
+  const held = (await deps.listings.list(ownerId)).filter((l) => wanted.has(l.id) && searchKey(l.search) !== searchKey(search));
+  for (const l of held) await deps.listings.setSearch(ownerId, l.id, search);
+  return { moved: held.length };
+}

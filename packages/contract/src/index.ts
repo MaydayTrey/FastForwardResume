@@ -316,6 +316,7 @@ export const contract = {
   saveTailoredVersion: route('POST', '/api/tailor/save', z.object({ listingId: z.uuid(), name: z.string().max(200), text: z.string().max(80_000) }).strict(), ResumeVersionSchema),
   // Keeping listings fresh (RR-13)
   assignUnsortedListings: route('POST', '/api/listings/assign', z.object({ to: z.enum(['current', 'earlier']) }).strict(), z.object({ moved: z.number().int().nonnegative() })),
+  moveListings: route('POST', '/api/listings/move', z.object({ listingIds: z.array(z.uuid()).min(1).max(20000), to: z.enum(['current', 'earlier']) }).strict(), z.object({ moved: z.number().int().nonnegative() })),
   removeSearchListings: route('POST', '/api/listings/remove-search', z.object({ search: z.string().min(1).max(160) }).strict(), z.object({ removed: z.number().int().nonnegative(), kept: z.number().int().nonnegative() })),
   getListingFreshness: route('GET', '/api/listings/freshness', NoInput, ListingFreshnessSchema),
   saveListingMaxAge: route('PUT', '/api/listings/freshness', z.object({ maxAgeDays: z.number().int() }).strict(), ListingFreshnessSchema),

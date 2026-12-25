@@ -1043,6 +1043,17 @@ API key has been available during development.
     friend's resume replaces the owner's as the current one.
   - On branch listings-per-target. 306 tests pass.
 
+25 Dec 2026 - Moving listings between searches
+  - On the owner's data, 179 listings collected before the target role
+    was last changed were filed under the new role, so the new role's
+    patterns still mixed in the earlier searches.
+  - Added moveListings (route /api/listings/move): the listings shown on
+    the Listings page can be set aside as an earlier search, or moved
+    from another search into the current one. Nothing is removed.
+  - The Listings filters gain "Collected: before / since the target role
+    was last changed", so the earlier ones can be picked out in one step.
+  - 307 tests pass.
+
 
 3. How the concepts have developed
 ----------------------------------

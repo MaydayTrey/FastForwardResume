@@ -28,6 +28,8 @@ export function ListingsPage({ go }: { go: Go }) {
   const [fresh, setFresh] = useState<ListingFreshness>();
   const [maxAge, setMaxAge] = useState('');
   const [role, setRole] = useState('');
+  const [roleSetAt, setRoleSetAt] = useState('');
+  const [added, setAdded] = useState<'' | 'before' | 'since'>('');
   // '' shows this search (and anything not yet sorted); '*' shows every search; otherwise one other search.
   const [view, setView] = useState('');
   const [busy, setBusy] = useState(false);
@@ -42,7 +44,7 @@ export function ListingsPage({ go }: { go: Go }) {
       .then((r) => {
         setListings(r.listings);
         setKits(new Map(r.kits.map((k) => [k.listingId, k])));
-        return Promise.all([api.getListingFreshness({}).then((f) => { setFresh(f); setMaxAge(String(f.maxAgeDays)); }), api.getTarget({}).then((t) => setRole(t.target?.title ?? ''))]);
+        return Promise.all([api.getListingFreshness({}).then((f) => { setFresh(f); setMaxAge(String(f.maxAgeDays)); }), api.getTarget({}).then((t) => { setRole(t.target?.title ?? ''); setRoleSetAt(t.target?.updatedAt ?? ''); })]);
       })
       .catch((err) => setError(message(err)));
   useEffect(() => void load(), []);
@@ -133,11 +135,23 @@ export function ListingsPage({ go }: { go: Go }) {
       await load();
     });
   };
-  const active = (arrangement !== '' ? 1 : 0) + (ageDir !== '' ? 1 : 0) + (hideApplied ? 1 : 0);
+  const move = (to: 'current' | 'earlier') => {
+    const ids = shown.map((l) => l.id);
+    if (!window.confirm(to === 'earlier' ? `Set aside the ${ids.length} listing${ids.length === 1 ? '' : 's'} shown? They are kept under “Earlier search” and stop counting toward ${role}. Nothing is removed.` : `Move the ${ids.length} listing${ids.length === 1 ? '' : 's'} shown into ${role}?`)) return;
+    void run(async () => {
+      const r = await api.moveListings({ listingIds: ids, to });
+      setNotice(`${r.moved} listing${r.moved === 1 ? '' : 's'} ${to === 'earlier' ? 'set aside as an earlier search' : `moved into ${role}`}. Run “Read listings” and the Gaps analysis again for results that match.`);
+      setAdded('');
+      if (to === 'current') setView('');
+      await load();
+    });
+  };
+  const active = (added !== '' ? 1 : 0) + (arrangement !== '' ? 1 : 0) + (ageDir !== '' ? 1 : 0) + (hideApplied ? 1 : 0);
   const filtering = active > 0 || title.trim() !== '' || place.trim() !== '' ;
-  const clear = () => { setTitle(''); setPlace(''); setArrangement(''); setAgeDir(''); setHideApplied(false); };
+  const clear = () => { setTitle(''); setPlace(''); setArrangement(''); setAgeDir(''); setHideApplied(false); setAdded(''); };
   const saveMaxAge = () => { const n = Number(maxAge); if (fresh && n !== fresh.maxAgeDays) api.saveListingMaxAge({ maxAgeDays: n }).then(setFresh).catch((err) => { setError(message(err)); setMaxAge(String(fresh.maxAgeDays)); }); };
   const shown = pool
+    .filter((l) => added === '' || roleSetAt === '' || (added === 'before' ? l.addedAt < roleSetAt : l.addedAt >= roleSetAt))
     .filter((l) => ageDir === '' || (ageDir === 'newer' ? ageOf(l) < Number(ageDays) : ageOf(l) > Number(ageDays)))
     .filter((l) => has(`${l.title} ${l.company}`, title) && has(l.location, place))
     .filter((l) => arrangement === '' || (arrangement === 'none' ? l.arrangement === null : l.arrangement === arrangement))
@@ -321,6 +335,16 @@ export function ListingsPage({ go }: { go: Go }) {
                   <input type="number" min={7} max={365} value={maxAge} onChange={(e) => setMaxAge(e.target.value)} onBlur={saveMaxAge} />
                 </label>
               )}
+              {roleSetAt !== '' && (
+                <label className="field">
+                  <span title={`Your target role was last changed ${when(roleSetAt)}.`}>Collected</span>
+                  <select value={added} onChange={(e) => setAdded(e.target.value as '' | 'before' | 'since')}>
+                    <option value="">Any time</option>
+                    <option value="before">Before the target role was last changed</option>
+                    <option value="since">Since the target role was last changed</option>
+                  </select>
+                </label>
+              )}
               <label className="field checks"><span>Applied</span><label><input type="checkbox" checked={hideApplied} onChange={(e) => setHideApplied(e.target.checked)} /> Hide applied</label></label>
             </div>
             {fresh && (fresh.old.length > 0 || fresh.duplicates.length > 0) && (
@@ -336,6 +360,8 @@ export function ListingsPage({ go }: { go: Go }) {
           <p className="fine" role="status">
             Showing {shown.length} of {pool.length}{ageDir !== '' && ` (${ageDir === 'newer' ? 'newer' : 'older'} than ${ageDays} days)`}.{' '}
             <button type="button" className="link" onClick={clear}>Clear filters</button>
+            {role !== '' && shown.length > 0 && view === '' && <> · <button type="button" className="link" disabled={busy} onClick={() => move('earlier')}>Set aside the {shown.length} shown</button></>}
+            {role !== '' && shown.length > 0 && view !== '' && view !== '*' && <> · <button type="button" className="link" disabled={busy} onClick={() => move('current')}>Move the {shown.length} shown into {role}</button></>}
           </p>
         )}
         {listings && listings.length > 0 && (
