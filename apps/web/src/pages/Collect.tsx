@@ -30,6 +30,8 @@ export function CollectCard({ go, onCollected }: { go: Go; onCollected: () => vo
   const [linkedinLimit, setLinkedinLimit] = useState<50 | 100 | 250>(50);
   const timer = useRef<number | undefined>(undefined);
   const [hasTarget, setHasTarget] = useState(true);
+  const [internshipTarget, setInternshipTarget] = useState(false);
+  const [entryLevelToo, setEntryLevelToo] = useState(false);
   const [starters, setStarters] = useState<StarterList[]>([]);
   const [keys, setKeys] = useState<SourceKeyStatus>();
   const [notice, setNotice] = useState<string>();
@@ -43,6 +45,7 @@ export function CollectCard({ go, onCollected }: { go: Go; onCollected: () => vo
         setBoards(b.boards);
         setStarters(s.lists);
         setHasTarget(t.target !== null);
+        setInternshipTarget(t.target?.employmentType === 'internship');
       })
       .catch((err) => setError(message(err)));
   // A collection runs in the background on the server; the page asks how far it has got.
@@ -104,7 +107,7 @@ export function CollectCard({ go, onCollected }: { go: Go; onCollected: () => vo
     });
   const collect = () =>
     void run('collect', async () => {
-      watch(await api.startCollection({ postedWithinDays: within === '' ? null : Number(within), refresh, linkedinLimit }));
+      watch(await api.startCollection({ postedWithinDays: within === '' ? null : Number(within), refresh, linkedinLimit, entryLevelToo: internshipTarget && entryLevelToo }));
     });
   const stop = () => void api.stopCollection({}).catch((err) => setError(message(err)));
   const running = progress?.state === 'running';
@@ -245,6 +248,12 @@ export function CollectCard({ go, onCollected }: { go: Go; onCollected: () => vo
               <input type="checkbox" checked={refresh} onChange={(e) => setRefresh(e.target.checked)} disabled={running} />
               <span>Ask every source again now, to pick up jobs posted today</span>
             </label>
+            {internshipTarget && (
+              <label className="check">
+                <input type="checkbox" checked={entryLevelToo} onChange={(e) => setEntryLevelToo(e.target.checked)} disabled={running} />
+                <span>Also keep entry-level full-time jobs, not only internships</span>
+              </label>
+            )}
             {keys?.brightdata.configured && (
               <label className="field">
                 <span>LinkedIn postings per job title</span>
@@ -264,7 +273,6 @@ export function CollectCard({ go, onCollected }: { go: Go; onCollected: () => vo
           <p className="fine">
             The app remembers what it has read. A source's answer is reused for a day unless you tick the box, a job that was opened once is never opened again, and jobs you already hold are skipped.
             Every company in the list above is searched; Workday companies come last because they are slow. You can leave this page while a run goes on.
-            If your target is an internship, full-time jobs that are plainly entry-level are kept as well.
             LinkedIn prices are Bright Data's rate in December 2026 ($1.50 for 1,000 postings), charged for every posting returned, and changing the number starts a new search.
             Collecting sends the job titles searched for and, to USAJOBS only, the email address saved with its key.
           </p>

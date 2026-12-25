@@ -103,13 +103,16 @@ describe('reading a listing by rule (RR-10)', () => {
     expect(fitsTarget({ ...open, arrangement: 'on_site' }, TARGET, ['Data Analyst'])).toBe(false);
     expect(fitsTarget({ ...open, employmentType: 'internship' }, TARGET, ['Data Analyst'])).toBe(false);
     expect(fitsTarget(open, { ...TARGET, employmentType: 'internship' }, ['Data Analyst'])).toBe(false);
-    // An internship target also keeps a full-time job that is plainly a first job, and no other full-time job.
+    // An internship target means internships. Only when asked does it also keep a full-time job that is plainly a first job.
     const intern = { ...TARGET, employmentType: 'internship' as const };
-    expect(fitsTarget({ ...open, employmentType: 'full_time', level: 'entry' }, intern, ['Data Analyst'])).toBe(true);
-    expect(fitsTarget({ ...open, employmentType: 'full_time', level: 'junior' }, intern, ['Data Analyst'])).toBe(true);
-    expect(fitsTarget({ ...open, employmentType: 'full_time', level: null }, intern, ['Data Analyst'])).toBe(false);
-    expect(fitsTarget({ ...open, employmentType: 'full_time', level: 'mid' }, intern, ['Data Analyst'])).toBe(false);
-    expect(fitsTarget({ ...open, employmentType: 'part_time', level: 'entry' }, intern, ['Data Analyst'])).toBe(false);
+    expect(fitsTarget({ ...open, employmentType: 'full_time', level: 'entry' }, intern, ['Data Analyst'])).toBe(false);
+    expect(fitsTarget({ ...open, employmentType: 'full_time', level: 'entry' }, intern, ['Data Analyst'], true)).toBe(true);
+    expect(fitsTarget({ ...open, employmentType: 'full_time', level: 'junior' }, intern, ['Data Analyst'], true)).toBe(true);
+    expect(fitsTarget({ ...open, employmentType: 'full_time', level: null }, intern, ['Data Analyst'], true)).toBe(false);
+    expect(fitsTarget({ ...open, employmentType: 'full_time', level: 'mid' }, intern, ['Data Analyst'], true)).toBe(false);
+    expect(fitsTarget({ ...open, employmentType: 'part_time', level: 'entry' }, intern, ['Data Analyst'], true)).toBe(false);
+    // The choice does nothing for a full-time target.
+    expect(fitsTarget({ ...open, employmentType: 'internship' }, TARGET, ['Data Analyst'], true)).toBe(false);
     expect(fitsTarget({ ...open, employmentType: 'internship' }, { ...TARGET, employmentType: 'internship' }, ['Data Analyst'])).toBe(true);
   });
 });

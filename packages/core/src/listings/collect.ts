@@ -194,6 +194,8 @@ export interface CollectRun {
   includeWorkday?: boolean;
   /** The most LinkedIn postings to ask for, for each title. Each one returned is charged to the user. */
   linkedinLimit?: number;
+  /** For an internship target, also keep full-time jobs that are plainly entry-level or junior. */
+  entryLevelToo?: boolean;
   onProgress?(progress: CollectProgress): void;
   /** Asked between sources; true ends the run with what it has. */
   shouldStop?(): boolean;
@@ -235,7 +237,7 @@ export async function collectListings(deps: CollectDeps, ownerId: OwnerId, run: 
   const take = async (rows: SourceListing[], result: SourceResult) => {
     result.fetched += rows.length;
     for (const row of rows) {
-      if (!fitsTarget(row, target, titles)) continue;
+      if (!fitsTarget(row, target, titles, run.entryLevelToo === true)) continue;
       if (oldest && row.postedOn !== null && row.postedOn < oldest) continue;
       result.matched += 1;
       const text = normaliseText(row.text).slice(0, MAX_LISTING_TEXT);

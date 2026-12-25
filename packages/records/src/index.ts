@@ -597,6 +597,8 @@ export const CollectionOptionsSchema = z.object({
   includeWorkday: z.boolean().default(true),
   /** The most LinkedIn postings to ask Bright Data for, for each job title. Each one returned is charged to the user. */
   linkedinLimit: z.union([z.literal(50), z.literal(100), z.literal(250)]).default(50),
+  /** For an internship target only: also keep full-time jobs that are plainly entry-level or junior. Off unless asked for. */
+  entryLevelToo: z.boolean().default(false),
 });
 export type CollectionOptions = z.infer<typeof CollectionOptionsSchema>;
 

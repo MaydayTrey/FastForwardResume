@@ -472,6 +472,23 @@ API key has been available during development.
     viewed in the browser on a sample copy.
 
 
+24 Dec 2026 (night) - Second real LinkedIn run; entry-level rule becomes a choice
+  - Second run, all six titles: LinkedIn returned 106 postings, 66 fitted,
+    23 were added (the rest were the same job listed again). The search
+    took longer than the five minutes the app waits; a second collection
+    picked the same search up without starting a new one, as designed.
+    The owner now holds 29 listings: 20 internships and 9 entry-level
+    full-time jobs.
+  - Concept corrected by the owner: keeping entry-level full-time jobs
+    goes against what an internship search is. The rule added earlier the
+    same night is no longer built in. It is a tick box on the collect
+    row, shown for internship targets, off by default ("Also keep
+    entry-level full-time jobs, not only internships").
+  - The 9 full-time listings already collected under the looser rule are
+    still held; nothing was removed without the owner's say.
+  - Checks: 236 tests pass, typecheck clean.
+
+
 3. How the concepts have developed
 ----------------------------------
 
