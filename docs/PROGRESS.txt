@@ -731,6 +731,18 @@ API key has been available during development.
     signal. Beside each section: your line, the reason, and the additions
     that would help. Interface only; nothing is sent or charged again.
 
+24 Dec 2026 (night) - Sprint 6 review: rival page layout and filters
+  - Owner asked for the win, even and lose boxes to be clickable filters
+    (none pressed shows all), the rival's resume to look like a PDF with
+    sections outlined in the colours, and the explanation to the right.
+  - The three boxes are now toggle buttons; any combination can be
+    pressed, and "Show all" clears them. The resume always stays whole:
+    a filtered-out section keeps its text and loses its outline and its
+    explanation.
+  - The resume is a white page on a grey backing, sections outlined
+    rather than filled; explanations sit in a column to its right, level
+    with their section. Interface only.
+
 
 3. How the concepts have developed
 ----------------------------------

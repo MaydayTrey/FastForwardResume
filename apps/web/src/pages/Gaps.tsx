@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import type { AdditionField, AnalysisStep, Competition, RivalArea, RivalComparison, Coverage, GapAnalysis, GapAnalysisStatus, KnockoutCheck, KnockoutTopic, Lens } from '@ffr/contract';
 import { api } from '../api.ts';
 import { message, when } from '../util.ts';
@@ -34,70 +34,76 @@ const RESUME_CAN_ANSWER: KnockoutTopic[] = ['dates', 'other'];
 const pct = (share: number) => `${Math.round(share * 100)}%`;
 const hours = (h: number) => (h >= 2000 ? `${(h / 2000).toFixed(1).replace('.0', '')} years full-time` : `${h.toLocaleString()} hours`);
 
+type Winner = 'you' | 'even' | 'rival';
 const TONE = { you: 'win', even: 'even', rival: 'lose' } as const;
 const TAG = { you: 'You win', even: 'Even', rival: 'Rival wins' } as const;
 
-/** The rival drawn as a resume page, each section coloured by who wins that area: green you, yellow even, red the rival. */
+/**
+ * The rival's resume drawn as a page, each section outlined by who wins that
+ * area (green you, yellow even, red the rival), with the explanation to its
+ * right. The three boxes above are filters: none pressed shows every outline.
+ */
 function RivalResume({ comparison }: { comparison: RivalComparison }) {
   const { rival, areas } = comparison;
+  const [only, setOnly] = useState<Winner[]>([]);
   const of = (area: RivalArea) => areas.find((a) => a.area === area);
-  const sections: { area: RivalArea; heading: string; lines: string[]; inline?: boolean }[] = [
+  const results = of('results');
+  const sections: { area: RivalArea; heading: string; lines: string[]; inline?: boolean; note?: string }[] = [
     { area: 'education', heading: 'Education', lines: rival.education ? [rival.education] : [] },
     { area: 'experience', heading: 'Experience', lines: rival.experience },
     { area: 'projects', heading: 'Projects', lines: rival.projects },
     { area: 'skills', heading: 'Skills', lines: rival.skills.length > 0 ? [rival.skills.join(' · ')] : [], inline: true },
+    ...(results ? [{ area: 'results' as const, heading: 'Evidence of results', lines: results.theirs ? [results.theirs] : [], inline: true, note: 'Numbers, users and outcomes stated anywhere on the page.' }] : []),
   ];
-  const results = of('results');
-  const count = (winner: 'you' | 'even' | 'rival') => areas.filter((a) => a.winner === winner).length;
-  const versus = (area: RivalArea) => {
-    const result = of(area);
-    if (!result) return null;
-    return (
-      <aside className="versus">
-        <span className={`tag tone-${TONE[result.winner]}`}>{TAG[result.winner]}</span>
-        <p><strong>Yours:</strong> {result.yours || 'Nothing shown.'}</p>
-        <p>{result.why}</p>
-        {result.closes.length > 0 && <p><strong>Would help:</strong> {result.closes.join('; ')}</p>}
-      </aside>
-    );
-  };
+  const count = (winner: Winner) => areas.filter((a) => a.winner === winner).length;
+  const toggle = (winner: Winner) => setOnly((now) => (now.includes(winner) ? now.filter((x) => x !== winner) : [...now, winner]));
+  const shown = (winner: Winner) => only.length === 0 || only.includes(winner);
   return (
     <>
-      <p className="legend" aria-label="What the colours mean">
-        <span className="swatch tone-win" /> You win <span className="count">{count('you')}</span>
-        <span className="swatch tone-even" /> Even <span className="count">{count('even')}</span>
-        <span className="swatch tone-lose" /> Rival wins <span className="count">{count('rival')}</span>
-      </p>
-      <article className="paper" aria-label="The rival's resume">
-        <header>
+      <div className="legend" role="group" aria-label="Show only these outcomes">
+        {(['you', 'even', 'rival'] as const).map((winner) => (
+          <button key={winner} type="button" className={`chip tone-${TONE[winner]}`} aria-pressed={only.includes(winner)} disabled={count(winner) === 0} onClick={() => toggle(winner)}>
+            <span className="swatch" /> {TAG[winner]} <span className="count">{count(winner)}</span>
+          </button>
+        ))}
+        <span className="fine">{only.length === 0 ? 'Showing all. Click a box to show only those.' : <button type="button" className="link" onClick={() => setOnly([])}>Show all</button>}</span>
+      </div>
+      <div className="sheet">
+        <header className="sheet-page sheet-head">
           <p className="paper-name">Typical rival</p>
           <p className="paper-line">{rival.headline}</p>
           <p className="paper-note">Invented applicant · not a real person</p>
         </header>
-        {sections.map(({ area, heading, lines, inline }) => {
+        <div className="sheet-side" />
+        {sections.map(({ area, heading, lines, inline, note }) => {
           const result = of(area);
+          const lit = result !== undefined && shown(result.winner);
+          const tone = lit ? `tone-${TONE[result.winner]}` : 'tone-none';
           return (
-            <section key={area} className={`paper-section tone-${result ? TONE[result.winner] : 'none'}`}>
-              <div className="paper-body">
-                <h3>{heading}</h3>
-                {lines.length === 0 ? <p className="fine">Nothing listed.</p> : inline ? <p>{lines[0]}</p> : <ul>{lines.map((line, i) => <li key={i}>{line}</li>)}</ul>}
-                {lines.length === 0 && result?.theirs && <p>{result.theirs}</p>}
+            <Fragment key={area}>
+              <div className="sheet-page">
+                <section className={`paper-section ${tone}`}>
+                  <h3>{heading}</h3>
+                  {lines.length === 0 ? <p>{result?.theirs || 'Nothing listed.'}</p> : inline ? <p>{lines[0]}</p> : <ul>{lines.map((line, i) => <li key={i}>{line}</li>)}</ul>}
+                  {note && <p className="paper-note">{note}</p>}
+                </section>
               </div>
-              {versus(area)}
-            </section>
+              <aside className={`sheet-side versus ${tone}`}>
+                {lit && (
+                  <>
+                    <span className="tag">{TAG[result.winner]}</span>
+                    <p><strong>Yours:</strong> {result.yours || 'Nothing shown.'}</p>
+                    <p>{result.why}</p>
+                    {result.closes.length > 0 && <p><strong>Would help:</strong> {result.closes.join('; ')}</p>}
+                  </>
+                )}
+              </aside>
+            </Fragment>
           );
         })}
-        {results && (
-          <section className={`paper-section tone-${TONE[results.winner]}`}>
-            <div className="paper-body">
-              <h3>Evidence of results</h3>
-              <p>{results.theirs || 'Nothing stated.'}</p>
-              <p className="fine">Numbers, users and outcomes stated anywhere on the page.</p>
-            </div>
-            {versus('results')}
-          </section>
-        )}
-      </article>
+        <div className="sheet-page sheet-foot" />
+        <div className="sheet-side" />
+      </div>
     </>
   );
 }
