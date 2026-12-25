@@ -1468,3 +1468,26 @@ li.req-card.exact { border-left-color: var(--ok); }
 .req-part blockquote, .req-part p { margin: 0; font-size: 0.92rem; }
 .req-part blockquote { font-style: italic; }
 @media (max-width: 520px) { ul.req-cards { grid-template-columns: 1fr; } .req-head .asked { margin-left: 0; white-space: normal; } }
+
+/* Gaps: the three readers as cards, rows lined up across them. */
+.compare { overflow: visible; }
+.compare-flag { margin: 0 0 0.6rem; font-size: 0.9rem; }
+.compare-flag .badge { margin: 0 0.4rem 0 0; }
+.compare-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: auto auto auto; gap: 0 0.9rem; margin-bottom: 0.9rem; }
+.compare-card { display: grid; grid-row: span 3; grid-template-rows: subgrid; row-gap: 0.6rem; border: 1px solid var(--line); border-top: 4px solid var(--muted); border-radius: 8px; background: #fff; padding: 0.8rem 0.9rem; }
+.compare-card.verdict-advance { border-top-color: var(--ok); }
+.compare-card.verdict-reject { border-top-color: #a33a3a; }
+.compare-card header { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.6rem; }
+.compare-card header h3 { margin: 0; font-size: 1rem; }
+.compare-card header p { flex-basis: 100%; margin: 0; }
+.compare-card .part { border-radius: 6px; padding: 0.5rem 0.7rem; }
+.compare-card .part.for { background: #eef7f0; border-left: 3px solid var(--ok); }
+.compare-card .part.against { background: #fbefee; border-left: 3px solid #a33a3a; }
+.compare-card .part-label { display: block; font-size: 0.7rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; margin-bottom: 0.25rem; }
+.compare-card .part.for .part-label { color: var(--ok); }
+.compare-card .part.against .part-label { color: #a33a3a; }
+.compare-card .part ul { margin: 0; }
+.compare-card .part li { font-size: 0.92rem; line-height: 1.4; padding: 0.3rem 0; }
+.compare-card .part li + li { border-top: 1px solid rgba(0, 0, 0, 0.07); }
+.compare-card .part p { margin: 0; }
+@media (max-width: 900px) { .compare-grid { grid-template-columns: 1fr; gap: 0.9rem; } .compare-card { grid-row: auto; grid-template-rows: none; } }

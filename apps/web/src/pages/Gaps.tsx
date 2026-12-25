@@ -123,41 +123,34 @@ function LensCompare({ analysis }: { analysis: GapAnalysis }) {
   const readersSplit = recruiter.verdict !== manager.verdict;
   const keywordSplit = keyword !== null && (keyword !== recruiter.verdict || keyword !== manager.verdict);
   const points = (r: LensReading, weighs: 'for' | 'against') => r.reasons.filter((x) => x.weighs === weighs).map((x) => x.point);
-  const cell = (items: string[]) => (items.length ? <ul className="plain">{items.map((p, i) => <li key={i}>{p}</li>)}</ul> : <span className="fine">Nothing named</span>);
   const missing = matches.filter((m) => m.coverage === 'missing').slice(0, 4).map((m) => m.name);
   const shown = matches.filter((m) => m.coverage === 'exact').slice(0, 4).map((m) => m.name);
   return (
     <div className="compare">
-      <table className="data">
-        <thead>
-          <tr>
-            <th scope="col"><span className="sr">What</span></th>
-            <th scope="col">Keyword match</th>
-            <th scope="col">Recruiter skim</th>
-            <th scope="col">Hiring manager</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr className={readersSplit || keywordSplit ? 'differs' : ''}>
-            <th scope="row">Verdict {(readersSplit || keywordSplit) && <span className="badge differ">They differ</span>}</th>
-            <td>{share === null ? <span className="fine">Not run</span> : <><span className={`status verdict-${keyword}`}>{keyword === 'advance' ? 'Likely found' : 'Likely missed'}</span> <span className="fine">shows {pct(share)} of {matches.length} requirements</span></>}</td>
-            <td><span className={`status verdict-${recruiter.verdict}`}>{recruiter.verdict === 'advance' ? 'Advance' : 'Reject'}</span></td>
-            <td><span className={`status verdict-${manager.verdict}`}>{manager.verdict === 'advance' ? 'Advance' : 'Reject'}</span></td>
-          </tr>
-          <tr>
-            <th scope="row">Counts for you</th>
-            <td>{cell(shown)}</td>
-            <td>{cell(points(recruiter, 'for'))}</td>
-            <td>{cell(points(manager, 'for'))}</td>
-          </tr>
-          <tr>
-            <th scope="row">Counts against</th>
-            <td>{cell(missing)}</td>
-            <td>{cell(points(recruiter, 'against'))}</td>
-            <td>{cell(points(manager, 'against'))}</td>
-          </tr>
-        </tbody>
-      </table>
+      {(readersSplit || keywordSplit) && <p className="compare-flag"><span className="badge differ">They differ</span> The three do not agree on your resume; the note under the cards says what that means.</p>}
+      <div className="compare-grid">
+        {[
+          { title: 'Keyword match', sub: 'A search for the listings’ own words', verdict: keyword, label: keyword === 'advance' ? 'Likely found' : 'Likely missed', detail: share === null ? 'Not run' : `Shows ${pct(share)} of ${matches.length} requirements`, pros: shown, cons: missing },
+          { title: 'Recruiter skim', sub: 'Under a minute, top of the page first', verdict: recruiter.verdict, label: recruiter.verdict === 'advance' ? 'Advance' : 'Reject', detail: '', pros: points(recruiter, 'for'), cons: points(recruiter, 'against') },
+          { title: 'Hiring manager', sub: 'A few minutes, looking for proof', verdict: manager.verdict, label: manager.verdict === 'advance' ? 'Advance' : 'Reject', detail: '', pros: points(manager, 'for'), cons: points(manager, 'against') },
+        ].map((c) => (
+          <article key={c.title} className={`compare-card verdict-${c.verdict ?? 'none'}`}>
+            <header>
+              <h3>{c.title}</h3>
+              {c.verdict ? <span className={`status verdict-${c.verdict}`}>{c.label}</span> : <span className="fine">Not run</span>}
+              <p className="fine">{c.detail || c.sub}</p>
+            </header>
+            <section className="part for">
+              <span className="part-label">Counts for you</span>
+              {c.pros.length ? <ul className="plain">{c.pros.map((p, k) => <li key={k}>{p}</li>)}</ul> : <p className="fine">Nothing named</p>}
+            </section>
+            <section className="part against">
+              <span className="part-label">Counts against</span>
+              {c.cons.length ? <ul className="plain">{c.cons.map((p, k) => <li key={k}>{p}</li>)}</ul> : <p className="fine">Nothing named</p>}
+            </section>
+          </article>
+        ))}
+      </div>
       {(readersSplit || keywordSplit) && (
         <p className="callout warn">
           <strong>Where they disagree.</strong>{' '}

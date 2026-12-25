@@ -1001,6 +1001,10 @@ API key has been available during development.
     the 10 second limit on test setup (starting the embedded database)
     being passed when all 26 files start together. hookTimeout is now 60
     seconds; three full runs in a row passed (303 tests).
+  - Gaps: the side-by-side comparison of the keyword match, recruiter and
+    hiring manager is now three cards in the same columns, each topped
+    with its verdict's colour, with "Counts for you" (green) and "Counts
+    against" (red) as blocks that line up across the cards.
 
 
 3. How the concepts have developed
