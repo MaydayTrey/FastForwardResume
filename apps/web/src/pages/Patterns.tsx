@@ -38,7 +38,8 @@ export function PatternsPage({ go }: { go: Go }) {
   const [expanded, setExpanded] = useState<Set<RequirementKind>>(new Set());
   const stop = useRef(false);
 
-  const loadStatus = () => api.getExtractionStatus({}).then(setStatus);
+  const [role, setRole] = useState('');
+  const loadStatus = () => Promise.all([api.getExtractionStatus({}).then(setStatus), api.getTarget({}).then((t) => setRole(t.target?.title ?? ''))]);
   useEffect(() => {
     loadStatus().catch((err) => setError({ text: message(err) }));
   }, []);
@@ -92,7 +93,7 @@ export function PatternsPage({ go }: { go: Go }) {
   return (
     <>
       <h1>Patterns</h1>
-      <p className="fine">What employers ask for, counted across the listings you hold.</p>
+      <p className="fine">What employers ask for, counted across the listings {role !== '' ? <>collected for your target role, <strong>{role}</strong>. Listings collected for another role are not counted.</> : 'you hold.'}</p>
 
       <section className="card">
         <h2>Read the listings</h2>
@@ -104,7 +105,7 @@ export function PatternsPage({ go }: { go: Go }) {
         ) : (
           <>
             <p>
-              You hold {plural(status.listings, 'listing', 'listings')}. <strong>{status.extracted}</strong> {status.extracted === 1 ? 'has' : 'have'} been read into requirements
+              You hold {plural(status.listings, 'listing', 'listings')}{role !== '' && <> for {role}</>}. <strong>{status.extracted}</strong> {status.extracted === 1 ? 'has' : 'have'} been read into requirements
               {status.pending > 0 && <>, <strong>{status.pending}</strong> {status.pending === 1 ? 'is' : 'are'} waiting</>}
               {status.tooShort > 0 && <>, and {status.tooShort} {status.tooShort === 1 ? 'has' : 'have'} too little text to read</>}.
             </p>

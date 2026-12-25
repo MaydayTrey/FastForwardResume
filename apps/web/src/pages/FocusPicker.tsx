@@ -10,7 +10,9 @@ import { message } from '../util.ts';
 export function FocusPicker({ disabled, onChange }: { disabled?: boolean; onChange: () => void }) {
   const [focus, setFocus] = useState<Focus>();
   const [error, setError] = useState<string>();
+  const [role, setRole] = useState('');
   useEffect(() => {
+    api.getTarget({}).then((t) => setRole(t.target?.title ?? '')).catch(() => undefined);
     api.getFocus({}).then(setFocus).catch((err) => setError(message(err)));
   }, []);
   if (!focus || focus.options.length === 0) return error ? <p className="error" role="alert">{error}</p> : null;
@@ -36,6 +38,7 @@ export function FocusPicker({ disabled, onChange }: { disabled?: boolean; onChan
         </select>
       </label>
       <p className="fine">
+        {role !== '' && <>Based on the listings collected for your target role, <strong>{role}</strong>. </>}
         {chosen
           ? <>Everything on the Gaps and Roadmap pages is about <strong>{chosen.title}</strong> at <strong>{chosen.company}</strong> alone: its requirements, its readers, the additions that would answer it.</>
           : 'Pick one listing you really want to have the gaps, the readers and the roadmap worked out for that job alone.'}{' '}

@@ -1054,6 +1054,23 @@ API key has been available during development.
     was last changed", so the earlier ones can be picked out in one step.
   - 307 tests pass.
 
+25 Dec 2026 - Listings: a search picker in place of "set aside"
+  - The owner found "set aside" unclear and did not want to sort
+    listings by hand. The 179 listings from before the role change were
+    moved out of the current search for them (nothing deleted).
+  - The Listings page now has one "Showing" menu: the current role, each
+    other search held, and all listings. A search that is not the
+    current one offers two plainly named actions: "Use these for <role>"
+    and "Delete these listings". The "Collected before" filter and the
+    "set aside the shown" link are gone.
+  - Listings kept apart from before searches were tracked are shown as
+    "Before searches were tracked" (stored as "Earlier search").
+  - Patterns, Gaps and the Roadmap name the role whose listings they use.
+  - Interface only; 307 tests pass.
+  - Idea raised by the owner, not agreed or built: build the "typical
+    hired applicant" from the LinkedIn profiles of people recently hired
+    into the role, through Bright Data. To be decided at sprint planning.
+
 
 3. How the concepts have developed
 ----------------------------------

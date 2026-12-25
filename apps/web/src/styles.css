@@ -1495,3 +1495,7 @@ li.req-card.exact { border-left-color: var(--ok); }
 /* Listings: searches. */
 .searches .chip { margin: 0 0.4rem 0.3rem 0; padding: 0.15rem 0.6rem; font-size: 0.82rem; }
 .callout.warn .row { display: flex; flex-wrap: wrap; gap: 0.6rem; margin: 0.5rem 0; }
+
+.searchpick { margin: 0.4rem 0 0.8rem; }
+.searchpick .field { max-width: 34rem; }
+.searchpick .row { display: flex; flex-wrap: wrap; gap: 0.6rem; margin: 0.5rem 0; }
