@@ -241,6 +241,7 @@ export function CollectCard({ go, onCollected }: { go: Go; onCollected: () => vo
           <p className="fine">
             The app remembers what it has read. A source's answer is reused for a day unless you tick the box, a job that was opened once is never opened again, and jobs you already hold are skipped.
             Workday companies are left out unless you tick their box or have catalogued them, because searching them is slow; you can leave this page while a run goes on.
+            If your target is an internship, full-time jobs that are plainly entry-level are kept as well.
             LinkedIn prices are Bright Data's rate in December 2026 ($1.50 for 1,000 postings), charged for every posting returned, and changing the number starts a new search.
             Collecting sends the job titles searched for and, to USAJOBS only, the email address saved with its key.
           </p>
@@ -353,7 +354,7 @@ function SourceKeys({ keys, disabled, onChange }: { keys: SourceKeyStatus; disab
       source: 'brightdata',
       name: 'Bright Data',
       about:
-        'LinkedIn postings with the full text, collected by Bright Data, a paid service: each posting it returns counts against your Bright Data account (5,000 a month were free in December 2026). The app asks for at most 50 postings for each job title, up to four titles, and does not repeat a search within a day unless you tick the box to ask again. A search takes a minute or two.',
+        'LinkedIn postings with the full text, collected by Bright Data, a paid service: each posting it returns counts against your Bright Data account (5,000 a month were free in December 2026). The app asks for at most the number you choose for each job title (50 unless you change it), up to eight titles, and does not repeat a search within a day unless you tick the box to ask again. A search takes a minute or two.',
       signUp: 'https://brightdata.com/cp/setting/users',
       secondLabel: 'Bright Data API key',
     },

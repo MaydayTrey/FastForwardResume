@@ -418,6 +418,27 @@ API key has been available during development.
   - Checks: 234 tests pass, typecheck clean.
 
 
+24 Dec 2026 (night) - Why 50 of 56 LinkedIn postings were dropped; matching loosened
+  - Reviewed the saved results of the first run against the fit rules.
+    36 were mid-level or senior roles: right to drop. 11 were full-time
+    jobs plainly marked entry-level or junior (for example IBM's Entry
+    Level Sales Program), dropped only because the target is an
+    internship. 3 were full-time with no stated level.
+  - Concept change: an internship target now also keeps a full-time job
+    that is plainly entry-level or junior. Reason: someone seeking an
+    internship is usually seeking a first job. Full-time jobs with no
+    stated level, and anything mid or senior, are still left out. On the
+    saved results this keeps 17 of 56 where it kept 6.
+  - Note for the pattern report: an internship target's sample can now
+    include entry-level full-time listings. The Listings page shows each
+    listing's type.
+  - Also found: only four of the owner's six titles were searched, and
+    the intern-specific titles produced every internship found (3 postings
+    each, against 50 for the plain title, which hit the cap). LinkedIn now
+    searches up to eight titles in its one search.
+  - Checks: 234 tests pass, typecheck clean.
+
+
 3. How the concepts have developed
 ----------------------------------
 

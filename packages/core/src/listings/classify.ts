@@ -85,12 +85,18 @@ const LEVELS_ACCEPTED: Record<ExperienceLevel, ExperienceLevel[]> = {
  * RR-10: does a listing fit the target's titles, level, employment type and
  * arrangement? What a listing does not say is not held against it, except
  * that an internship or part-time target needs the listing to say so.
+ *
+ * One close fit is kept as well: for an internship target, a full-time job
+ * that is plainly entry-level or junior. Someone looking for an internship is
+ * usually looking for a first job, and these are the same search. A full-time
+ * job that does not state its level is still left out.
  */
 export function fitsTarget(listing: Classified, target: Pick<Target, 'level' | 'employmentType' | 'arrangements'>, titles: string[]): boolean {
   if (listing.us === 'no') return false;
   if (!titleMatches(listing.title, titles)) return false;
   if (listing.level !== null && !LEVELS_ACCEPTED[target.level].includes(listing.level)) return false;
-  if (target.employmentType === 'full_time' ? listing.employmentType !== null && listing.employmentType !== 'full_time' : listing.employmentType !== target.employmentType) return false;
+  const firstJob = target.employmentType === 'internship' && listing.employmentType === 'full_time' && (listing.level === 'entry' || listing.level === 'junior');
+  if (target.employmentType === 'full_time' ? listing.employmentType !== null && listing.employmentType !== 'full_time' : listing.employmentType !== target.employmentType && !firstJob) return false;
   if (listing.arrangement !== null && !target.arrangements.includes(listing.arrangement)) return false;
   return true;
 }
