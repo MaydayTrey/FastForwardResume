@@ -44,10 +44,11 @@ body {
   opacity: 0.85;
 }
 
+/* Pages fill the window up to a comfortable limit, with side room that grows with it. */
 main {
-  max-width: 46rem;
+  max-width: 88rem;
   margin: 0 auto;
-  padding: 1.5rem 1rem 4rem;
+  padding: 1.5rem clamp(0.75rem, 3vw, 2.5rem) 4rem;
 }
 
 h1 {
@@ -1257,8 +1258,7 @@ h2 .status { margin-left: 0.4rem; vertical-align: middle; }
 .legend .chip:disabled { opacity: 0.45; cursor: default; }
 .legend .chip:focus-visible { outline: 3px solid #7fb0e0; outline-offset: 2px; }
 button.link { background: none; border: 0; padding: 0; color: var(--accent); text-decoration: underline; font: inherit; cursor: pointer; }
-/* The rival card is wider than the reading column, so the resume page has room to look like a page. */
-.card.breakout { width: min(68rem, calc(100vw - 2.5rem)); position: relative; left: 50%; transform: translateX(-50%); box-sizing: border-box; }
+
 .sheet { display: grid; grid-template-columns: minmax(0, 8fr) minmax(0, 5fr); gap: 1.25rem; align-items: start; background: #e9edf2; border-radius: 6px; padding: 1.25rem; }
 .paper { background: #fff; border: 1px solid #c9d0d9; box-shadow: 0 3px 12px rgba(20, 40, 70, 0.18); padding: 2rem 2.25rem 1.75rem; font-family: Georgia, 'Times New Roman', serif; color: #1c2430; line-height: 1.4; }
 .paper header { text-align: center; border-bottom: 2px solid #1c2430; padding-bottom: 0.6rem; margin-bottom: 0.8rem; }
@@ -1280,3 +1280,12 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent); tex
   .sheet { grid-template-columns: 1fr; padding: 0.75rem; }
   .paper { padding: 1.25rem 1.1rem; }
 }
+
+/* Wide windows: lay lists out in columns rather than stretching single lines across the page. */
+@media (min-width: 1100px) {
+  ol.additions { display: grid; grid-template-columns: 1fr 1fr; column-gap: 2.5rem; padding-left: 1.4rem; }
+  .sheet { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); }
+  .paper { max-width: 52rem; justify-self: center; width: 100%; box-sizing: border-box; }
+}
+/* A one-line field stays a sensible length on a wide page; long text areas still use the room. */
+main input[type='text'], main input[type='url'], main input[type='email'], main input[type='password'], main input[type='number'], main select { max-width: 44rem; }

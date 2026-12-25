@@ -758,6 +758,17 @@ API key has been available during development.
     the page and beside it, with a line saying how many are hidden. This
     reverses the earlier choice to keep the resume whole.
 
+24 Dec 2026 (night) - Sprint 6 review: pages fill the window
+  - Owner liked the rival page and asked for the rest of the layout to be
+    responsive and fill the page instead of sitting in a narrow column.
+  - Every page's content width went from a fixed 46rem column to the
+    window's width up to 88rem, with side room that scales. One-line form
+    fields are capped at 44rem so they do not stretch across a wide
+    screen. On wide windows the additions list runs in two columns.
+  - Checked on a demo copy at 1760, 1200 and 720 pixels wide: no page
+    scrolls sideways. This changes the earlier concept of a narrow
+    reading column for all pages.
+
 
 3. How the concepts have developed
 ----------------------------------
