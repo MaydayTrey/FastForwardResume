@@ -743,6 +743,21 @@ API key has been available during development.
     rather than filled; explanations sit in a column to its right, level
     with their section. Interface only.
 
+24 Dec 2026 (night) - Sprint 6 review: rival page, second pass
+  - Owner's screenshots showed the page thin and squished, large blank
+    gaps between resume sections, and filters that left unselected
+    sections on the page.
+  - Cause of the gaps: each section shared a row with its explanation, so
+    a long explanation stretched the resume. Changed: the resume is one
+    continuous page with normal resume spacing; explanations are separate
+    cards in a column beside it, each named for its section, no longer
+    tied row to row.
+  - The rival card is now wider than the reading column (up to 68rem), so
+    the page has room.
+  - A pressed filter now shows only the sections with that outcome, on
+    the page and beside it, with a line saying how many are hidden. This
+    reverses the earlier choice to keep the resume whole.
+
 
 3. How the concepts have developed
 ----------------------------------

@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { AdditionField, AnalysisStep, Competition, RivalArea, RivalComparison, Coverage, GapAnalysis, GapAnalysisStatus, KnockoutCheck, KnockoutTopic, Lens } from '@ffr/contract';
 import { api } from '../api.ts';
 import { message, when } from '../util.ts';
@@ -57,7 +57,8 @@ function RivalResume({ comparison }: { comparison: RivalComparison }) {
   ];
   const count = (winner: Winner) => areas.filter((a) => a.winner === winner).length;
   const toggle = (winner: Winner) => setOnly((now) => (now.includes(winner) ? now.filter((x) => x !== winner) : [...now, winner]));
-  const shown = (winner: Winner) => only.length === 0 || only.includes(winner);
+  // With a filter pressed, only the sections with that outcome are shown, on the page and beside it.
+  const visible = sections.map((section) => ({ ...section, result: of(section.area) })).filter(({ result }) => only.length === 0 || (result !== undefined && only.includes(result.winner)));
   return (
     <>
       <div className="legend" role="group" aria-label="Show only these outcomes">
@@ -66,43 +67,34 @@ function RivalResume({ comparison }: { comparison: RivalComparison }) {
             <span className="swatch" /> {TAG[winner]} <span className="count">{count(winner)}</span>
           </button>
         ))}
-        <span className="fine">{only.length === 0 ? 'Showing all. Click a box to show only those.' : <button type="button" className="link" onClick={() => setOnly([])}>Show all</button>}</span>
+        <span className="fine">{only.length === 0 ? 'Showing every section. Click a box to show only those sections.' : <button type="button" className="link" onClick={() => setOnly([])}>Show all</button>}</span>
       </div>
       <div className="sheet">
-        <header className="sheet-page sheet-head">
-          <p className="paper-name">Typical rival</p>
-          <p className="paper-line">{rival.headline}</p>
-          <p className="paper-note">Invented applicant · not a real person</p>
-        </header>
-        <div className="sheet-side" />
-        {sections.map(({ area, heading, lines, inline, note }) => {
-          const result = of(area);
-          const lit = result !== undefined && shown(result.winner);
-          const tone = lit ? `tone-${TONE[result.winner]}` : 'tone-none';
-          return (
-            <Fragment key={area}>
-              <div className="sheet-page">
-                <section className={`paper-section ${tone}`}>
-                  <h3>{heading}</h3>
-                  {lines.length === 0 ? <p>{result?.theirs || 'Nothing listed.'}</p> : inline ? <p>{lines[0]}</p> : <ul>{lines.map((line, i) => <li key={i}>{line}</li>)}</ul>}
-                  {note && <p className="paper-note">{note}</p>}
-                </section>
-              </div>
-              <aside className={`sheet-side versus ${tone}`}>
-                {lit && (
-                  <>
-                    <span className="tag">{TAG[result.winner]}</span>
-                    <p><strong>Yours:</strong> {result.yours || 'Nothing shown.'}</p>
-                    <p>{result.why}</p>
-                    {result.closes.length > 0 && <p><strong>Would help:</strong> {result.closes.join('; ')}</p>}
-                  </>
-                )}
-              </aside>
-            </Fragment>
-          );
-        })}
-        <div className="sheet-page sheet-foot" />
-        <div className="sheet-side" />
+        <article className="paper" aria-label="The rival's resume">
+          <header>
+            <p className="paper-name">Typical rival</p>
+            <p className="paper-line">{rival.headline}</p>
+            <p className="paper-note">Invented applicant · not a real person</p>
+          </header>
+          {visible.map(({ area, heading, lines, inline, note, result }) => (
+            <section key={area} className={`paper-section tone-${result ? TONE[result.winner] : 'none'}`}>
+              <h3>{heading}</h3>
+              {lines.length === 0 ? <p>{result?.theirs || 'Nothing listed.'}</p> : inline ? <p>{lines[0]}</p> : <ul>{lines.map((line, i) => <li key={i}>{line}</li>)}</ul>}
+              {note && <p className="paper-note">{note}</p>}
+            </section>
+          ))}
+          {visible.length < sections.length && <p className="paper-note paper-cut">{sections.length - visible.length} other section{sections.length - visible.length === 1 ? '' : 's'} hidden by the filter.</p>}
+        </article>
+        <div className="notes">
+          {visible.map(({ area, heading, result }) => result && (
+            <aside key={area} className={`versus tone-${TONE[result.winner]}`}>
+              <p className="versus-head"><strong>{heading}</strong> <span className="tag">{TAG[result.winner]}</span></p>
+              <p><strong>Yours:</strong> {result.yours || 'Nothing shown.'}</p>
+              <p>{result.why}</p>
+              {result.closes.length > 0 && <p><strong>Would help:</strong> {result.closes.join('; ')}</p>}
+            </aside>
+          ))}
+        </div>
       </div>
     </>
   );
@@ -339,7 +331,7 @@ export function GapsPage({ keyConfigured }: { keyConfigured: boolean | undefined
       )}
 
       {analysis?.rival && (
-        <section className="card">
+        <section className="card breakout">
           <h2>You against a typical rival <span className={`status ${analysis.rival.winner === 'you' ? 'verdict-advance' : 'verdict-reject'}`}>{analysis.rival.winner === 'you' ? 'You would be picked' : 'The rival would be picked'}</span></h2>
           <p className="fine">
             The rival is <strong>invented</strong>: an estimate of the typical applicant who gets advanced when the employer is “{COMPETITION[analysis.rival.competition].label}” ({COMPETITION[analysis.rival.competition].applicants} applicants), built from what your listings ask for. There is no data on real applicants behind it. Sketched {when(analysis.rival.ranAt)}.

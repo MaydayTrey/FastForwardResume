@@ -1257,23 +1257,26 @@ h2 .status { margin-left: 0.4rem; vertical-align: middle; }
 .legend .chip:disabled { opacity: 0.45; cursor: default; }
 .legend .chip:focus-visible { outline: 3px solid #7fb0e0; outline-offset: 2px; }
 button.link { background: none; border: 0; padding: 0; color: var(--accent); text-decoration: underline; font: inherit; cursor: pointer; }
-.sheet { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); column-gap: 1.1rem; background: #e9edf2; border-radius: 6px; padding: 1.1rem; }
-.sheet-page { background: #fff; padding: 0.35rem 1.5rem; border-left: 1px solid #c9d0d9; border-right: 1px solid #c9d0d9; box-shadow: 3px 0 6px -3px rgba(20, 40, 70, 0.25), -3px 0 6px -3px rgba(20, 40, 70, 0.25); font-family: Georgia, 'Times New Roman', serif; color: #1c2430; }
-.sheet-head { text-align: center; padding-top: 1.6rem; border-top: 1px solid #c9d0d9; }
-.sheet-head::after { content: ''; display: block; border-bottom: 2px solid #1c2430; margin-top: 0.7rem; }
-.sheet-foot { min-height: 1.4rem; border-bottom: 1px solid #c9d0d9; box-shadow: 0 4px 8px -3px rgba(20, 40, 70, 0.3), 3px 0 6px -3px rgba(20, 40, 70, 0.25), -3px 0 6px -3px rgba(20, 40, 70, 0.25); }
-.paper-name { font-size: 1.5rem; letter-spacing: 0.06em; text-transform: uppercase; margin: 0; }
-.paper-line { margin: 0.25rem 0 0; font-size: 1rem; }
-.paper-note { margin: 0.25rem 0 0; font-size: 0.78rem; font-family: system-ui, sans-serif; color: var(--muted); }
-.paper-section { border: 2px solid var(--tone); background: var(--tint); border-radius: 4px; padding: 0.45rem 0.7rem 0.55rem; }
-.paper-section h3 { font-family: Georgia, 'Times New Roman', serif; font-size: 0.85rem; letter-spacing: 0.12em; text-transform: uppercase; margin: 0 0 0.3rem; border-bottom: 1px solid rgba(28, 36, 48, 0.35); padding-bottom: 0.15rem; color: #1c2430; }
-.paper-section p, .paper-section ul { margin: 0.2rem 0; font-size: 0.95rem; }
+/* The rival card is wider than the reading column, so the resume page has room to look like a page. */
+.card.breakout { width: min(68rem, calc(100vw - 2.5rem)); position: relative; left: 50%; transform: translateX(-50%); box-sizing: border-box; }
+.sheet { display: grid; grid-template-columns: minmax(0, 8fr) minmax(0, 5fr); gap: 1.25rem; align-items: start; background: #e9edf2; border-radius: 6px; padding: 1.25rem; }
+.paper { background: #fff; border: 1px solid #c9d0d9; box-shadow: 0 3px 12px rgba(20, 40, 70, 0.18); padding: 2rem 2.25rem 1.75rem; font-family: Georgia, 'Times New Roman', serif; color: #1c2430; line-height: 1.4; }
+.paper header { text-align: center; border-bottom: 2px solid #1c2430; padding-bottom: 0.6rem; margin-bottom: 0.8rem; }
+.paper-name { font-size: 1.55rem; letter-spacing: 0.06em; text-transform: uppercase; margin: 0; }
+.paper-line { margin: 0.2rem 0 0; font-size: 0.98rem; }
+.paper-note { margin: 0.2rem 0 0; font-size: 0.76rem; font-family: system-ui, sans-serif; color: var(--muted); }
+.paper-cut { text-align: center; margin-top: 0.9rem; }
+.paper-section { border: 2px solid var(--tone); background: var(--tint); border-radius: 3px; padding: 0.35rem 0.65rem 0.45rem; margin-top: 0.5rem; }
+.paper-section h3 { font-family: Georgia, 'Times New Roman', serif; font-size: 0.82rem; letter-spacing: 0.12em; text-transform: uppercase; margin: 0 0 0.25rem; border-bottom: 1px solid rgba(28, 36, 48, 0.4); padding-bottom: 0.1rem; color: #1c2430; }
+.paper-section p, .paper-section ul { margin: 0.15rem 0; font-size: 0.93rem; }
 .paper-section ul { padding-left: 1.1rem; }
-.versus { align-self: center; font-size: 0.85rem; border-left: 4px solid var(--tone); padding: 0.15rem 0 0.15rem 0.8rem; margin: 0.35rem 0; }
+.paper-section li { margin: 0.1rem 0; }
+.notes { display: grid; gap: 0.6rem; }
+.versus { background: #fff; border: 1px solid #d5dbe3; border-left: 5px solid var(--tone); border-radius: 4px; padding: 0.5rem 0.75rem 0.6rem; font-size: 0.86rem; }
 .versus p { margin: 0.3rem 0 0; }
-.versus .tag { display: inline-block; background: var(--tone); color: #fff; font-weight: 600; font-size: 0.75rem; border-radius: 999px; padding: 0.1rem 0.6rem; }
-@media (max-width: 700px) {
-  .sheet { grid-template-columns: 1fr; }
-  .sheet-side:empty { display: none; }
-  .versus { background: #fff; margin: 0; padding: 0.4rem 1.5rem 0.6rem; border-left: 1px solid #c9d0d9; border-right: 1px solid #c9d0d9; }
+.versus .versus-head { margin: 0; display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; font-size: 0.9rem; }
+.versus .tag { background: var(--tone); color: #fff; font-weight: 600; font-size: 0.74rem; border-radius: 999px; padding: 0.1rem 0.6rem; white-space: nowrap; }
+@media (max-width: 800px) {
+  .sheet { grid-template-columns: 1fr; padding: 0.75rem; }
+  .paper { padding: 1.25rem 1.1rem; }
 }
