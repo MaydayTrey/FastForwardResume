@@ -802,6 +802,19 @@ API key has been available during development.
   - 277 tests pass. Seen on a throwaway copy with a stand-in model; not
     run against the real model.
 
+24 Dec 2026 (night) - Sprint 6 accepted and merged
+  - The owner ran the analysis, the dial, the rival and the joint verdict
+    against the real model during review and accepted the sprint
+    ("Looks great! Push it, on to the next sprint").
+  - Sprint 6 ended larger than its three stories. Added during review at
+    the owner's request: boilerplate knockouts set aside as fine print;
+    the competitiveness dial with applicant counts; the archetype rival
+    drawn as a resume with outcome filters; the readers' joint verdict
+    written by the model; additions as cards; pages that fill the window.
+  - Branch sprint-6 merged to main.
+  - Next: Sprint 7, the roadmap (RR-21, RR-22, RR-23, 21 points,
+    milestone M4: first full release). Scope to be agreed before code.
+
 
 3. How the concepts have developed
 ----------------------------------
