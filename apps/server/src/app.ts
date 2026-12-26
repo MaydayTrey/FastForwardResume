@@ -32,7 +32,7 @@ export interface AppOptions<Ctx> {
 }
 
 /** The only routes the browser helper may call, and only with the pairing code. */
-const HELPER_PATHS = new Set(['/api/extension/fill', '/api/extension/listing']);
+const HELPER_PATHS = new Set(['/api/extension/fill', '/api/extension/listing', '/api/extension/resume', '/api/extension/answers']);
 const isHelperOrigin = (origin: string | undefined): origin is string => origin !== undefined && /^(chrome|moz)-extension:\/\/[a-z0-9-]+$/i.test(origin);
 
 type AnyHandler = (input: unknown, ctx: unknown) => Promise<unknown>;

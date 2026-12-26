@@ -1608,3 +1608,23 @@ Requirement names are matched across listings (Sprint 4)
   - Checked: matching rules by unit test; the page functions on a
     practice form (apps/extension/test-form.html). Not checked: the
     extension loaded in a real browser, or any real employer's form.
+
+25 Dec 2026 - Sprint 12 review: the helper attaches the resume and remembers answers
+  - The owner asked why the helper could not upload the resume, and for
+    anything it needs to be asked for once and saved to the profile.
+    Both limits were cautions in the spike, not technical limits, and
+    were lifted on the owner's say.
+  - The helper now attaches the uploaded file behind the resume version
+    chosen for the page's listing (the current resume when no listing
+    matches). A version written in the app has no file and is not
+    attached; the helper says so.
+  - Questions it cannot fill are asked in its panel; an answer is placed
+    in the form and kept per person (settings key formAnswers), matched
+    on the question's wording, and comes before anything worked out
+    from the profile. Setup lists them with "Forget". Never sent to
+    the model.
+  - Still never: pressing Submit or Next; filling, asking for or keeping
+    an agreement, signature, password, date of birth or government
+    number. Submitting stays the person's click.
+  - The helper is admitted on four routes now (fill, listing, resume,
+    answers), all behind the pairing code. Tests pass.

@@ -194,6 +194,25 @@ describe('RR-41 application kit', () => {
     await expect(api.getKit({ listingId: crypto.randomUUID() })).rejects.toMatchObject({ code: 'not_found' });
   });
 
+  it('gives the helper the uploaded file of the version chosen for the page’s listing, and the form’s fields filled from the profile (RR-44)', async () => {
+    // The page is the listing's own address with tracking added.
+    const file = await api.getResumeForPage({ url: 'https://example.com/jobs/7?src=x' });
+    expect(file).toMatchObject({ fileName: 'ada.txt', mime: 'text/plain', why: '' });
+    expect(file.what).toContain('Base');
+    expect(Buffer.from(file.base64, 'base64').toString('utf8')).toBe(RESUME);
+    // A page that matches no listing gets the current resume.
+    expect((await api.getResumeForPage({ url: 'https://other.example/apply' })).what).toBe('your current resume');
+    const plan = await api.planFormFill({ url: 'https://example.com/jobs/7', fields: [
+      { id: 'a', label: 'Email', name: '', type: 'email', options: [], required: true },
+      { id: 'b', label: 'Resume/CV', name: '', type: 'file', options: [], required: true },
+      { id: 'c', label: 'Authorized to work in the US?', name: '', type: 'select', options: ['Yes', 'No'], required: true },
+    ] });
+    expect(plan.listing).toMatchObject({ title: 'Sales Operations Intern', company: 'Initech' });
+    expect(plan.resumeVersion).toBe('Base');
+    expect(plan.fills).toEqual([{ id: 'a', value: PROFILE.contact.email, from: 'your profile' }, { id: 'c', value: 'Yes', from: 'your saved answers' }]);
+    expect(plan.attach).toEqual(['b']);
+  });
+
   it('drafts answers once, sending the listing and the profile without contact details', async () => {
     await expect(api.draftKitAnswers({ listingId })).rejects.toMatchObject({ code: 'notice_not_acknowledged' });
     expect(modelRequests).toHaveLength(0);

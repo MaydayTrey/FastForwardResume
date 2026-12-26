@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { ApplicationKit, FormField, Listing } from '@ffr/records';
 import { memorySettings } from '../testing.ts';
 import { listingForPage, planFormFill } from './formFill.ts';
+import { listFormAnswers, questionKey, saveFormAnswers } from './formAnswers.ts';
 import { newPairingCode, pairingCode, pairingMatches } from './pairing.ts';
 
 const profile = {
@@ -15,9 +16,9 @@ const kit = { profile, details, answers: [{ id: 'whyRole', question: '', answer:
 
 let n = 0;
 const field = (label: string, type: FormField['type'] = 'text', over: Partial<FormField> = {}): FormField => ({ id: `f${++n}`, label, name: '', type, options: [], required: false, ...over });
-const plan = (fields: FormField[], k: ApplicationKit | null = kit) => {
-  const { fills, left } = planFormFill(k, fields, { profile, details });
-  return { values: Object.fromEntries(fields.map((f) => [f.label, fills.find((x) => x.id === f.id)?.value])), why: Object.fromEntries(fields.map((f) => [f.label, left.find((x) => x.id === f.id)?.why])) };
+const plan = (fields: FormField[], k: ApplicationKit | null = kit, saved: Record<string, string> = {}) => {
+  const { fills, left, attach } = planFormFill(k, fields, { profile, details }, new Map(Object.entries(saved).map(([q, a]) => [questionKey(q), a])));
+  return { attach: fields.filter((f) => attach.includes(f.id)).map((f) => f.label), ask: Object.fromEntries(fields.map((f) => [f.label, left.find((x) => x.id === f.id)?.ask])), values: Object.fromEntries(fields.map((f) => [f.label, fills.find((x) => x.id === f.id)?.value])), why: Object.fromEntries(fields.map((f) => [f.label, left.find((x) => x.id === f.id)?.why])) };
 };
 
 describe('which details go in which field (RR-44)', () => {
@@ -44,24 +45,44 @@ describe('which details go in which field (RR-44)', () => {
     expect(values['Are you legally authorized to work in the United States?']).toBe('Yes');
     expect(values['Will you now or in the future require sponsorship for a visa?']).toBe('No');
     expect(values['Are you willing to relocate?']).toBeUndefined();
-    expect(why['Are you willing to relocate?']).toMatch(/not saved an answer/);
+    expect(why['Are you willing to relocate?']).toMatch(/No answer saved/);
     expect(why['Work authorization status']).toMatch(/do not plainly say yes or no/);
   });
 
   it('leaves to the person what is theirs alone, and says why', () => {
-    const { values, why } = plan([
+    const { values, why, ask, attach } = plan([
       field('Gender', 'select', { options: ['Male', 'Female', 'Decline'] }), field('Are you a protected veteran?', 'radio', { options: ['Yes', 'No'] }), field('Race / Ethnicity', 'select'),
       field('Disability status', 'select'), field('Date of birth'), field('Social Security Number'), field('Password', 'other'), field('I agree to the privacy policy', 'checkbox'),
-      field('Resume/CV', 'file'), field('How did you hear about us?'), field('Country', 'custom'), field('Favourite colour', 'text', { required: true }), field('Nickname you never told us', 'text'),
+      field('Resume/CV', 'file'), field('Cover Letter', 'file'), field('How did you hear about us?'), field('Country', 'custom'), field('Favourite colour', 'text', { required: true }), field('Nickname you never told us', 'text'),
     ]);
     expect(Object.values(values).filter((v) => v !== undefined && v !== 'Ada')).toEqual([]);
     expect(why['Gender']).toMatch(/voluntary/);
     expect(why['Are you a protected veteran?']).toMatch(/voluntary/);
     expect(why['Social Security Number']).toMatch(/never holds a government number/);
     expect(why['I agree to the privacy policy']).toMatch(/agreement/);
-    expect(why['Resume/CV']).toMatch(/Attach the file yourself/);
     expect(why['Country']).toMatch(/choose it yourself/);
     expect(why['Favourite colour']).toMatch(/Not recognised/);
+    // Only the resume is attached; what may be asked for and remembered is marked, and an agreement or a government number never is.
+    expect(attach).toEqual(['Resume/CV']);
+    expect(why['Cover Letter']).toMatch(/Attach this file yourself/);
+    expect(ask).toMatchObject({ Gender: true, 'How did you hear about us?': true, 'Favourite colour': true, 'Social Security Number': false, 'I agree to the privacy policy': false, Password: false, 'Date of birth': false, Country: false, 'Cover Letter': false });
+  });
+
+  it('fills a question from the answer the person gave it before, and that answer comes first', () => {
+    const saved = { 'Gender': 'Decline', 'How did you hear about us?': 'LinkedIn', 'Favourite colour': 'Green', 'Are you willing to relocate?': 'Yes', 'First Name': 'Addie', 'Social Security Number': '123', 'Veteran status': 'Not a veteran' };
+    const { values, why, ask } = plan([
+      field('Gender', 'select', { options: ['Male', 'Female', 'Decline'] }), field('How did you hear about us?'), field('Favourite colour'), field('Are you willing to relocate?', 'radio', { options: ['Yes', 'No'] }),
+      field('First Name'), field('Social Security Number'), field('Veteran status', 'select', { options: ['I am a veteran', 'I am not a veteran'] }), field('Race', 'select', { options: ['A', 'B'] }),
+    ], kit, saved);
+    expect(values).toMatchObject({ Gender: 'Decline', 'How did you hear about us?': 'LinkedIn', 'Favourite colour': 'Green', 'Are you willing to relocate?': 'Yes', 'First Name': 'Addie' });
+    // Never from a saved answer, whatever was saved.
+    expect(values['Social Security Number']).toBeUndefined();
+    // A saved answer that is not one of the choices is asked for again, not guessed.
+    expect(values['Veteran status']).toBeUndefined();
+    expect(why['Veteran status']).toMatch(/not among the choices/);
+    expect(ask['Veteran status']).toBe(true);
+    // A question about the person with no answer saved is never guessed.
+    expect(values.Race).toBeUndefined();
   });
 
   it('uses a drafted answer only for the question it was drafted for, and none when the page matched no listing', () => {
@@ -105,5 +126,19 @@ describe('pairing the browser helper', () => {
     expect(fresh).not.toBe(code);
     expect(await pairingMatches(deps, code)).toBe(false);
     expect(await pairingMatches(deps, fresh)).toBe(true);
+  });
+});
+
+describe('answers given to the helper', () => {
+  it('keeps one answer per question, newest first, and an empty answer forgets it', async () => {
+    const deps = { settings: memorySettings(), clock: () => new Date('2026-12-25T12:00:00Z') };
+    const owner = '00000000-0000-4000-8000-000000000001';
+    await saveFormAnswers(deps, owner, [{ label: 'How did you hear about us? *', answer: ' LinkedIn ' }, { label: 'Gender', answer: 'Decline' }]);
+    await saveFormAnswers(deps, owner, [{ label: 'how did you hear about us', answer: 'A friend' }, { label: '', answer: 'x' }]);
+    expect((await listFormAnswers(deps, owner)).map((a) => [a.key, a.answer])).toEqual([['how did you hear about us', 'A friend'], ['gender', 'Decline']]);
+    await saveFormAnswers(deps, owner, [{ label: 'Gender', answer: '' }]);
+    expect((await listFormAnswers(deps, owner)).map((a) => a.key)).toEqual(['how did you hear about us']);
+    // Another person's answers are their own.
+    expect(await listFormAnswers(deps, '00000000-0000-4000-8000-000000000002')).toEqual([]);
   });
 });

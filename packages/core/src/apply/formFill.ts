@@ -11,16 +11,23 @@ import type { ApplicationKit, FormField, FormFillPlan, Listing } from '@ffr/reco
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9+#]+/g, ' ').trim();
 
-/** Questions that are the person's alone to answer, whatever is saved. */
-const LEFT_TO_YOU: [RegExp, string][] = [
-  [/\b(gender|sex|pronouns?|race|ethnic\w*|hispanic|latino|veteran|disab\w*|sexual orientation|transgender|lgbtq?\w*)\b/, 'A voluntary question about you: yours to answer or skip.'],
+/** Never filled and never asked for: the app does not hold these, and an agreement is the person's own act. */
+const NEVER: [RegExp, string][] = [
   [/\b(date of birth|birth ?date|birthday|age)\b/, 'Not filled: your date of birth is not something the app keeps.'],
   [/\b(ssn|social security|national id|passport|driver s? licen[cs]e number|tax id)\b/, 'Not filled: the app never holds a government number.'],
   [/\b(password|passcode|security question)\b/, 'Not filled: the app never holds a password.'],
   [/\b(i agree|i acknowledge|i consent|i certify|i understand|terms|privacy policy|consent|acknowledg\w*|signature|sign here|e sign\w*)\b/, 'An agreement or signature: read it and answer it yourself.'],
+];
+
+/** Never guessed from the profile. Filled only with an answer the person gave the helper for this very question. */
+const YOURS: [RegExp, string][] = [
+  [/\b(gender|sex|pronouns?|race|ethnic\w*|hispanic|latino|veteran|disab\w*|sexual orientation|transgender|lgbtq?\w*)\b/, 'A voluntary question about you: answer it or leave it blank.'],
   [/\b(how did you hear|referr\w*|referred by|source)\b/, 'Yours to answer: how you found the job.'],
   [/\b(criminal|convict\w*|felony|background check|drug test|non ?compete)\b/, 'Yours to answer.'],
 ];
+
+const RESUME_FILE = /\b(resume|cv|curriculum vitae)\b/;
+const OTHER_FILE = /\b(cover letter|transcript|portfolio|writing sample|certificate)\b/;
 
 /** How a drafted answer's question is recognised on a form. */
 const OPEN_QUESTIONS: [string, RegExp][] = [
@@ -93,31 +100,58 @@ function known(kit: ApplicationKit): Known {
 
 const TEXTUAL = new Set(['text', 'email', 'tel', 'url', 'textarea', 'search', 'number']);
 
-export function planFormFill(kit: ApplicationKit | null, fields: FormField[], details: { profile: ApplicationKit['profile']; details: ApplicationKit['details'] }): Pick<FormFillPlan, 'fills' | 'left'> {
+export function planFormFill(
+  kit: ApplicationKit | null,
+  fields: FormField[],
+  details: { profile: ApplicationKit['profile']; details: ApplicationKit['details'] },
+  /** The person's answers to earlier forms' questions, by question key (see formAnswers.ts). */
+  saved: Map<string, string> = new Map(),
+): Pick<FormFillPlan, 'fills' | 'left' | 'attach'> {
   const source: ApplicationKit = kit ?? ({ profile: details.profile, details: details.details, answers: [] } as unknown as ApplicationKit);
   const k = known(source);
   const fills: FormFillPlan['fills'] = [];
   const left: FormFillPlan['left'] = [];
+  const attach: string[] = [];
   const used = new Set<string>();
+  const MINE = 'your saved answers to earlier forms';
   for (const field of fields.slice(0, 300)) {
     const label = norm(`${field.label} ${field.name}`);
     const shown = (field.label || field.name).slice(0, 200);
     if (label === '') continue;
-    const mine = LEFT_TO_YOU.find(([test]) => test.test(label));
-    if (mine) { left.push({ id: field.id, label: shown, why: mine[1] }); continue; }
-    if (field.type === 'file') { left.push({ id: field.id, label: shown, why: 'Attach the file yourself; the app does not upload for you.' }); continue; }
-    if (field.type === 'checkbox') { left.push({ id: field.id, label: shown, why: 'A tick box: yours to tick.' }); continue; }
-    if (field.type === 'custom') { left.push({ id: field.id, label: shown, why: 'This kind of drop-down cannot be set for you: choose it yourself.' }); continue; }
+    const leave = (why: string, ask: boolean) => left.push({ id: field.id, label: shown, why, ask });
+    const never = NEVER.find(([test]) => test.test(label));
+    if (never) { leave(never[1], false); continue; }
+    if (field.type === 'file') {
+      if (RESUME_FILE.test(label) && !OTHER_FILE.test(label) && attach.length < 5) attach.push(field.id);
+      else leave('Attach this file yourself: only your resume is attached for you.', false);
+      continue;
+    }
+    if (field.type === 'checkbox') { leave('A tick box: yours to tick.', false); continue; }
+    if (field.type === 'custom') { leave('This kind of drop-down cannot be set for you: choose it yourself.', false); continue; }
+    const choices = field.type === 'select' || field.type === 'radio';
+    if (!choices && !TEXTUAL.has(field.type)) { if (field.required) leave('Not recognised: fill it in yourself.', false); continue; }
+
+    // An answer the person gave for this very question comes before anything worked out from the profile.
+    const mine = saved.get(norm(field.label));
+    if (mine !== undefined && field.label.trim() !== '') {
+      if (!choices) { fills.push({ id: field.id, value: mine.slice(0, 1500), from: MINE }); continue; }
+      const option = field.options.find((o) => norm(o) === norm(mine));
+      if (option) { fills.push({ id: field.id, value: option, from: MINE }); continue; }
+      leave(`Your saved answer “${mine.slice(0, 60)}” is not among the choices here.`, true);
+      continue;
+    }
+    const yours = YOURS.find(([test]) => test.test(label));
+    if (yours) { leave(yours[1], true); continue; }
 
     const question = k.yesNo.find(([test]) => test.test(label));
     if (question) {
       const [, want, from] = question;
-      if (want === '') { left.push({ id: field.id, label: shown, why: 'You have not saved an answer to this on the application kit.' }); continue; }
-      if (field.type === 'select' || field.type === 'radio') {
+      if (want === '') { leave('No answer saved for this yet.', true); continue; }
+      if (choices) {
         const option = pickOption(field.options, want);
         if (option) fills.push({ id: field.id, value: option, from });
-        else left.push({ id: field.id, label: shown, why: `Your saved answer is “${want}”, but the choices here do not plainly say yes or no.` });
-      } else if (TEXTUAL.has(field.type)) {
+        else leave(`Your saved answer is “${want}”, but the choices here do not plainly say yes or no.`, true);
+      } else {
         fills.push({ id: field.id, value: want === 'yes' ? 'Yes' : 'No', from });
       }
       continue;
@@ -127,28 +161,29 @@ export function planFormFill(kit: ApplicationKit | null, fields: FormField[], de
       const open = OPEN_QUESTIONS.find(([, test]) => test.test(label));
       const drafted = open ? (source.answers ?? []).find((a) => a.id === open[0])?.answer.trim() : undefined;
       if (open && drafted) { fills.push({ id: field.id, value: drafted, from: 'your drafted answers for this listing' }); continue; }
-      if (open) { left.push({ id: field.id, label: shown, why: kit ? 'No answer has been drafted for this listing yet: draft it on the application kit.' : 'An open question: no listing was matched to this page, so there is no drafted answer.' }); continue; }
+      // An answer to an open question belongs to one job, so it is not asked for and kept for every form.
+      if (open) { leave(kit ? 'No answer has been drafted for this listing yet: draft it on the application kit.' : 'An open question: no listing was matched to this page, so there is no drafted answer.', false); continue; }
     }
 
-    if (!TEXTUAL.has(field.type) && field.type !== 'select') { if (field.required) left.push({ id: field.id, label: shown, why: 'Not recognised: fill it in yourself.' }); continue; }
+    if (field.type === 'radio') { leave('Not recognised.', true); continue; }
     const match = k.text.find(([test]) => test.test(label));
-    if (!match) { if (field.required) left.push({ id: field.id, label: shown, why: 'Not recognised: fill it in yourself.' }); continue; }
+    if (!match) { if (field.required || field.type === 'select') leave('Not recognised.', true); continue; }
     const [test, value, from] = match;
-    if (value.trim() === '') { left.push({ id: field.id, label: shown, why: `Nothing saved for this in ${from}.` }); continue; }
+    if (value.trim() === '') { leave(`Nothing saved for this in ${from}.`, true); continue; }
     if (field.type === 'select') {
       // A list of choices is only set when one choice is exactly the value.
       const option = field.options.find((o) => norm(o) === norm(value));
       if (option) fills.push({ id: field.id, value: option, from });
-      else left.push({ id: field.id, label: shown, why: `None of the choices is exactly “${value.slice(0, 60)}”: choose it yourself.` });
+      else leave(`None of the choices is exactly “${value.slice(0, 60)}”.`, true);
       continue;
     }
     // The same detail is not typed into two differently worded fields, except a name or e-mail asked for twice.
     const key = `${test.source}`;
-    if (used.has(key) && !/name|mail/.test(test.source)) { left.push({ id: field.id, label: shown, why: 'Looks like a repeat of a field already filled: check it.' }); continue; }
+    if (used.has(key) && !/name|mail/.test(test.source)) { leave('Looks like a repeat of a field already filled: check it.', true); continue; }
     used.add(key);
     fills.push({ id: field.id, value: value.slice(0, 1500), from });
   }
-  return { fills, left: left.slice(0, 300) };
+  return { fills, left: left.slice(0, 300), attach };
 }
 
 const idsIn = (url: string) => [...url.matchAll(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\d{6,}/gi)].map((m) => m[0].toLowerCase());

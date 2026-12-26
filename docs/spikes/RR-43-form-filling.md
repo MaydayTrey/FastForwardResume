@@ -60,6 +60,25 @@ To stay well inside that line the helper is built with these limits:
   but nothing is built for Workday's steps.
 - Simplify's site and extension are still never automated.
 
+## Changed by the owner in review (25 December 2026)
+
+The owner asked for two of the limits above to be lifted, and they were:
+
+- The helper attaches the resume. It is the file the person uploaded: the
+  one behind the version chosen for the page's listing, or the current
+  resume when no listing matches. A version written in the app (a milestone
+  or a tailored version) has no file, so it is not attached and the helper
+  says so. A field that already holds a file is left alone.
+- What the helper cannot fill it asks for in its panel, once, and keeps for
+  that person: the answer is placed in the form and filled on later forms
+  that ask the same question. This includes voluntary questions about the
+  person, which are filled only from an answer they gave and never guessed.
+
+Unchanged: it never presses Submit, Next or any button on the page; an
+agreement, signature, password, date of birth or government number is never
+asked for, kept or filled; open questions are answered only from the answers
+drafted for that listing.
+
 ## How it is built
 
 - The matching of a form's questions to the person's details is done by the

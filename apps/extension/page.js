@@ -1,6 +1,7 @@
 // Runs in the page only when the helper's button is pressed. It reads the
 // form's fields (label, kind, choices), and later places values in them.
-// It never presses a button on the page and never submits anything.
+// It can put the resume file in a field that asks for it. It never presses a
+// button on the page and never submits anything.
 (() => {
   if (globalThis.__ffr) return;
   const clean = (s) => (s || '').replace(/\s+/g, ' ').replace(/\s*\*+\s*$/, '').trim();
@@ -122,6 +123,27 @@
     return result;
   }
 
+  /** Puts the resume file in a file field that asks for it, as if the person had chosen it. A field that already has a file is left alone. */
+  function attach(id, file) {
+    const el = document.querySelector(`input[type="file"][data-ffr-id="${id}"]`);
+    if (!el) return 'missed';
+    if (el.files && el.files.length > 0) return 'kept';
+    const extension = (/\.[a-z0-9]+$/i.exec(file.name) || [''])[0].toLowerCase();
+    const accepts = (el.getAttribute('accept') || '').toLowerCase().split(',').map((x) => x.trim()).filter(Boolean);
+    if (accepts.length > 0 && !accepts.some((x) => x === extension || x === file.type || (x.endsWith('/*') && file.type.startsWith(x.slice(0, -1))))) return 'refused';
+    const raw = atob(file.base64);
+    const bytes = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i += 1) bytes[i] = raw.charCodeAt(i);
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([bytes], file.name, { type: file.type }));
+    el.files = transfer.files;
+    if (el.files.length !== 1) return 'missed';
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+    mark(el, '#2e7d32');
+    return 'placed';
+  }
+
   const page = () => ({ url: location.href, title: document.title, text: (document.body ? document.body.innerText : '').slice(0, 150000) });
-  globalThis.__ffr = { collect, apply, page };
+  globalThis.__ffr = { collect, apply, attach, page };
 })();

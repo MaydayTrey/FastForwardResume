@@ -186,6 +186,9 @@ function KeyCard(props: { status: ApiKeyStatus; unlocked: boolean; onChange: (s:
 /** RR-44: pairing the browser helper that fills application forms for review. */
 function HelperCard() {
   const [code, setCode] = useState<string>();
+  const [answers, setAnswers] = useState<{ key: string; label: string; answer: string }[]>([]);
+  useEffect(() => { api.listFormAnswers({}).then((r) => setAnswers(r.answers)).catch(() => undefined); }, []);
+  const forget = (label: string) => api.saveFormAnswers({ answers: [{ label, answer: '' }] }).then((r) => setAnswers(r.answers)).catch((err) => setError(message(err)));
   const [note, setNote] = useState<string>();
   const [error, setError] = useState<string>();
   const get = (renew: boolean) => {
@@ -202,8 +205,8 @@ function HelperCard() {
     <section className="card">
       <h2>Browser helper</h2>
       <p>
-        A small browser extension that fills the application form in front of you from your profile and saved answers, for you to review. It acts only when you
-        press its button, never presses a button on the page, and never submits: you read every field and submit yourself. It can also save the listing you are viewing.
+        A small browser extension that fills the application form in front of you from your profile and saved answers, and attaches the resume chosen for that listing, for you to review.
+        What it cannot fill it asks you once and remembers. It acts only when you press its button, never presses a button on the page, and never submits: you read every field and submit yourself. It can also save the listing you are viewing.
       </p>
       <ol>
         <li>In Chrome or Edge open <code>chrome://extensions</code>, switch on Developer mode, choose “Load unpacked” and pick the folder <code>apps/extension</code> of this app.</li>
@@ -221,6 +224,23 @@ function HelperCard() {
         {code && <button type="button" className="link" onClick={() => { if (window.confirm('Make a new code? The helper will stop working until you paste the new one into it.')) get(true); }}>Make a new code</button>}
       </div>
       {note && <p className="fine" role="status">{note}</p>}
+      {answers.length > 0 && (
+        <details>
+          <summary>Answers you gave the helper ({answers.length})</summary>
+          <p className="fine">Kept on this computer for the person in use, and placed when a form asks the same question. Never sent to the model.</p>
+          <table>
+            <tbody>
+              {answers.map((a) => (
+                <tr key={a.key}>
+                  <th scope="row">{a.label}</th>
+                  <td>{a.answer}</td>
+                  <td><button type="button" className="link danger" onClick={() => void forget(a.label)}>Forget</button></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </details>
+      )}
       {error && <p className="error" role="alert">{error}</p>}
     </section>
   );

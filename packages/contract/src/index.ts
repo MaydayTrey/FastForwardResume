@@ -28,6 +28,7 @@ import {
   ArrangementSchema,
   ApplicantDetailsSchema,
   ApplicationKitSchema,
+  FormAnswerSchema,
   FormFieldSchema,
   FormFillPlanSchema,
   InvestmentPlanRecordSchema,
@@ -392,6 +393,10 @@ export const contract = {
   getHelperPairing: route('POST', '/api/extension/pairing', z.object({ renew: z.boolean().default(false) }).strict(), z.object({ code: z.string() })),
   planFormFill: route('POST', '/api/extension/fill', z.object({ url: z.string().max(2000), fields: z.array(FormFieldSchema).max(300) }).strict(), FormFillPlanSchema),
   saveViewedListing: route('POST', '/api/extension/listing', z.object({ url: z.string().max(2000), title: z.string().max(400), text: z.string().max(200_000) }).strict(), z.object({ saved: z.boolean(), duplicate: z.boolean(), title: z.string(), company: z.string() })),
+  // The resume file for the form on a page, and answers typed into the helper, kept for next time. Both are also the helper's.
+  getResumeForPage: route('POST', '/api/extension/resume', z.object({ url: z.string().max(2000) }).strict(), z.object({ fileName: z.string(), mime: z.string(), base64: z.string(), what: z.string(), why: z.string() })),
+  saveFormAnswers: route('POST', '/api/extension/answers', z.object({ answers: z.array(z.object({ label: z.string().max(400), answer: z.string().max(1500) }).strict()).max(60) }).strict(), z.object({ answers: z.array(FormAnswerSchema) })),
+  listFormAnswers: route('GET', '/api/form-answers', NoInput, z.object({ answers: z.array(FormAnswerSchema) })),
   getApplicantDetails: route('GET', '/api/applicant', NoInput, ApplicantDetailsSchema),
   saveApplicantDetails: route('PUT', '/api/applicant', ApplicantDetailsSchema, ApplicantDetailsSchema),
   getKit: route('POST', '/api/kit', z.object({ listingId: z.uuid() }).strict(), ApplicationKitSchema),

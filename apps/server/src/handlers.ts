@@ -62,6 +62,9 @@ import {
   newPairingCode,
   pairingCode,
   planFillForPage,
+  resumeFileForPage,
+  saveFormAnswers,
+  listFormAnswers,
   saveViewedPage,
   getCompanyPeople,
   runCompanyPeople,
@@ -119,6 +122,7 @@ import {
 } from '@ffr/core';
 import type {
   PairingDeps,
+  ResumeFileReader,
   AnalysisDeps,
   KitDeps,
   KitRepository,
@@ -184,7 +188,7 @@ export interface Dependencies {
   modelCalls: ModelCallRepository;
   provider: ModelProvider;
   extractor: TextExtractor;
-  files: FileStore & SnapshotFiles;
+  files: FileStore & SnapshotFiles & Partial<ResumeFileReader>;
   clock: Clock;
   newId(): string;
   /** The value of ANTHROPIC_API_KEY, if set. Overrides a saved key. */
@@ -476,6 +480,14 @@ export function createHandlers(deps: Dependencies): Handlers<RequestContext> {
       const { listing, duplicate } = await saveViewedPage(listingDeps, owner.id, input);
       return { saved: listing !== null, duplicate, title: listing?.title ?? '', company: listing?.company ?? '' };
     },
+    getResumeForPage: async ({ url }, { owner }) => {
+      const read = deps.files.read?.bind(deps.files) ?? (async () => undefined);
+      const { file, what, why } = await resumeFileForPage({ ...kitDeps, resumeFiles: { read } }, owner.id, url);
+      const mime = { pdf: 'application/pdf', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', text: 'text/plain' };
+      return { fileName: file?.fileName ?? '', mime: file ? mime[file.kind] : '', base64: file ? Buffer.from(file.bytes).toString('base64') : '', what, why };
+    },
+    saveFormAnswers: async ({ answers }, { owner }) => ({ answers: await saveFormAnswers(kitDeps, owner.id, answers) }),
+    listFormAnswers: async (_input, { owner }) => ({ answers: await listFormAnswers(kitDeps, owner.id) }),
     getApplicantDetails: (_input, { owner }) => getApplicantDetails(kitDeps, owner.id),
     saveApplicantDetails: (input, { owner }) => saveApplicantDetails(kitDeps, owner.id, input),
     getKit: ({ listingId }, { owner }) => getKit(kitDeps, owner.id, listingId),

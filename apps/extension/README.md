@@ -19,8 +19,10 @@ button on the page and never submits anything. See
 
 1. Open an employer's application form in your browser.
 2. Click the helper's icon and press "Fill this form".
-3. Fields filled are outlined in green; fields left to you are outlined in
-   amber and listed with the reason. Attach your resume yourself.
+3. Fields filled are outlined in green, and the resume chosen for the
+   listing is attached. Questions it could not fill are listed in the panel:
+   answer any of them there and they are placed in the form and remembered
+   for next time. The rest are outlined in amber with the reason.
 4. Read every field, then submit the form yourself.
 
 ## Trying it first
@@ -32,9 +34,10 @@ the helper's details on the extensions page.
 ## What it does not do
 
 - Submit, or press Next or any other button on the page.
-- Attach files.
-- Answer voluntary questions about you (gender, race, veteran or disability
-  status), agreements or signatures.
+- Attach any file but your resume.
+- Guess voluntary questions about you; they are filled only from an answer
+  you gave. Agreements, signatures, passwords and government numbers are
+  never filled or kept.
 - Set drop-downs the page draws itself; those are listed as left to you.
 - Overwrite a field you have already filled in.
 - Contact anything but the app on this computer.

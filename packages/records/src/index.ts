@@ -889,10 +889,17 @@ export const FormFillPlanSchema = z.object({
   /** The resume version chosen for that listing, to attach by hand. */
   resumeVersion: text(MAX_VERSION_NAME).nullable(),
   fills: z.array(z.object({ id: z.string().max(40), value: z.string().max(1500), from: text(80) })).max(300),
-  /** Fields left to the person, each with the reason. */
-  left: z.array(z.object({ id: z.string().max(40), label: text(200), why: text(200) })).max(300),
+  /** Fields left to the person, each with the reason. "ask" is true when the helper may ask for the answer and keep it for next time. */
+  left: z.array(z.object({ id: z.string().max(40), label: text(200), why: text(200), ask: z.boolean() })).max(300),
+  /** File fields that ask for the resume, for the helper to attach the chosen file to. */
+  attach: z.array(z.string().max(40)).max(5),
 });
 export type FormFillPlan = z.infer<typeof FormFillPlanSchema>;
+
+/** An answer the person gave the helper once for a question on a form, kept to fill the same question next time. Never sent to the model. */
+export const MAX_FORM_ANSWERS = 300;
+export const FormAnswerSchema = z.object({ key: text(400), label: text(400), answer: text(1500), savedAt: Timestamp });
+export type FormAnswer = z.infer<typeof FormAnswerSchema>;
 
 export const ApplicationKitSchema = z.object({
   listing: ListingSchema,

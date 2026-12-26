@@ -206,6 +206,14 @@ describe('request checks', () => {
     expect((await post('/api/applicant', { origin: helper, 'x-ffr-pairing': code }, {})).status).toBe(403);
     expect((await fetch(`${base}/api/settings/api-key`, { method: 'PUT', headers: { 'content-type': 'application/json', origin: helper, 'x-ffr-pairing': code }, body: JSON.stringify({ apiKey: KEY }) })).status).toBe(403);
     expect((await post('/api/extension/fill', { origin: 'https://example.com', 'x-ffr-pairing': code })).status).toBe(403);
+    // The helper's other two routes are let in the same way: answers are kept, and with no resume uploaded there is no file.
+    const kept = await post('/api/extension/answers', { origin: helper, 'x-ffr-pairing': code }, { answers: [{ label: 'How did you hear about us?', answer: 'LinkedIn' }] });
+    expect(kept.status).toBe(200);
+    expect((await api.listFormAnswers({})).answers.map((a) => a.answer)).toEqual(['LinkedIn']);
+    const none = await post('/api/extension/resume', { origin: helper, 'x-ffr-pairing': code }, { url: 'https://example.com/jobs/1' });
+    expect(await none.json()).toMatchObject({ base64: '', why: 'No resume has been uploaded yet.' });
+    expect((await post('/api/extension/resume', { origin: helper }, { url: 'https://example.com/jobs/1' })).status).toBe(403);
+    expect((await post('/api/form-answers', { origin: helper, 'x-ffr-pairing': code }, {})).status).toBe(403);
     // A new code ends the old one.
     const renewed = await api.getHelperPairing({ renew: true });
     expect(renewed.code).not.toBe(code);

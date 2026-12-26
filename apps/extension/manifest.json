@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "FastForwardResume helper",
-  "version": "0.1.0",
-  "description": "Fills the application form in front of you from your FastForwardResume profile, for you to review. Never submits anything.",
+  "version": "0.2.0",
+  "description": "Fills the application form in front of you from your FastForwardResume profile and attaches your resume, for you to review. Never submits anything.",
   "permissions": ["activeTab", "scripting", "storage"],
   "host_permissions": ["http://127.0.0.1:4310/*", "http://localhost:4310/*"],
   "action": { "default_title": "FastForwardResume helper", "default_popup": "popup.html" }

@@ -61,6 +61,7 @@ export { consensusTask, hiringManagerTask, matchBenchmarkTask, proposeAdditionsT
 export * from './apply/ports.ts';
 export * from './apply/kit.ts';
 export { listingForPage, planFormFill } from './apply/formFill.ts';
+export { listFormAnswers, questionKey, saveFormAnswers } from './apply/formAnswers.ts';
 export { newPairingCode, pairingCode, pairingMatches } from './apply/pairing.ts';
 export type { PairingDeps } from './apply/pairing.ts';
 export { draftAnswersTask } from './apply/draftAnswersTask.ts';

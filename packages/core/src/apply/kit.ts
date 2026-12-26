@@ -1,6 +1,8 @@
 import { ApplicantDetailsSchema, KIT_QUESTIONS, MAX_KIT_ANSWER } from '@ffr/records';
 import type { FormField, FormFillPlan } from '@ffr/records';
 import { listingForPage, planFormFill } from './formFill.ts';
+import { listFormAnswers } from './formAnswers.ts';
+import { normaliseText } from '../resume/resume.ts';
 import type { ApplicantDetails, Application, ApplicationKit, ApplicationSource, Arrangement, KitAnswer, KitQuestionId, KitState, Listing } from '@ffr/records';
 import { CoreError } from '../errors.ts';
 import { MIN_TEXT_TO_READ } from '../listings/requirements.ts';
@@ -110,8 +112,44 @@ export async function planFillForPage(deps: KitDeps, ownerId: OwnerId, input: { 
   return {
     listing: listing ? { id: listing.id, title: listing.title.slice(0, 200), company: listing.company.slice(0, 200) } : null,
     resumeVersion: version?.name ?? null,
-    ...planFormFill(kit, input.fields, { profile, details }),
+    ...planFormFill(kit, input.fields, { profile, details }, new Map((await listFormAnswers(deps, ownerId)).map((a) => [a.key, a.answer]))),
   };
+}
+
+/** Reads the original file of an uploaded resume. Implemented by a shell. */
+export interface ResumeFileReader {
+  read(ownerId: OwnerId, resumeId: string, fileName: string): Promise<Uint8Array | undefined>;
+}
+
+export interface ResumeFileForPage {
+  /** Null when there is no file to attach; "why" then says so. */
+  file: { fileName: string; kind: 'pdf' | 'docx' | 'text'; bytes: Uint8Array } | null;
+  /** Which resume it is, in words for the person. */
+  what: string;
+  why: string;
+}
+
+/**
+ * RR-44 (the owner's extension, 25 December 2026): the resume file to attach
+ * to the form on the page being viewed. It is the file the person uploaded:
+ * the one behind the version chosen for the page's listing, or the current
+ * resume when no listing matched or none was chosen. A version whose wording
+ * was changed in the app (a milestone, a tailored version) has no file of its
+ * own, and the uploaded file would be the wrong resume, so nothing is given.
+ */
+export async function resumeFileForPage(deps: KitDeps & { resumeFiles: ResumeFileReader }, ownerId: OwnerId, url: string): Promise<ResumeFileForPage> {
+  const listing = listingForPage(await deps.listings.list(ownerId), url);
+  const kit = listing ? await getKit(deps, ownerId, listing.id) : null;
+  const version = kit?.resumeVersionId ? await deps.versions.get(ownerId, kit.resumeVersionId) : undefined;
+  const resume = version ? await deps.resumes.get(ownerId, version.resumeId) : await deps.resumes.latest(ownerId);
+  if (!resume) return { file: null, what: '', why: 'No resume has been uploaded yet.' };
+  const what = version ? `the version “${version.name}” chosen for this listing` : 'your current resume';
+  if (version && normaliseText(version.text) !== normaliseText(resume.extractedText)) {
+    return { file: null, what, why: `“${version.name}” was written in the app, so there is no file of it to attach. Save it as a file from the Resume page and attach it yourself.` };
+  }
+  const bytes = await deps.resumeFiles.read(ownerId, resume.id, resume.fileName);
+  if (!bytes) return { file: null, what, why: 'The uploaded file could not be found on this computer. Attach it yourself.' };
+  return { file: { fileName: resume.fileName, kind: resume.kind, bytes }, what, why: '' };
 }
 
 /** Which listings have a kit and which have been applied to, for the listing finder. */
