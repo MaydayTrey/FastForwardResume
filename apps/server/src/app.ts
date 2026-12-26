@@ -27,7 +27,13 @@ export interface AppOptions<Ctx> {
   allowedHosts: () => string[];
   /** Folder holding the built interface. Omit to serve the API only. */
   staticDirectory?: string;
+  /** RR-44: true when the pairing code the browser helper sent is the one this installation holds. Without it the helper is refused. */
+  helperPaired?: (code: string | undefined) => Promise<boolean>;
 }
+
+/** The only routes the browser helper may call, and only with the pairing code. */
+const HELPER_PATHS = new Set(['/api/extension/fill', '/api/extension/listing']);
+const isHelperOrigin = (origin: string | undefined): origin is string => origin !== undefined && /^(chrome|moz)-extension:\/\/[a-z0-9-]+$/i.test(origin);
 
 type AnyHandler = (input: unknown, ctx: unknown) => Promise<unknown>;
 
@@ -69,11 +75,13 @@ async function readJsonBody(req: IncomingMessage): Promise<unknown> {
  * itself and, for changes, only those made by its own pages. This stops another
  * website open in the same browser from reaching it.
  */
-function guard(req: IncomingMessage, allowedHosts: string[]): void {
+function guard(req: IncomingMessage, allowedHosts: string[], pathname: string): void {
   const host = req.headers.host ?? '';
   if (!allowedHosts.includes(host)) throw new HttpError(403, 'forbidden_host', 'Unknown host.');
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     const origin = req.headers.origin;
+    // The browser helper is the one outside caller, on its own routes; its pairing code is checked next.
+    if (isHelperOrigin(origin) && HELPER_PATHS.has(pathname)) return;
     if (origin !== undefined && !allowedHosts.some((h) => origin === `http://${h}`)) {
       throw new HttpError(403, 'forbidden_origin', 'Requests from other sites are not accepted.');
     }
@@ -109,9 +117,24 @@ export function createApp<Ctx>(options: AppOptions<Ctx>) {
 
   return async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
     try {
-      guard(req, options.allowedHosts());
       const { pathname } = new URL(req.url ?? '/', 'http://local');
+      guard(req, options.allowedHosts(), pathname);
       const method = (req.method ?? 'GET') as Method;
+      const origin = req.headers.origin;
+      if (isHelperOrigin(origin) && HELPER_PATHS.has(pathname)) {
+        // Answered to that helper only, so its own requests are not held up by the browser.
+        res.setHeader('access-control-allow-origin', origin);
+        res.setHeader('vary', 'origin');
+        if (req.method === 'OPTIONS') {
+          res.writeHead(204, { 'access-control-allow-methods': 'POST', 'access-control-allow-headers': 'content-type, x-ffr-pairing', 'access-control-max-age': '600' });
+          res.end();
+          return;
+        }
+        const code = req.headers['x-ffr-pairing'];
+        if (!options.helperPaired || !(await options.helperPaired(typeof code === 'string' ? code : undefined))) {
+          throw new HttpError(403, 'not_paired', 'The browser helper is not paired with this app. Copy the pairing code from the Setup page into the helper.');
+        }
+      }
 
       if (pathname.startsWith('/api/')) {
         const name = routes.get(`${method} ${pathname}`);

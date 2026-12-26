@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Data Analyst Intern - Globex (practice form)</title>
+<style>
+  body { font: 15px/1.5 system-ui, sans-serif; max-width: 640px; margin: 24px auto; padding: 0 16px; }
+  label, legend { display: block; font-weight: 600; margin-top: 14px; }
+  input[type=text], input[type=email], input[type=tel], input[type=url], textarea, select { width: 100%; box-sizing: border-box; padding: 6px; font: inherit; }
+  fieldset { border: 0; padding: 0; margin: 0; }
+  fieldset label { font-weight: 400; margin-top: 2px; }
+  .field { margin-top: 14px; } .field .label { font-weight: 600; }
+  #seen { color: #555; font-size: 13px; }
+</style>
+</head>
+<body>
+<h1>Practice application form</h1>
+<p>A made-up form with the kinds of field employers' forms use, for trying the helper. Submitting it does nothing.</p>
+<form onsubmit="event.preventDefault(); document.getElementById('seen').textContent = 'SUBMITTED';">
+  <label for="first_name">First Name *</label><input id="first_name" name="first_name" type="text" required>
+  <label for="last_name">Last Name *</label><input id="last_name" name="last_name" type="text" required>
+  <label for="email">Email *</label><input id="email" name="email" type="email" required>
+  <label for="phone">Phone</label><input id="phone" name="phone" type="tel" value="555-0000">
+  <label for="resume">Resume/CV *</label><input id="resume" name="resume" type="file" required>
+  <div class="field"><div class="label" id="li-label">LinkedIn Profile</div><input aria-labelledby="li-label" name="urls[LinkedIn]" type="url"></div>
+  <div class="field"><div class="label">School</div><div><input name="q_school" type="text"></div></div>
+  <label for="auth">Are you legally authorized to work in the United States? *</label>
+  <select id="auth" name="auth" required><option value="">Select...</option><option value="1">Yes</option><option value="0">No</option></select>
+  <fieldset><legend>Will you now or in the future require sponsorship for employment visa status?</legend>
+    <label><input type="radio" name="sponsor" value="y"> Yes</label><label><input type="radio" name="sponsor" value="n"> No</label></fieldset>
+  <label for="why">Why are you interested in this role?</label><textarea id="why" name="why" rows="3"></textarea>
+  <label for="country">Country</label><input id="country" role="combobox" aria-haspopup="listbox" type="text">
+  <label for="gender">Gender</label><select id="gender" name="gender"><option value="">Select...</option><option>Male</option><option>Female</option><option>Decline to self-identify</option></select>
+  <label><input type="checkbox" name="agree" required> I agree to the privacy policy</label>
+  <label for="colour">Favourite colour *</label><input id="colour" name="colour" type="text" required>
+  <p><button type="submit">Submit application</button></p>
+</form>
+<p id="seen">input events seen: <span id="n">0</span></p>
+<script>
+  let n = 0;
+  document.addEventListener('input', () => { document.getElementById('n').textContent = String(n += 1); });
+</script>
+<script src="page.js"></script>
+</body>
+</html>

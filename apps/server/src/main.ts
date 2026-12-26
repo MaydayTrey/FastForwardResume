@@ -5,7 +5,7 @@ import { mkdir } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { activeOwner, ensureLocalOwner, readSourceCredentials, recordLaunch, sharedSecrets } from '@ffr/core';
+import { activeOwner, ensureLocalOwner, pairingMatches, readSourceCredentials, recordLaunch, sharedSecrets } from '@ffr/core';
 import {
   createModelCallRepository,
   createOwnerRepository,
@@ -84,6 +84,8 @@ async function main(): Promise<void> {
   const owner = await ensureLocalOwner(owners, clock, randomUUID);
   await recordLaunch(settings, clock, owner.id);
 
+  // The browser helper pairs with the installation, not with a person.
+  const pairing = { settings, clock, installation: owner.id, random: randomUUID };
   const secrets = sharedSecrets(createFileSecretStore(join(DATA_DIRECTORY, 'secrets.json')), owner.id);
   const { version } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as { version: string };
   const app = createApp({
@@ -114,7 +116,9 @@ async function main(): Promise<void> {
       model: process.env.FFR_MODEL || DEFAULT_MODEL,
       appVersion: version,
       dataDirectory: DATA_DIRECTORY,
+      pairing,
     }),
+    helperPaired: (code) => pairingMatches(pairing, code),
     // Each request is for whoever is current.
     context: async () => ({ owner: await activeOwner({ owners, settings }) }),
     allowedHosts: () => [`localhost:${PORT}`, `${HOST}:${PORT}`],

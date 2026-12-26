@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ApiError, createClient } from '@ffr/contract';
 import type { Client } from '@ffr/contract';
-import { ensureLocalOwner, ModelFailure } from '@ffr/core';
+import { ensureLocalOwner, pairingMatches, ModelFailure } from '@ffr/core';
 import type { ModelRequest } from '@ffr/core';
 import {
   createModelCallRepository,
@@ -53,6 +53,7 @@ beforeAll(async () => {
   database = await openDatabase();
   const clock = () => new Date();
   const owner = await ensureLocalOwner(createOwnerRepository(database.db), clock, () => crypto.randomUUID());
+  const pairing = { settings: createSettingsRepository(database.db), clock, installation: owner.id, random: () => crypto.randomUUID() };
   let port = 0;
   const app = createApp({
     handlers: createHandlers({
@@ -87,7 +88,9 @@ beforeAll(async () => {
       model: 'stub-model',
       appVersion: 'test',
       dataDirectory: dir,
+      pairing,
     }),
+    helperPaired: (code) => pairingMatches(pairing, code),
     context: async () => ({ owner }),
     allowedHosts: () => [`127.0.0.1:${port}`],
   });
@@ -181,6 +184,32 @@ describe('request checks', () => {
         .end();
     });
     expect(status).toBe(403);
+  });
+
+  it('lets the browser helper in on its own two routes only, and only with the pairing code', async () => {
+    const helper = 'chrome-extension://abcdefghijklmnopabcdefghijklmnop';
+    const post = (path: string, headers: Record<string, string>, body: unknown = { url: 'https://example.com/jobs/1', fields: [] }) =>
+      fetch(`${base}${path}`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
+    // No code, or a wrong one: refused before anything is read.
+    expect((await post('/api/extension/fill', { origin: helper })).status).toBe(403);
+    expect((await post('/api/extension/fill', { origin: helper, 'x-ffr-pairing': 'wrong' })).status).toBe(403);
+    // The code is shown to the app's own pages only, never to the helper or another site.
+    expect((await post('/api/extension/pairing', { origin: helper }, {})).status).toBe(403);
+    expect((await post('/api/extension/pairing', { origin: 'https://example.com' }, {})).status).toBe(403);
+    const { code } = await api.getHelperPairing({});
+    // With the code the helper reaches its route (422 here: no resume has been uploaded to fill from) ...
+    const paired = await post('/api/extension/fill', { origin: helper, 'x-ffr-pairing': code });
+    expect(paired.status).toBe(422);
+    expect(paired.headers.get('access-control-allow-origin')).toBe(helper);
+    expect(((await paired.json()) as { error: { code: string } }).error.code).toBe('analysis_not_ready');
+    // ... but nothing else, code or not, and another website gets nowhere with it.
+    expect((await post('/api/applicant', { origin: helper, 'x-ffr-pairing': code }, {})).status).toBe(403);
+    expect((await fetch(`${base}/api/settings/api-key`, { method: 'PUT', headers: { 'content-type': 'application/json', origin: helper, 'x-ffr-pairing': code }, body: JSON.stringify({ apiKey: KEY }) })).status).toBe(403);
+    expect((await post('/api/extension/fill', { origin: 'https://example.com', 'x-ffr-pairing': code })).status).toBe(403);
+    // A new code ends the old one.
+    const renewed = await api.getHelperPairing({ renew: true });
+    expect(renewed.code).not.toBe(code);
+    expect((await post('/api/extension/fill', { origin: helper, 'x-ffr-pairing': code })).status).toBe(403);
   });
 
   it('answers unknown API routes with 404', async () => {

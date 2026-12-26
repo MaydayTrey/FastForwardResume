@@ -1,4 +1,6 @@
 import { ApplicantDetailsSchema, KIT_QUESTIONS, MAX_KIT_ANSWER } from '@ffr/records';
+import type { FormField, FormFillPlan } from '@ffr/records';
+import { listingForPage, planFormFill } from './formFill.ts';
 import type { ApplicantDetails, Application, ApplicationKit, ApplicationSource, Arrangement, KitAnswer, KitQuestionId, KitState, Listing } from '@ffr/records';
 import { CoreError } from '../errors.ts';
 import { MIN_TEXT_TO_READ } from '../listings/requirements.ts';
@@ -91,6 +93,24 @@ export async function getKit(deps: KitDeps, ownerId: OwnerId, listingId: string)
     versions: versions.map(({ id, name, fileName, milestone }) => ({ id, name, fileName, milestone })),
     applicationId: application?.id ?? null,
     appliedOn: application?.appliedOn ?? null,
+  };
+}
+
+/**
+ * RR-44: the values to place in the form on the page being viewed. The page's
+ * listing is found by its address; with none found, only the profile and the
+ * saved answers are used. No model, and nothing leaves this computer.
+ */
+export async function planFillForPage(deps: KitDeps, ownerId: OwnerId, input: { url: string; fields: FormField[] }): Promise<FormFillPlan> {
+  const listing = listingForPage(await deps.listings.list(ownerId), input.url);
+  const kit = listing ? await getKit(deps, ownerId, listing.id) : null;
+  const [profile, details] = kit ? [kit.profile, kit.details] : await Promise.all([currentProfile(deps, ownerId).then((p) => p ?? null), getApplicantDetails(deps, ownerId)]);
+  if (!profile) throw new CoreError('analysis_not_ready', 'Upload a resume and build your profile first: the form is filled from it.');
+  const version = kit ? kit.versions.find((v) => v.id === kit.resumeVersionId) : undefined;
+  return {
+    listing: listing ? { id: listing.id, title: listing.title.slice(0, 200), company: listing.company.slice(0, 200) } : null,
+    resumeVersion: version?.name ?? null,
+    ...planFormFill(kit, input.fields, { profile, details }),
   };
 }
 

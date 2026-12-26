@@ -865,6 +865,35 @@ export const KitStateSchema = z.object({
 export type KitState = z.infer<typeof KitStateSchema>;
 
 /** Everything needed to fill in one application by hand (RR-41). */
+// ---- RR-44: the application form filled for the person to review ----------------
+
+/** One field of the form on the page, as the browser helper describes it: its label, never the page. */
+export const FormFieldSchema = z
+  .object({
+    /** The helper's own mark for the field, so the value can be placed back. */
+    id: z.string().max(40),
+    label: z.string().max(400),
+    name: z.string().max(200),
+    /** "custom" is a drop-down the page draws itself, which cannot be set from outside. */
+    type: z.enum(['text', 'email', 'tel', 'url', 'number', 'search', 'textarea', 'select', 'radio', 'checkbox', 'file', 'custom', 'other']),
+    /** The choices of a list or a group of radio buttons, as shown. */
+    options: z.array(z.string().max(200)).max(80),
+    required: z.boolean(),
+  })
+  .strict();
+export type FormField = z.infer<typeof FormFieldSchema>;
+
+export const FormFillPlanSchema = z.object({
+  /** The listing held that the page belongs to; null when none matched, and then no drafted answer is used. */
+  listing: z.object({ id: z.uuid(), title: text(200), company: text(200) }).nullable(),
+  /** The resume version chosen for that listing, to attach by hand. */
+  resumeVersion: text(MAX_VERSION_NAME).nullable(),
+  fills: z.array(z.object({ id: z.string().max(40), value: z.string().max(1500), from: text(80) })).max(300),
+  /** Fields left to the person, each with the reason. */
+  left: z.array(z.object({ id: z.string().max(40), label: text(200), why: text(200) })).max(300),
+});
+export type FormFillPlan = z.infer<typeof FormFillPlanSchema>;
+
 export const ApplicationKitSchema = z.object({
   listing: ListingSchema,
   /** The address that opens the employer's form. Empty when the listing has none. */

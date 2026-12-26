@@ -261,6 +261,20 @@ describe('export (RR-25)', () => {
     await expect(api.exportRoadmap({ variantId: 'v9' })).rejects.toMatchObject({ code: 'not_found' });
   });
 
+  it('writes the top variants for a mentor, every one labelled hypothetical, with no resume or contact details (RR-34)', async () => {
+    const file = await api.exportForMentor({});
+    expect(file.fileName).toMatch(/^feedback-request-\d{4}-\d{2}-\d{2}\.md$/);
+    expect(file.markdown).toContain('**Hypothetical.** Nothing below has been done yet.');
+    expect(file.markdown).toContain('## Option 1: Credential and proof (the one I am leaning towards) (hypothetical)');
+    expect(file.markdown).toContain('## Option 2: ');
+    expect(file.markdown.match(/^## Option \d/gm)!.length).toBeLessThanOrEqual(3);
+    // The milestone recorded complete is said to be done; the rest are planned.
+    expect(file.markdown).toContain('**Tableau Desktop Specialist** (Certification, 40 hours, already done)');
+    expect(file.markdown).toMatch(/\(Project, 30 hours, planned\)\n {2}Would add the line: /);
+    expect(file.markdown).toContain('A model of two readers, not real people');
+    for (const secret of ['ada@example.com', '555-0134', 'Ada']) expect(file.markdown).not.toContain(secret);
+  });
+
   it('builds the next milestone on the version the last one made, and keeps what is done when the variant is chosen again', async () => {
     const { version } = await api.completeMilestone({ additionId: 'a2', line: 'Sales dashboard from public retail data (Tableau Public)' });
     expect(version.text).toContain('PROJECTS\n- Sales dashboard from public retail data (Tableau Public)');

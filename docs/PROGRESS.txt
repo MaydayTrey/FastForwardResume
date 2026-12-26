@@ -1569,3 +1569,42 @@ Requirement names are matched across listings (Sprint 4)
     company was made a choice of rival. Merged to main.
   - Remaining: RR-17, RR-35, RR-43, RR-44 (Should); RR-33, RR-34,
     RR-39, RR-54 (Could); 42 points. Sprint 12 to be agreed first.
+
+25 Dec 2026 - Sprint 12 agreed and built: form filling, mentor export
+  - The owner chose Sprint 12: the RR-43 spike, RR-44 if the spike held
+    up, and the RR-34 mentor export. 14 points.
+  - Spike (docs/spikes/RR-43-form-filling.md): of the four approaches in
+    spec 5.3, a browser extension acting on the person's click was
+    chosen. A scripted browser was rejected (it is what "automated
+    means" clauses are aimed at, and getting past bot defences would
+    mean disguising the app); an AI browser agent was rejected for now
+    (cost per application, wrong entries, and it would send the saved
+    factual answers to a model). The copy-and-paste kit stays as the
+    fallback. The terms evidence found was thin and mostly secondary;
+    the spike says so and the choice is to be reviewed before any
+    hosted or published version.
+  - Concept change: until now the app filled in nothing. It now fills a
+    form the person has open, on their click, for them to review. It
+    still submits nothing, and "unattended submission" stays a
+    won't-have.
+  - Built (RR-44): apps/extension, an unpacked Chrome or Edge extension.
+    It sends the form's field labels to the local app; the core decides
+    the values by rule with no model (apply/formFill.ts). It never
+    presses a button on the page, never attaches a file, never
+    overwrites a field already filled, and leaves demographic
+    questions, agreements, signatures and page-drawn drop-downs to the
+    person, listing each with the reason. Workday is not targeted.
+  - The local server refused every outside origin. It now admits the
+    helper on two routes only (/api/extension/fill and
+    /api/extension/listing) and only with a pairing code shown on the
+    Setup page (apply/pairing.ts); a new code ends the old one.
+  - "Save this listing" (RR-43): the page being viewed goes through the
+    paste intake. The app fetches nothing.
+  - Built (RR-34): the Roadmap page downloads the top three variants for
+    a mentor or recruiter, each labelled hypothetical, with questions
+    for the reviewer, and no resume or contact details. Local.
+  - Nothing new leaves the computer, so the privacy notice is unchanged
+    (version 16). Spec 0.12. 368 tests pass.
+  - Checked: matching rules by unit test; the page functions on a
+    practice form (apps/extension/test-form.html). Not checked: the
+    extension loaded in a real browser, or any real employer's form.

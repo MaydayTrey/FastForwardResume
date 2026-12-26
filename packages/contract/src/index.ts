@@ -28,6 +28,8 @@ import {
   ArrangementSchema,
   ApplicantDetailsSchema,
   ApplicationKitSchema,
+  FormFieldSchema,
+  FormFillPlanSchema,
   InvestmentPlanRecordSchema,
   InvestmentPlanSchema,
   KitQuestionIdSchema,
@@ -370,6 +372,7 @@ export const contract = {
   removeCustomVariant: route('DELETE', '/api/roadmap/custom', z.object({ variantId: z.string().max(40) }).strict(), RoadmapSchema),
   proposeAlternatives: route('POST', '/api/roadmap/alternatives', z.object({ additionId: z.string().max(40) }).strict(), z.object({ roadmap: RoadmapSchema, added: z.number().int().nonnegative(), rewritten: z.number().int().nonnegative().default(0), reused: z.boolean() })),
   completeMilestone: route('POST', '/api/roadmap/complete', z.object({ additionId: z.string().max(40), line: z.string().max(400) }).strict(), z.object({ roadmap: RoadmapSchema, version: ResumeVersionSchema })),
+  exportForMentor: route('GET', '/api/roadmap/mentor-export', NoInput, RoadmapExportSchema),
   exportRoadmap: route('POST', '/api/roadmap/export', z.object({ variantId: z.string().max(40) }).strict(), RoadmapExportSchema),
   // Tailoring a resume to one listing (RR-45)
   tailorResume: route('POST', '/api/tailor', z.object({ listingId: z.uuid() }).strict(), TailoredResumeSchema),
@@ -385,6 +388,10 @@ export const contract = {
   saveInvestmentPlan: route('PUT', '/api/plan', InvestmentPlanSchema, InvestmentPlanRecordSchema),
 
   // M7 Application kit (RR-41, RR-42)
+  // RR-44, RR-43: the browser helper. The pairing route is for the app's own pages; the other two are the only ones the helper may call.
+  getHelperPairing: route('POST', '/api/extension/pairing', z.object({ renew: z.boolean().default(false) }).strict(), z.object({ code: z.string() })),
+  planFormFill: route('POST', '/api/extension/fill', z.object({ url: z.string().max(2000), fields: z.array(FormFieldSchema).max(300) }).strict(), FormFillPlanSchema),
+  saveViewedListing: route('POST', '/api/extension/listing', z.object({ url: z.string().max(2000), title: z.string().max(400), text: z.string().max(200_000) }).strict(), z.object({ saved: z.boolean(), duplicate: z.boolean(), title: z.string(), company: z.string() })),
   getApplicantDetails: route('GET', '/api/applicant', NoInput, ApplicantDetailsSchema),
   saveApplicantDetails: route('PUT', '/api/applicant', ApplicantDetailsSchema, ApplicantDetailsSchema),
   getKit: route('POST', '/api/kit', z.object({ listingId: z.uuid() }).strict(), ApplicationKitSchema),

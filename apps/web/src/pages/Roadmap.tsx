@@ -99,6 +99,11 @@ function download(fileName: string, text: string) {
   a.click();
   URL.revokeObjectURL(url);
 }
+const exportForMentor = async () => {
+  const file = await api.exportForMentor({});
+  download(file.fileName, file.markdown);
+};
+
 const exportVariant = async (variantId: string) => {
   const file = await api.exportRoadmap({ variantId });
   download(file.fileName, file.markdown);
@@ -660,6 +665,9 @@ export function RoadmapPage({ keyConfigured }: { keyConfigured: boolean | undefi
 
           <section className="card">
             <h2>Variants <span className="count">{shown.length === roadmap.variants.length ? roadmap.variants.length : `${shown.length} of ${roadmap.variants.length}`}</span></h2>
+            <p className="fine noprint">
+              Want a second opinion? <button type="button" className="link" onClick={() => void exportForMentor()}>Download the top {Math.min(3, roadmap.variants.length)} for a mentor or recruiter (.md)</button>. Every line in it is labelled hypothetical, and it holds no resume or contact details. It is made on this computer; sending it is up to you.
+            </p>
             <div className="narrow noprint">
               <label className="field hours">
                 <span>Hours I am willing to invest: <strong>{limit.toLocaleString()}</strong> of {roadmap.budgetHours.toLocaleString()} (about {Math.ceil(limit / roadmap.hoursPerWeek)} weeks at {roadmap.hoursPerWeek} a week)</span>

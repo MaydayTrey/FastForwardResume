@@ -23,6 +23,7 @@ import {
   proposeAlternatives,
   completeMilestone,
   exportRoadmap,
+  exportForMentor,
   tailorResume,
   saveTailoredVersion,
   getListingFreshness,
@@ -58,6 +59,10 @@ import {
   runProbe,
   getHiredBaseline,
   runHiredBaseline,
+  newPairingCode,
+  pairingCode,
+  planFillForPage,
+  saveViewedPage,
   getCompanyPeople,
   runCompanyPeople,
   getCompanyView,
@@ -113,6 +118,7 @@ import {
   uploadResume,
 } from '@ffr/core';
 import type {
+  PairingDeps,
   AnalysisDeps,
   KitDeps,
   KitRepository,
@@ -157,6 +163,8 @@ export interface RequestContext {
 export interface Dependencies {
   /** Needed to keep more than one person; without it the installation has one. */
   owners?: OwnerRepository;
+  /** RR-44: the pairing code for the browser helper. Without it the helper cannot be paired. */
+  pairing?: PairingDeps;
   settings: SettingsRepository;
   secrets: SecretStore;
   resumes: ResumeRepository;
@@ -445,6 +453,7 @@ export function createHandlers(deps: Dependencies): Handlers<RequestContext> {
     removeCustomVariant: ({ variantId }, { owner }) => removeCustomVariant(analysisDeps, owner.id, variantId),
     proposeAlternatives: ({ additionId }, { owner }) => proposeAlternatives(analysisDeps, modelDeps, owner.id, additionId),
     completeMilestone: (input, { owner }) => completeMilestone({ ...analysisDeps, versions: deps.versions, newId: deps.newId }, owner.id, input),
+    exportForMentor: (_input, { owner }) => exportForMentor(analysisDeps, owner.id),
     exportRoadmap: ({ variantId }, { owner }) => exportRoadmap(analysisDeps, owner.id, variantId),
     tailorResume: ({ listingId }, { owner }) => tailorResume({ ...versionDeps, listings: deps.listings }, modelDeps, owner.id, listingId),
     saveTailoredVersion: (input, { owner }) => saveTailoredVersion({ ...versionDeps, listings: deps.listings }, owner.id, input),
@@ -457,6 +466,16 @@ export function createHandlers(deps: Dependencies): Handlers<RequestContext> {
     getInvestmentPlan: (_input, { owner }) => getInvestmentPlan(kitDeps, owner.id),
     saveInvestmentPlan: (input, { owner }) => saveInvestmentPlan(kitDeps, owner.id, input),
 
+    getHelperPairing: async ({ renew }) => {
+      if (!deps.pairing) throw new CoreError('invalid_settings', 'The browser helper is not available in this setup.');
+      return { code: renew ? await newPairingCode(deps.pairing) : await pairingCode(deps.pairing) };
+    },
+    // Local and by rule: the form's labels in, the values to place out. No model, nothing sent on.
+    planFormFill: (input, { owner }) => planFillForPage(kitDeps, owner.id, input),
+    saveViewedListing: async (input, { owner }) => {
+      const { listing, duplicate } = await saveViewedPage(listingDeps, owner.id, input);
+      return { saved: listing !== null, duplicate, title: listing?.title ?? '', company: listing?.company ?? '' };
+    },
     getApplicantDetails: (_input, { owner }) => getApplicantDetails(kitDeps, owner.id),
     saveApplicantDetails: (input, { owner }) => saveApplicantDetails(kitDeps, owner.id, input),
     getKit: ({ listingId }, { owner }) => getKit(kitDeps, owner.id, listingId),

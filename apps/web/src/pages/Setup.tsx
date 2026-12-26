@@ -34,6 +34,7 @@ export function SetupPage({ onKeyChange }: { onKeyChange: (configured: boolean) 
           <>
             <NoticeCard notice={notice} onChange={setNotice} />
             <KeyCard status={key} unlocked={notice.acknowledgedAt !== null} onChange={changeKey} />
+            <HelperCard />
             <StatusCard status={status} />
           </>
         )}
@@ -178,6 +179,49 @@ function KeyCard(props: { status: ApiKeyStatus; unlocked: boolean; onChange: (s:
         full and never stored in the database. Only the format is checked when you save; the
         provider checks the key itself the first time it is used.
       </p>
+    </section>
+  );
+}
+
+/** RR-44: pairing the browser helper that fills application forms for review. */
+function HelperCard() {
+  const [code, setCode] = useState<string>();
+  const [note, setNote] = useState<string>();
+  const [error, setError] = useState<string>();
+  const get = (renew: boolean) => {
+    setError(undefined);
+    api.getHelperPairing({ renew })
+      .then((r) => { setCode(r.code); setNote(renew ? 'New code made. The old one no longer works: paste this one into the helper.' : undefined); })
+      .catch((err) => setError(message(err)));
+  };
+  const copy = () => {
+    if (!code) return;
+    navigator.clipboard.writeText(code).then(() => setNote('Copied. Paste it into the helper under “Pairing”.'), () => setNote('Could not copy: select the code and copy it yourself.'));
+  };
+  return (
+    <section className="card">
+      <h2>Browser helper</h2>
+      <p>
+        A small browser extension that fills the application form in front of you from your profile and saved answers, for you to review. It acts only when you
+        press its button, never presses a button on the page, and never submits: you read every field and submit yourself. It can also save the listing you are viewing.
+      </p>
+      <ol>
+        <li>In Chrome or Edge open <code>chrome://extensions</code>, switch on Developer mode, choose “Load unpacked” and pick the folder <code>apps/extension</code> of this app.</li>
+        <li>Show the pairing code below and copy it.</li>
+        <li>Click the helper’s icon, open “Pairing”, paste the code and save.</li>
+      </ol>
+      <p className="fine">The code lets the helper, and nothing else, ask this app for the values to place. Treat it like a password; make a new one if it may have been seen.</p>
+      {code ? (
+        <p><code style={{ wordBreak: 'break-all' }}>{code}</code></p>
+      ) : null}
+      <div>
+        {!code && <button type="button" className="secondary" onClick={() => get(false)}>Show pairing code</button>}
+        {code && <button type="button" onClick={copy}>Copy code</button>}{' '}
+        {code && <button type="button" className="secondary" onClick={() => setCode(undefined)}>Hide</button>}{' '}
+        {code && <button type="button" className="link" onClick={() => { if (window.confirm('Make a new code? The helper will stop working until you paste the new one into it.')) get(true); }}>Make a new code</button>}
+      </div>
+      {note && <p className="fine" role="status">{note}</p>}
+      {error && <p className="error" role="alert">{error}</p>}
     </section>
   );
 }

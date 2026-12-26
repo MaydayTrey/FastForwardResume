@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>FastForwardResume helper</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <h1>FastForwardResume</h1>
+  <p class="fine">Fills the form on this page from your profile for you to review. It never presses a button on the page and never submits.</p>
+  <div class="row">
+    <button id="fill" type="button">Fill this form</button>
+    <button id="save" type="button" class="secondary">Save this listing</button>
+  </div>
+  <div id="out" role="status" aria-live="polite"></div>
+  <details id="setup">
+    <summary>Pairing</summary>
+    <label>Pairing code, from the app's Setup page
+      <input id="code" type="password" autocomplete="off" spellcheck="false">
+    </label>
+    <label>Where the app runs
+      <input id="base" type="text" value="http://127.0.0.1:4310">
+    </label>
+    <button id="pair" type="button" class="secondary">Save</button>
+  </details>
+  <script src="popup.js"></script>
+</body>
+</html>

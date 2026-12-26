@@ -520,6 +520,56 @@ export function roadmapMarkdown(roadmap: Roadmap, variantId: string): RoadmapExp
   return { fileName: `${plan ? 'plan' : 'variant'}-${slug}.md`, markdown: out.join('\n') };
 }
 
+/** How many variants go to an outside reviewer: enough to compare, few enough to read. */
+export const MENTOR_VARIANTS = 3;
+
+/**
+ * RR-34: the top variants written out for a mentor or recruiter to comment on.
+ * Made on this computer. Everything in it is labelled hypothetical; it holds
+ * the lines each variant would add, never the resume or any contact detail,
+ * and an illustrative figure is never shown as a result.
+ */
+export function mentorMarkdown(roadmap: Roadmap, today: string): RoadmapExport {
+  // Best first, as the roadmap keeps them; the chosen one is always among them.
+  const chosen = roadmap.variants.find((v) => v.id === roadmap.chosenId);
+  const top = roadmap.variants.slice(0, MENTOR_VARIANTS);
+  if (chosen && !top.includes(chosen)) top.splice(MENTOR_VARIANTS - 1, 1, chosen);
+  if (top.length === 0) throw new CoreError('roadmap_not_ready', 'Build the variants first.');
+  const said = (v: { readings: Variant['readings'] }) => (v.readings.length ? v.readings.map((r) => `${r.lens === 'recruiter' ? 'recruiter' : 'hiring manager'} ${r.verdict === 'advance' ? 'would advance' : 'would reject'}`).join(', ') : 'not read');
+  const out = [
+    `# Feedback request: ways to strengthen a resume for ${roadmap.title}`,
+    '',
+    `**Hypothetical.** Nothing below has been done yet. These are ${top.length === 1 ? 'one option' : `${top.length} options`} for what to add to a resume over the coming months, drawn up on ${today} from job listings for this role. Every line is a plan, and a gap written as [number] is a result that does not exist yet. Please do not treat any of it as a record of experience.`,
+    '',
+    `Time available: ${roadmap.budgetHours} hours (${roadmap.hoursPerWeek} a week for ${roadmap.weeks} weeks).`,
+    `The resume as it stands shows ${percent(roadmap.current.score.coverage)} of what the listings ask for.`,
+    '',
+    '## What I would like your view on',
+    '',
+    '1. Which option would you choose, and why?',
+    '2. Is anything here not worth the hours, or unrealistic in the time?',
+    '3. What is missing that you would expect to see for this role?',
+    '4. Would the planned lines, once true, read as credible to you?',
+  ];
+  top.forEach((v, i) => {
+    out.push('', `## Option ${i + 1}: ${v.name}${v.id === roadmap.chosenId ? ' (the one I am leaning towards)' : ''} (hypothetical)`, '', v.rationale, '', `- Hours: ${v.totalHours}`, `- Estimate: would show ${percent(v.score.coverage)} of what the listings ask for`, `- A model of two readers, not real people: ${said(v)}`, '', 'Planned additions:', '');
+    // A milestone recorded complete is the one thing here that is not hypothetical, and is said so.
+    const done = new Set(v.id === roadmap.chosenId ? (roadmap.plan?.milestones ?? []).filter((m) => m.completedAt).map((m) => m.additionId) : []);
+    for (const a of v.additions) out.push(`- **${a.name}** (${FIELD_NAMES[a.field]}, ${a.effortHours} hours, ${done.has(a.id) ? 'already done' : 'planned'})`, `  ${done.has(a.id) ? 'Adds' : 'Would add'} the line: ${a.line}`);
+    const against = v.readings.flatMap((r) => r.reasons.filter((x) => x.weighs === 'against').map((x) => x.point));
+    const unique = [...new Set(against)].slice(0, 4);
+    if (unique.length > 0) out.push('', 'Doubts the modelled readers still had:', '', ...unique.map((p) => `- ${p}`));
+  });
+  out.push('', '---', 'Hypothetical plans for outside review. The estimates are made by rule and by a model from the listings collected; they are not predictions of an employer\'s decision.');
+  return { fileName: `feedback-request-${today}.md`, markdown: out.join('\n') };
+}
+
+export async function exportForMentor(deps: RoadmapDeps, ownerId: OwnerId): Promise<RoadmapExport> {
+  const roadmap = await stored(deps, ownerId);
+  if (!roadmap) throw new CoreError('roadmap_not_ready', 'Build the variants first.');
+  return mentorMarkdown(roadmap, deps.clock().toISOString().slice(0, 10));
+}
+
 export async function exportRoadmap(deps: RoadmapDeps, ownerId: OwnerId, variantId: string): Promise<RoadmapExport> {
   const roadmap = await stored(deps, ownerId);
   if (!roadmap) throw new CoreError('roadmap_not_ready', 'Build the variants first.');

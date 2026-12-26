@@ -94,6 +94,23 @@ async function store(deps: ListingDeps, ownerId: OwnerId, input: ListingInput): 
   return listing;
 }
 
+/**
+ * RR-43: save the listing on the page the person is viewing. The browser
+ * helper sends the page's title, address and visible text; the fields are
+ * guessed by rule as for pasted text. The app fetches nothing.
+ */
+export async function saveViewedPage(deps: ListingDeps, ownerId: OwnerId, page: { url: string; title: string; text: string }): Promise<{ listing: Listing | null; duplicate: boolean }> {
+  const guess = draftListingFromText(page.text);
+  // A page title is usually "Job title - Company" or "Job title at Company".
+  const [first, ...rest] = page.title.split(/\s+[-|–—@]\s+|\s+at\s+/i).map((p) => p.trim()).filter(Boolean);
+  const title = (guess.title || first || '').slice(0, 160);
+  const company = (guess.company || rest[0] || '').slice(0, 160);
+  if (title.length < 2 || company === '') throw new CoreError('invalid_listing', 'The job title or the company could not be read from this page. Add it by pasting on the Listings page, where you can correct the fields.');
+  const input = ListingInputSchema.parse({ title, company, link: /^https?:\/\//i.test(page.url) ? page.url.slice(0, 600) : '', location: guess.location, arrangement: guess.arrangement, text: page.text.slice(0, MAX_LISTING_TEXT), origin: 'pasted', sourceFileName: '' });
+  const stored = await store(deps, ownerId, { ...input, text: normaliseText(input.text) });
+  return stored === 'duplicate' ? { listing: null, duplicate: true } : { listing: stored, duplicate: false };
+}
+
 /** RR-9: save a listing the user has checked. */
 export async function addListing(deps: ListingDeps, ownerId: OwnerId, rawInput: ListingInput): Promise<Listing> {
   const input = ListingInputSchema.parse(rawInput);
