@@ -94,12 +94,12 @@ const RECRUITER = { verdict: 'advance', summary: 'Clear match for an analyst int
 const MANAGER = { verdict: 'reject', summary: 'One short internship and no project of their own. I would want to see independent work.', reasons: [{ weighs: 'against', point: 'No project shows independent work.', evidence: 'There is no Projects section.' }] };
 const ADDITIONS = {
   additions: [
-    { field: 'certification', name: 'Tableau Desktop Specialist', what: 'Study for and sit the Tableau Desktop Specialist exam.', effortHours: 40, prerequisites: ['', 'Basic Tableau'], covers: ['g3'] },
-    { field: 'project', name: 'Sales dashboard from public retail data', what: 'Build and publish a dashboard.', effortHours: 30, prerequisites: [], covers: ['g4', 'g4', 'g99'] },
-    { field: 'work_experience', name: 'Analyst internship', what: 'Hold a second internship.', effortHours: 400, prerequisites: [], covers: ['g2'] },
-    { field: 'skill', name: 'Invented', what: 'Rests on nothing asked for.', effortHours: 10, prerequisites: [], covers: ['g77'] },
-    { field: 'bachelors', name: 'Finish the degree', what: 'Complete the BS.', effortHours: 3000, prerequisites: [], covers: ['g1'] },
-    { field: 'skill', name: 'Year of part-time analysis work', what: 'Too large for the plan.', effortHours: 5000, prerequisites: [], covers: ['g2'] },
+    { field: 'certification', name: 'Tableau Desktop Specialist', what: 'Study for and sit the Tableau Desktop Specialist exam.', effortHours: 40, prerequisites: ['', 'Basic Tableau'], answers: [], covers: ['g3'] },
+    { field: 'project', name: 'Sales dashboard from public retail data', what: 'Build and publish a dashboard.', effortHours: 30, prerequisites: [], answers: [], covers: ['g4', 'g4', 'g99'] },
+    { field: 'work_experience', name: 'Analyst internship', what: 'Hold a second internship.', effortHours: 400, prerequisites: [], answers: [], covers: ['g2'] },
+    { field: 'skill', name: 'Invented', what: 'Rests on nothing asked for.', effortHours: 10, prerequisites: [], answers: [], covers: ['g77'] },
+    { field: 'bachelors', name: 'Finish the degree', what: 'Complete the BS.', effortHours: 3000, prerequisites: [], answers: [], covers: ['g1'] },
+    { field: 'skill', name: 'Year of part-time analysis work', what: 'Too large for the plan.', effortHours: 5000, prerequisites: [], answers: [], covers: ['g2'] },
   ],
 };
 const RIVAL = {
@@ -115,7 +115,7 @@ const RIVAL = {
 };
 const CONSENSUS = { verdict: 'advance', statement: 'We would not interview on this resume. The internship is relevant but there is no independent work.', settled: 'The hiring manager\'s point about independent work outweighed the tidy first impression.', strengths: ['A relevant internship with a number attached.', ''], concerns: ['No project of their own.'], change: 'Add one project built alone and say what it does.' };
 const VARIANTS = {
-  lines: [{ id: 'a1', line: 'Tableau Desktop Specialist (certified)' }, { id: 'a2', line: 'Sales dashboard built from public retail data, published' }, { id: 'a99', line: 'never proposed' }],
+  lines: [{ id: 'a1', line: 'Tableau Desktop Specialist (certified)', readAs: '' }, { id: 'a2', line: 'Sales dashboard built from public retail data, published', readAs: '' }, { id: 'a99', line: 'never proposed', readAs: '' }],
   variants: [
     { name: 'Credential and proof', rationale: 'Both the certificate and a project.', additionIds: ['a1', 'a2'] },
     { name: 'The same again', rationale: 'A repeat that must be dropped.', additionIds: ['a2', 'a1', 'a1'] },

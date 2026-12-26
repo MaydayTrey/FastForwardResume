@@ -44,7 +44,7 @@ describe('repositories', () => {
 
     expect(await owners.findFirst()).toBeUndefined();
     await owners.create(OWNER);
-    expect(await owners.findFirst()).toEqual(OWNER);
+    expect(await owners.findFirst()).toMatchObject(OWNER);
 
     expect(await settings.get(OWNER.id, 'k')).toBeUndefined();
     await settings.set(OWNER.id, 'k', { a: 1 }, NOW);
@@ -78,7 +78,7 @@ describe('persistence (RR-1)', () => {
     await first.close();
 
     const second = await openDatabase(join(dir, 'pg'));
-    expect(await createOwnerRepository(second.db).findFirst()).toEqual(OWNER);
+    expect(await createOwnerRepository(second.db).findFirst()).toMatchObject(OWNER);
     expect(await createSettingsRepository(second.db).get(OWNER.id, 'k')).toBe('kept');
     await second.close();
   });

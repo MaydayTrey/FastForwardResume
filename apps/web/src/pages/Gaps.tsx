@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { FocusPicker } from './FocusPicker';
 import { HiredBaseline } from './HiredBaseline.tsx';
+import { FixFirst } from './FixFirst.tsx';
 import type { AdditionField, AnalysisStep, Competition, HiredBaselineState, RivalArea, RivalComparison, Coverage, GapAnalysis, GapAnalysisStatus, KnockoutCheck, KnockoutTopic, Lens, LensReading, Consensus as ConsensusRecord } from '@ffr/contract';
 import { api } from '../api.ts';
 import { message, when } from '../util.ts';
@@ -11,7 +12,8 @@ const STEPS: { step: AnalysisStep; doing: string; name: string }[] = [
   { step: 'recruiter', doing: 'Reading it as a recruiter', name: 'the recruiter reading' },
   { step: 'hiring_manager', doing: 'Reading it as a hiring manager', name: 'the hiring manager reading' },
   { step: 'consensus', doing: 'The two readers are conferring on a joint verdict', name: 'the joint verdict' },
-  { step: 'additions', doing: 'Working out additions worth considering', name: 'the additions' },
+  { step: 'objections', doing: 'Sorting what the readers held against it into what you can fix', name: 'the fix-first list' },
+  { step: 'additions', doing: 'Working out additions that answer the readers and the listings', name: 'the additions' },
   { step: 'rival', doing: 'Sketching a typical rival and comparing you with them', name: 'the rival comparison' },
 ];
 const AREAS: Record<RivalArea, string> = { skills: 'Skills the listings ask for', experience: 'Experience', projects: 'Projects', education: 'Education', results: 'Evidence of results' };
@@ -528,6 +530,8 @@ export function GapsPage({ keyConfigured }: { keyConfigured: boolean | undefined
         </section>
       )}
 
+      {analysis?.objections && <FixFirst analysis={analysis} onChange={(next) => setStatus((s) => (s ? { ...s, analysis: next } : s))} />}
+
       {analysis?.rival && (
         <section className="card breakout">
           <h2>You against a typical rival <span className={`status ${analysis.rival.winner === 'you' ? 'verdict-advance' : 'verdict-reject'}`}>{analysis.rival.winner === 'you' ? 'You would be picked' : 'The rival would be picked'}</span></h2>
@@ -545,7 +549,7 @@ export function GapsPage({ keyConfigured }: { keyConfigured: boolean | undefined
         <section className="card">
           <h2>Additions worth considering <span className="count">{analysis.additions.items.length}</span></h2>
           <p className="fine">
-            Things you could go and do, after which a true new line could go on your resume. Only the parts you switched on in your <a href="#plan">Plan</a> appear:{' '}
+            Things you could go and do, after which a true new line could go on your resume. They are aimed first at what the readers held against it, then at what the listings ask for. Only the parts you switched on in your <a href="#plan">Plan</a> appear:{' '}
             {analysis.additions.fields.map((f) => FIELDS[f]).join(', ') || 'none'}. Your plan allows {analysis.additions.budgetHours.toLocaleString()} hours. The hours are estimates. Most worthwhile first.
           </p>
           {analysis.additions.items.length === 0 && <p>Nothing to propose: either your resume already shows what the listings ask for, or no part of the resume is switched on in your plan.</p>}
@@ -557,14 +561,22 @@ export function GapsPage({ keyConfigured }: { keyConfigured: boolean | undefined
                 <p>{a.what}</p>
                 {!a.fitsBudget && <p className="error">More than your plan’s {analysis.additions!.budgetHours.toLocaleString()} hours.</p>}
                 <p className="fine"><strong>Needs first:</strong> {a.prerequisites.length > 0 ? a.prerequisites.join('; ') : 'nothing'}</p>
-                <div className="asks">
-                  <p className="fine"><strong>Listings asking</strong></p>
-                  <ul className="plain">
-                    {a.evidence.map((e) => (
-                      <li key={e.key}><span className="ask-share">{pct(e.share)}</span> {e.name} <span className="fine">· {e.listings} listing{e.listings === 1 ? '' : 's'}{e.required > 0 ? `, ${e.required} require it` : ''}</span></li>
-                    ))}
-                  </ul>
-                </div>
+                {a.answers.length > 0 && (
+                  <div className="asks answers">
+                    <p className="fine"><strong>Answers the readers</strong></p>
+                    <ul className="plain">{a.answers.map((point) => <li key={point}>{point}</li>)}</ul>
+                  </div>
+                )}
+                {a.evidence.length > 0 && (
+                  <div className="asks">
+                    <p className="fine"><strong>Listings asking</strong></p>
+                    <ul className="plain">
+                      {a.evidence.map((e) => (
+                        <li key={e.key}><span className="ask-share">{pct(e.share)}</span> {e.name} <span className="fine">· {e.listings} listing{e.listings === 1 ? '' : 's'}{e.required > 0 ? `, ${e.required} require it` : ''}</span></li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
               </li>
             ))}
           </ol>

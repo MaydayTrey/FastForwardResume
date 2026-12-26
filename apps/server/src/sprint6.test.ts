@@ -94,12 +94,12 @@ const RECRUITER = { verdict: 'advance', summary: 'Clear match for an analyst int
 const MANAGER = { verdict: 'reject', summary: 'One short internship and no project of their own. I would want to see independent work.', reasons: [{ weighs: 'against', point: 'No project shows independent work.', evidence: 'There is no Projects section.' }] };
 const ADDITIONS = {
   additions: [
-    { field: 'certification', name: 'Tableau Desktop Specialist', what: 'Study for and sit the Tableau Desktop Specialist exam.', effortHours: 40, prerequisites: ['', 'Basic Tableau'], covers: ['g3'] },
-    { field: 'project', name: 'Sales dashboard from public retail data', what: 'Build and publish a dashboard.', effortHours: 30, prerequisites: [], covers: ['g4', 'g4', 'g99'] },
-    { field: 'work_experience', name: 'Analyst internship', what: 'Hold a second internship.', effortHours: 400, prerequisites: [], covers: ['g2'] },
-    { field: 'skill', name: 'Invented', what: 'Rests on nothing asked for.', effortHours: 10, prerequisites: [], covers: ['g77'] },
-    { field: 'bachelors', name: 'Finish the degree', what: 'Complete the BS.', effortHours: 3000, prerequisites: [], covers: ['g1'] },
-    { field: 'skill', name: 'Year of part-time analysis work', what: 'Too large for the plan.', effortHours: 5000, prerequisites: [], covers: ['g2'] },
+    { field: 'certification', name: 'Tableau Desktop Specialist', what: 'Study for and sit the Tableau Desktop Specialist exam.', effortHours: 40, prerequisites: ['', 'Basic Tableau'], answers: [], covers: ['g3'] },
+    { field: 'project', name: 'Sales dashboard from public retail data', what: 'Build and publish a dashboard.', effortHours: 30, prerequisites: [], answers: [], covers: ['g4', 'g4', 'g99'] },
+    { field: 'work_experience', name: 'Analyst internship', what: 'Hold a second internship.', effortHours: 400, prerequisites: [], answers: [], covers: ['g2'] },
+    { field: 'skill', name: 'Invented', what: 'Rests on nothing asked for.', effortHours: 10, prerequisites: [], answers: [], covers: ['g77'] },
+    { field: 'bachelors', name: 'Finish the degree', what: 'Complete the BS.', effortHours: 3000, prerequisites: [], answers: [], covers: ['g1'] },
+    { field: 'skill', name: 'Year of part-time analysis work', what: 'Too large for the plan.', effortHours: 5000, prerequisites: [], answers: [], covers: ['g2'] },
   ],
 };
 const RIVAL = {
@@ -114,6 +114,7 @@ const RIVAL = {
   summary: 'The rival, narrowly. Both have one internship, but the rival can show a project.',
 };
 const CONSENSUS = { verdict: 'advance', statement: 'We would not interview on this resume. The internship is relevant but there is no independent work.', settled: 'The hiring manager\'s point about independent work outweighed the tidy first impression.', strengths: ['A relevant internship with a number attached.', ''], concerns: ['No project of their own.'], change: 'Add one project built alone and say what it does.' };
+const ROLE_SUMMARY = { summary: 'Turns raw records into reports that people in the business use to decide things.', dayToDay: ['Write SQL queries to pull data', 'Build and update dashboards'], requirements: ['Often a degree in a quantitative subject, in progress for an internship', 'SQL'] };
 const reply = (request: ModelRequest): unknown =>
   request.system.startsWith('You read one US job listing') ? LISTING_REQUIREMENTS
   : request.system.startsWith('You check a resume') ? MATCH
@@ -121,6 +122,7 @@ const reply = (request: ModelRequest): unknown =>
   : request.system.startsWith('You are the hiring manager') ? MANAGER
   : request.system.startsWith('You help a job seeker see') ? (request.prompt.includes('<hired') ? { ...RIVAL, typical: [RIVAL.rival.experience[0], 'A line the rival does not have'] } : RIVAL)
   : request.system.startsWith('Two people who have each read') ? CONSENSUS
+  : request.system.startsWith('You explain a job to someone') ? ROLE_SUMMARY
   : ADDITIONS;
 const step = async (input: Parameters<typeof api.runAnalysisStep>[0]) => (await api.runAnalysisStep(input)).analysis;
 const sentTo = (start: string) => modelRequests.filter((r) => r.system.startsWith(start));
@@ -384,6 +386,26 @@ describe('the joint verdict', () => {
 
   it('is cleared when a reader reads again at another setting', async () => {
     expect((await step({ step: 'recruiter', competition: 'high' })).consensus).toBeNull();
+  });
+});
+
+describe('RR-8 a plain summary of the role', () => {
+  it('is written from the title, level and type alone, kept, and not shown once the target changes', async () => {
+    const target = (await api.getTarget({})).target!;
+    expect((await api.getRoleSummary({})).summary).toBeNull();
+    const { summary } = await api.writeRoleSummary({});
+    expect(summary).toMatchObject({ ...ROLE_SUMMARY, title: target.title, level: target.level, employmentType: target.employmentType });
+    const sent = sentTo('You explain a job to someone').at(-1)!.prompt;
+    expect(sent.split('\n')).toHaveLength(3);
+    expect(sent).toContain(`Role: ${target.title}`);
+    expect(sent).not.toMatch(/Ada|@|resume/i);
+    expect((await api.getRoleSummary({})).summary).toMatchObject(ROLE_SUMMARY);
+    // Another level is another job to describe.
+    const { title, employmentType, arrangements, location } = target;
+    await api.saveTarget({ title, level: target.level === 'senior' ? 'mid' : 'senior', employmentType, arrangements, location });
+    expect((await api.getRoleSummary({})).summary).toBeNull();
+    await api.saveTarget({ title, level: target.level, employmentType, arrangements, location });
+    expect((await api.getRoleSummary({})).summary).toMatchObject(ROLE_SUMMARY);
   });
 });
 

@@ -5,7 +5,7 @@ import { api } from '../api.ts';
 import { message, when } from '../util.ts';
 
 /** RR-26: keep named versions of the real resume. Shown on the Resume page. */
-export function VersionsCard({ resume }: { resume: Resume | null }) {
+export function VersionsCard({ resume, onUse }: { resume: Resume | null; onUse?: (resume: Resume) => void }) {
   const [versions, setVersions] = useState<ResumeVersion[]>();
   const [name, setName] = useState('');
   const [milestone, setMilestone] = useState('');
@@ -60,7 +60,8 @@ export function VersionsCard({ resume }: { resume: Resume | null }) {
       </h2>
       <p>
         Save the confirmed text as a named version. When you log an application you choose the version you sent, and an
-        exact copy is kept with it.
+        exact copy is kept with it. “Use this resume” goes back to the resume a version came from: its text above and
+        its details on the Profile page return as you left them.
       </p>
       {canCreate ? (
         <form className="grid" onSubmit={create}>
@@ -96,9 +97,35 @@ export function VersionsCard({ resume }: { resume: Resume | null }) {
                     {v.milestone && ` · ${v.milestone}`}
                   </p>
                 </div>
-                <button type="button" className="secondary" aria-expanded={open === v.id} onClick={() => toggle(v)}>
-                  {open === v.id ? 'Close' : 'View or edit'}
-                </button>
+                <div className="row actions">
+                  {v.resumeId === resume?.id ? (
+                    <span className="badge inuse">In use</span>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      title="Make this the resume the app works from again. Its text and its profile come back as you left them."
+                      onClick={() => void run(async () => onUse?.(await api.useResumeVersion({ versionId: v.id })))}
+                    >
+                      Use this resume
+                    </button>
+                  )}
+                  <button type="button" className="secondary" aria-expanded={open === v.id} onClick={() => toggle(v)}>
+                    {open === v.id ? 'Close' : 'View or edit'}
+                  </button>
+                  <button
+                    type="button"
+                    className="secondary danger"
+                    disabled={busy}
+                    onClick={() => {
+                      if (window.confirm(`Delete the saved version “${v.name}”? Applications you already logged keep their own copy of what was sent. This cannot be undone.`)) {
+                        void run(() => api.deleteResumeVersion({ versionId: v.id }));
+                      }
+                    }}
+                  >
+                    Delete
+                  </button>
+                </div>
               </div>
               {open === v.id && draft && (
                 <div className="grid detail">

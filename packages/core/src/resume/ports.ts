@@ -14,7 +14,9 @@ export interface FileStore {
 export interface ResumeRepository {
   create(ownerId: OwnerId, resume: Resume, storedAt: string): Promise<void>;
   get(ownerId: OwnerId, id: string): Promise<Resume | undefined>;
+  /** The current resume: the one uploaded, or made current, last. */
   latest(ownerId: OwnerId): Promise<Resume | undefined>;
+  makeCurrent(ownerId: OwnerId, id: string, at: string): Promise<void>;
   updateText(ownerId: OwnerId, id: string, text: string, confirmedAt: string): Promise<void>;
 }
 

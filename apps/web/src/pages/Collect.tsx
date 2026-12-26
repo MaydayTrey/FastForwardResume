@@ -270,6 +270,18 @@ export function CollectCard({ go, onCollected }: { go: Go; onCollected: () => vo
                 <span>{s.label}{s.note && <span className="fine"> · {s.note}</span>}</span>
               </label>
             ))}
+            {/* The limit and its price belong to the paid sources only, so it sits with them and shows only when one is ticked. */}
+            {keys?.brightdata.configured && (on('linkedin') || on('indeed')) && (
+              <label className="field paid">
+                <span>{[on('linkedin') && 'LinkedIn', on('indeed') && 'Indeed'].filter(Boolean).join(' and ')} only (paid, through Bright Data): postings per job title{on('linkedin') && on('indeed') ? ', from each' : ''}</span>
+                <select value={linkedinLimit} onChange={(e) => setLinkedinLimit(Number(e.target.value) as 50 | 100 | 250)} disabled={running}>
+                  <option value="50">Up to 50 (about $0.08 a title)</option>
+                  <option value="100">Up to 100 (about $0.15 a title)</option>
+                  <option value="250">Up to 250 (about $0.38 a title)</option>
+                </select>
+                <span className="fine">The other sources are free and are read in full.</span>
+              </label>
+            )}
           </fieldset>
           <div className="line options">
             <label className="field">
@@ -290,16 +302,6 @@ export function CollectCard({ go, onCollected }: { go: Go; onCollected: () => vo
               <label className="check">
                 <input type="checkbox" checked={entryLevelToo} onChange={(e) => setEntryLevelToo(e.target.checked)} disabled={running} />
                 <span>Also keep entry-level full-time jobs, not only internships</span>
-              </label>
-            )}
-            {keys?.brightdata.configured && (
-              <label className="field">
-                <span>Postings per job title, from each site</span>
-                <select value={linkedinLimit} onChange={(e) => setLinkedinLimit(Number(e.target.value) as 50 | 100 | 250)} disabled={running}>
-                  <option value="50">Up to 50 (about $0.08 a title)</option>
-                  <option value="100">Up to 100 (about $0.15 a title)</option>
-                  <option value="250">Up to 250 (about $0.38 a title)</option>
-                </select>
               </label>
             )}
             {running ? (

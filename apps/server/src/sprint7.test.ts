@@ -94,12 +94,12 @@ const RECRUITER = { verdict: 'advance', summary: 'Clear match for an analyst int
 const MANAGER = { verdict: 'reject', summary: 'One short internship and no project of their own. I would want to see independent work.', reasons: [{ weighs: 'against', point: 'No project shows independent work.', evidence: 'There is no Projects section.' }] };
 const ADDITIONS = {
   additions: [
-    { field: 'certification', name: 'Tableau Desktop Specialist', what: 'Study for and sit the Tableau Desktop Specialist exam.', effortHours: 40, prerequisites: ['', 'Basic Tableau'], covers: ['g3'] },
-    { field: 'project', name: 'Sales dashboard from public retail data', what: 'Build and publish a dashboard.', effortHours: 30, prerequisites: [], covers: ['g4', 'g4', 'g99'] },
-    { field: 'work_experience', name: 'Analyst internship', what: 'Hold a second internship.', effortHours: 400, prerequisites: [], covers: ['g2'] },
-    { field: 'skill', name: 'Invented', what: 'Rests on nothing asked for.', effortHours: 10, prerequisites: [], covers: ['g77'] },
-    { field: 'bachelors', name: 'Finish the degree', what: 'Complete the BS.', effortHours: 3000, prerequisites: [], covers: ['g1'] },
-    { field: 'skill', name: 'Year of part-time analysis work', what: 'Too large for the plan.', effortHours: 5000, prerequisites: [], covers: ['g2'] },
+    { field: 'certification', name: 'Tableau Desktop Specialist', what: 'Study for and sit the Tableau Desktop Specialist exam.', effortHours: 40, prerequisites: ['', 'Basic Tableau'], answers: [], covers: ['g3'] },
+    { field: 'project', name: 'Sales dashboard from public retail data', what: 'Build and publish a dashboard.', effortHours: 30, prerequisites: [], answers: [], covers: ['g4', 'g4', 'g99'] },
+    { field: 'work_experience', name: 'Analyst internship', what: 'Hold a second internship.', effortHours: 400, prerequisites: [], answers: [], covers: ['g2'] },
+    { field: 'skill', name: 'Invented', what: 'Rests on nothing asked for.', effortHours: 10, prerequisites: [], answers: [], covers: ['g77'] },
+    { field: 'bachelors', name: 'Finish the degree', what: 'Complete the BS.', effortHours: 3000, prerequisites: [], answers: [], covers: ['g1'] },
+    { field: 'skill', name: 'Year of part-time analysis work', what: 'Too large for the plan.', effortHours: 5000, prerequisites: [], answers: [], covers: ['g2'] },
   ],
 };
 const RIVAL = {
@@ -115,7 +115,7 @@ const RIVAL = {
 };
 const CONSENSUS = { verdict: 'advance', statement: 'We would not interview on this resume. The internship is relevant but there is no independent work.', settled: 'The hiring manager\'s point about independent work outweighed the tidy first impression.', strengths: ['A relevant internship with a number attached.', ''], concerns: ['No project of their own.'], change: 'Add one project built alone and say what it does.' };
 const VARIANTS = {
-  lines: [{ id: 'a1', line: 'Tableau Desktop Specialist (certified)' }, { id: 'a2', line: 'Sales dashboard built from public retail data, published' }, { id: 'a99', line: 'never proposed' }],
+  lines: [{ id: 'a1', line: 'Tableau Desktop Specialist (certified)', readAs: '' }, { id: 'a2', line: 'Sales dashboard built from public retail data, published', readAs: '' }, { id: 'a99', line: 'never proposed', readAs: '' }],
   variants: [
     { name: 'Credential and proof', rationale: 'Both the certificate and a project.', additionIds: ['a1', 'a2'] },
     { name: 'The same again', rationale: 'A repeat that must be dropped.', additionIds: ['a2', 'a1', 'a1'] },
@@ -125,13 +125,39 @@ const VARIANTS = {
 };
 const ALTERNATIVES = {
   alternatives: [
-    { field: 'certification', name: 'Tableau Certified Data Analyst', what: 'Sit the longer Tableau exam.', effortHours: 80, prerequisites: [''], line: 'Tableau Certified Data Analyst', covers: ['c1', 'c1'] },
-    { field: 'masters', name: 'MS in Analytics', what: 'A field the plan has switched off.', effortHours: 60, prerequisites: [], line: 'MS Analytics', covers: ['c1'] },
-    { field: 'project', name: 'sales dashboard from public retail data', what: 'Already in the list.', effortHours: 30, prerequisites: [], line: 'Again', covers: ['c1'] },
-    { field: 'certification', name: 'A year-long diploma', what: 'Far over the hours.', effortHours: 9000, prerequisites: [], line: 'Diploma', covers: ['c1'] },
+    { field: 'certification', name: 'Tableau Certified Data Analyst', what: 'Sit the longer Tableau exam.', effortHours: 80, prerequisites: [''], line: 'Tableau Certified Data Analyst', readAs: '', covers: ['c1', 'c1'] },
+    { field: 'masters', name: 'MS in Analytics', what: 'A field the plan has switched off.', effortHours: 60, prerequisites: [], line: 'MS Analytics', readAs: '', covers: ['c1'] },
+    { field: 'project', name: 'sales dashboard from public retail data', what: 'Already in the list.', effortHours: 30, prerequisites: [], line: 'Again', readAs: '', covers: ['c1'] },
+    { field: 'certification', name: 'A year-long diploma', what: 'Far over the hours.', effortHours: 9000, prerequisites: [], line: 'Diploma', readAs: '', covers: ['c1'] },
+  ],
+  rewritten: [],
+};
+const QUOTE = 'Built weekly sales dashboards in SQL and Tableau used by forty account managers';
+const OBJECTIONS = {
+  objections: [
+    { point: 'Your dashboards line says who used them but not what changed.', quote: QUOTE, kind: 'reword', ask: 'Say what the dashboards were for.', suggestion: 'Built weekly sales dashboards in SQL and Tableau that forty account managers used to plan their calls', example: 'Built dashboards that cut reporting time by 30%' },
+    { point: 'The record cleaning gives no count.', quote: 'words that are not in the resume', kind: 'evidence', ask: 'How many records did you clean?', suggestion: 'must be dropped for evidence', example: 'Cleaned and joined 12,000 customer records' },
+    { point: 'No project shows independent work.', quote: '', kind: 'new_work', ask: 'must be dropped', suggestion: 'must be dropped', example: 'must be dropped' },
   ],
 };
+// What the additions step answers once it is sent the readers' objections: one aimed at o3 as well as a requirement, one aimed at o3 alone, one at an objection that was never raised.
+const AIMED = {
+  additions: [
+    { field: 'project', name: 'Sales dashboard from public retail data', what: 'Build and publish a dashboard, and record how many people viewed it.', effortHours: 30, prerequisites: [], answers: ['o3', 'o3', 'o77'], covers: ['g4'] },
+    { field: 'project', name: 'Churn analysis write-up', what: 'Analyse a public dataset on your own and publish the findings.', effortHours: 20, prerequisites: [], answers: ['o3'], covers: [] },
+    { field: 'project', name: 'Rests on nothing', what: 'Answers an objection nobody raised.', effortHours: 10, prerequisites: [], answers: ['o77'], covers: [] },
+  ],
+};
+const AIMED_VARIANTS = { lines: [{ id: 'a1', line: 'Sales dashboard built from public retail data, viewed by [number] people', readAs: 'Sales dashboard built from public retail data, viewed by 150 people' }, { id: 'a2', line: 'Churn analysis of a public dataset, published', readAs: '' }], variants: [{ name: 'Answer the manager', rationale: 'Both projects answer the independent-work objection.', additionIds: ['a1', 'a2'] }] };
+// A bare line is written once before a reading: the kept line with a blank, and the finished line the readers see.
+const finishedLines = (prompt: string) => ({ lines: [...prompt.matchAll(/^(\w+) \| project \|/gm)].map((m) => ({ id: m[1]!, line: 'Sales dashboard built from public retail data, published to [number] viewers', readAs: 'Sales dashboard built from public retail data, published to 40 viewers' })) });
 const reply = (request: ModelRequest): unknown =>
+  request.system.startsWith('A job seeker in the United States plans pieces of work') ? finishedLines(request.prompt)
+  :
+  request.system.startsWith('A recruiter and a hiring manager have each read one resume') ? OBJECTIONS
+  : request.system.startsWith('You plan how a job seeker') && request.prompt.includes('<objections>') ? AIMED_VARIANTS
+  : request.system.startsWith('You advise a job seeker') && request.prompt.includes('<objections>') ? AIMED
+  :
   request.system.startsWith('A job seeker in the United States is considering') ? ALTERNATIVES
   : request.system.startsWith('You plan how a job seeker') ? VARIANTS
   // The hiring manager is won over only by a resume that shows the project.
@@ -251,7 +277,7 @@ describe('variants (RR-21)', () => {
     ]);
     expect(roadmap.variants[0]!.additions.map((a) => a.line)).toEqual(['Tableau Desktop Specialist (certified)', 'Sales dashboard built from public retail data, published']);
     const [sent] = sentTo('You plan how a job seeker');
-    expect(sent!.prompt).toContain('a1 | certification | Tableau Desktop Specialist | 40 hours | answers: Tableau Desktop Specialist');
+    expect(sent!.prompt).toContain('a1 | certification | Tableau Desktop Specialist | 40 hours | listings ask for: Tableau Desktop Specialist');
     expect(sent!.prompt).toContain('Hours available in total: 260');
     // The resume is not sent to combine additions.
     for (const absent of ['Ada', 'Globex', 'ada@example.com']) expect(sent!.prompt).not.toContain(absent);
@@ -279,10 +305,13 @@ describe('scoring (RR-22)', () => {
     expect(roadmap.variants.map((v) => [v.id, v.readings.map((r) => r.verdict)])).toEqual([['v1', ['advance', 'advance']], ['v2', ['advance', 'reject']]]);
     const sent = sentTo('You are the hiring manager').at(-1)!;
     // The resume has no Projects or Certifications section, so each is added under its usual heading, not as loose lines.
-    expect(sent.prompt).toContain('React\n\nPROJECTS\n- Sales dashboard built from public retail data, published\n\nCERTIFICATIONS\n- Tableau Desktop Specialist (certified)\n</resume>');
+    expect(sent.prompt).toContain('React\n\nPROJECTS\n- Sales dashboard built from public retail data, published to 40 viewers\n\nCERTIFICATIONS\n- Tableau Desktop Specialist (certified)\n</resume>');
     expect(sent.prompt).toContain('Bar: Between 25 and 100 people applied');
     for (const secret of ['ada@example.com', '555-0134']) expect(sent.prompt).not.toContain(secret);
-    expect(modelRequests).toHaveLength(4);
+    // Four readings, and one small request that wrote the bare project line with figures before the first of them.
+    expect(modelRequests).toHaveLength(5);
+    expect(sentTo('A job seeker in the United States plans pieces of work')).toHaveLength(1);
+    expect(roadmap.pool.find((a) => a.field === 'project')).toMatchObject({ line: 'Sales dashboard built from public retail data, published to [number] viewers', readAs: 'Sales dashboard built from public retail data, published to 40 viewers' });
     // The same reading again is not paid for twice.
     expect((await api.runRoadmapStep({ step: 'read', variantId: 'v1', lens: 'recruiter' })).reused).toBe(true);
     expect((await api.runRoadmapStep({ step: 'variants' })).reused).toBe(true);
@@ -407,5 +436,78 @@ describe('the listings behind a score, and one listing in focus', () => {
 
     expect((await api.saveFocus({ listingId: null })).listingId).toBeNull();
     expect((await api.getGapAnalysis({})).stale).toBe(true);
+  });
+});
+
+describe('the readers\' objections: fix first, aim the additions, read again', () => {
+  it('sorts what the readers held against the resume, and places a fix only against words that are really there', async () => {
+    for (const s of ['match', 'recruiter', 'hiring_manager'] as const) await step({ step: s, competition: 'typical' });
+    modelRequests.length = 0;
+    const analysis = await step({ step: 'objections' });
+    const sent = sentTo('A recruiter and a hiring manager')[0]!.prompt;
+    expect(sent).toContain('hiring_manager | No project shows independent work.');
+    for (const secret of ['ada@example.com', '555-0134']) expect(sent).not.toContain(secret);
+    expect(analysis.objections!.items.map((o) => [o.id, o.kind, o.quote, o.suggestion, o.example, o.choice])).toEqual([
+      // A few quoted words are widened to the whole bullet they sit in.
+      ['o1', 'reword', `${QUOTE} across three regions of the business.`, OBJECTIONS.objections[0]!.suggestion, 'Built dashboards that cut reporting time by 30%', null],
+      ['o2', 'evidence', '', '', 'Cleaned and joined 12,000 customer records', null],
+      ['o3', 'new_work', '', '', '', null],
+    ]);
+    expect(analysis.additions).toBeNull();
+  });
+
+  it('keeps the answers the person chooses, each skippable, and takes an invented example only as an example', async () => {
+    let { analysis } = await api.answerObjection({ objectionId: 'o1', mode: 'suggested' });
+    expect(analysis.objections!.items[0]!.choice).toEqual({ mode: 'suggested', text: OBJECTIONS.objections[0]!.suggestion });
+    ({ analysis } = await api.answerObjection({ objectionId: 'o2', mode: 'example' }));
+    expect(analysis.objections!.items[1]!.choice).toEqual({ mode: 'example', text: 'Cleaned and joined 12,000 customer records' });
+    await expect(api.answerObjection({ objectionId: 'o3', mode: 'mine', text: 'I did a project' })).rejects.toMatchObject({ status: 422 });
+    await expect(api.answerObjection({ objectionId: 'o1', mode: 'mine', text: ' ' })).rejects.toMatchObject({ status: 422 });
+    await expect(api.answerObjection({ objectionId: 'o9', mode: 'skip' })).rejects.toMatchObject({ status: 404 });
+    ({ analysis } = await api.answerObjection({ objectionId: 'o1', mode: 'skip' }));
+    expect(analysis.objections!.items[0]!.choice).toBeNull();
+    await api.answerObjection({ objectionId: 'o1', mode: 'suggested' });
+  });
+
+  it('aims the additions at the objections only new work answers, and keeps one that rests on an objection alone', async () => {
+    const analysis = await step({ step: 'additions' });
+    const sent = sentTo('You advise a job seeker').at(-1)!.prompt;
+    // A rewording is not for the additions; a missing figure answered only by an invented example still is.
+    expect(sent).toContain('<objections>\no2 | The record cleaning gives no count.\no3 | No project shows independent work.\n</objections>');
+    expect(analysis.additions!.items.map((a) => [a.id, a.name, a.answers, a.evidence.length])).toEqual([
+      ['a1', 'Sales dashboard from public retail data', ['No project shows independent work.'], 1],
+      ['a2', 'Churn analysis write-up', ['No project shows independent work.'], 0],
+    ]);
+  });
+
+  it('reads each variant as the resume would be with the fixes and the additions, and goes out of date when an answer changes', async () => {
+    let roadmap = await run({ step: 'variants' });
+    expect(sentTo('You plan how a job seeker').at(-1)!.prompt).toContain('<objections>\n- No project shows independent work.\n</objections>');
+    expect(roadmap.fixes.map((f) => [f.mode, f.text])).toEqual([['suggested', OBJECTIONS.objections[0]!.suggestion], ['example', 'Cleaned and joined 12,000 customer records']]);
+    expect(roadmap.standing).toEqual(['No project shows independent work.']);
+    const variant = roadmap.variants.find((v) => v.name === 'Answer the manager')!;
+    expect(variant.additions.flatMap((a) => a.answers)).toContain('No project shows independent work.');
+
+    roadmap = await run({ step: 'read', variantId: variant.id, lens: 'hiring_manager' });
+    const read = sentTo('You are the hiring manager').at(-1)!.prompt;
+    // The rewording replaces the whole bullet it was about, leaving no half of the old one; the example with no line to sit under goes into Experience; the additions follow.
+    expect(read).toContain('- Built weekly sales dashboards in SQL and Tableau that forty account managers used to plan their calls\n- Cleaned and joined customer records');
+    expect(read).not.toContain('used by forty account managers');
+    expect(read).toContain('- Cleaned and joined 12,000 customer records');
+    expect(read).toContain('- Sales dashboard built from public retail data, viewed by 150 people');
+    expect(read).not.toContain('[number]');
+    // The line the person keeps still has its blank: the figure shown to the readers is not theirs.
+    expect(variant.additions.find((a) => a.id === 'a1')).toMatchObject({ line: 'Sales dashboard built from public retail data, viewed by [number] people', readAs: 'Sales dashboard built from public retail data, viewed by 150 people' });
+    expect(roadmap.variants.find((v) => v.id === variant.id)!.readings[0]).toMatchObject({ lens: 'hiring_manager', verdict: 'advance' });
+    // The uploaded resume itself is untouched.
+    expect((await api.getResume({})).resume!.extractedText).toContain('used by forty account managers');
+
+    expect((await api.getRoadmap({})).stale).toBe(false);
+    await api.answerObjection({ objectionId: 'o2', mode: 'skip' });
+    expect((await api.getRoadmap({})).stale).toBe(true);
+    roadmap = await run({ step: 'variants' });
+    expect(roadmap.fixes).toHaveLength(1);
+    expect(roadmap.standing).toEqual(['The record cleaning gives no count.', 'No project shows independent work.']);
+    expect(roadmap.variants.find((v) => v.name === 'Answer the manager')!.readings).toEqual([]);
   });
 });

@@ -12,6 +12,7 @@ import {
   VariantPreviewSchema,
   FocusSchema,
   HiredBaselineSchema,
+  RoleSummarySchema,
   ListingMatchesSchema,
   TailoredResumeSchema,
   ListingFreshnessSchema,
@@ -139,7 +140,17 @@ export type ApiKeyStatus = z.infer<typeof ApiKeyStatusSchema>;
 export const HiredBaselineStateSchema = z.object({ baseline: HiredBaselineSchema.nullable(), lines: z.array(z.string()).max(12), role: z.string(), blocked: z.string(), outdated: z.boolean(), companies: z.number(), limit: z.number(), minPeople: z.number() });
 export type HiredBaselineState = z.infer<typeof HiredBaselineStateSchema>;
 
+export const PersonSchema = z.object({ id: z.uuid(), name: z.string(), current: z.boolean() });
+export type Person = z.infer<typeof PersonSchema>;
+const PeopleSchema = z.object({ people: z.array(PersonSchema) });
+const PersonName = z.string().trim().min(1).max(60);
+
 export const contract = {
+  // RR-52: more than one person in one installation.
+  listPeople: route('GET', '/api/people', NoInput, PeopleSchema),
+  addPerson: route('POST', '/api/people', z.object({ name: PersonName }).strict(), PeopleSchema),
+  switchPerson: route('POST', '/api/people/switch', z.object({ id: z.uuid() }).strict(), PeopleSchema),
+  renamePerson: route('POST', '/api/people/rename', z.object({ id: z.uuid(), name: PersonName }).strict(), PeopleSchema),
   getStatus: route('GET', '/api/status', NoInput, StatusSchema),
   getPrivacyNotice: route('GET', '/api/privacy-notice', NoInput, PrivacyNoticeSchema),
   acknowledgePrivacyNotice: route(
@@ -180,6 +191,9 @@ export const contract = {
   getTarget: route('GET', '/api/target', NoInput, z.object({ target: TargetSchema.nullable() })),
   saveTarget: route('PUT', '/api/target', TargetInputSchema, TargetSchema),
   discoverTitles: route('POST', '/api/target/title-discovery', NoInput, TargetSchema),
+  // RR-8: a plain summary of the role at the chosen level.
+  getRoleSummary: route('GET', '/api/target/summary', NoInput, z.object({ summary: RoleSummarySchema.nullable() })),
+  writeRoleSummary: route('POST', '/api/target/summary', NoInput, z.object({ summary: RoleSummarySchema })),
   chooseTitles: route(
     'PUT',
     '/api/target/chosen-titles',
@@ -189,6 +203,9 @@ export const contract = {
 
   // M7 Apply and track. Paths are fixed; identifiers travel in the body.
   listResumeVersions: route('GET', '/api/resume-versions', NoInput, z.object({ versions: z.array(ResumeVersionSchema).max(500) })),
+  // Go back to the resume a version was saved from, or remove a saved version.
+  useResumeVersion: route('POST', '/api/resume-versions/use', z.object({ versionId: z.uuid() }).strict(), ResumeSchema),
+  deleteResumeVersion: route('DELETE', '/api/resume-versions', z.object({ versionId: z.uuid() }).strict(), z.object({ deleted: z.literal(true) })),
   createResumeVersion: route(
     'POST',
     '/api/resume-versions',
@@ -229,6 +246,9 @@ export const contract = {
     z.object({ applicationId: z.uuid(), stageId: z.uuid() }).strict(),
     ApplicationSchema,
   ),
+  // RR-32: the tracker as a CSV file. Made and read on this computer.
+  exportApplications: route('GET', '/api/applications/export', NoInput, z.object({ csv: z.string(), fileName: z.string(), count: z.number() })),
+  importApplications: route('POST', '/api/applications/import', z.object({ csv: z.string().min(1).max(2_000_000), resumeVersionId: z.uuid() }).strict(), z.object({ added: z.number(), skipped: z.number(), errors: z.array(z.object({ row: z.number(), message: z.string() })).max(50) })),
   getResumeSnapshot: route('POST', '/api/applications/snapshot', z.object({ applicationId: z.uuid() }).strict(), ResumeSnapshotSchema),
   listCompanies: route('GET', '/api/companies', NoInput, z.object({ companies: z.array(CompanySummarySchema).max(5000) })),
   mergeCompanies: route(
@@ -305,6 +325,8 @@ export const contract = {
 
   // M5 Analysis (RR-15, RR-16, RR-20)
   getGapAnalysis: route('GET', '/api/analysis', NoInput, GapAnalysisStatusSchema),
+  // How the person answers one of the readers' objections: their words, the suggestion, an invented example, or skip. No request is made.
+  answerObjection: route('POST', '/api/analysis/objection', z.object({ objectionId: z.string().max(8), mode: z.enum(['mine', 'suggested', 'example', 'skip']), text: z.string().max(300).optional() }).strict(), z.object({ analysis: GapAnalysisSchema })),
   runAnalysisStep: route('POST', '/api/analysis/run', z.object({ step: AnalysisStepSchema, competition: CompetitionSchema.optional(), rival: z.enum(['hired', 'general']).optional() }).strict(), z.object({ analysis: GapAnalysisSchema, reused: z.boolean() })),
 
   // M2 Parser view (RR-14)
@@ -321,7 +343,7 @@ export const contract = {
   previewVariant: route('POST', '/api/roadmap/preview', z.object({ additionIds: z.array(z.string().max(40)).max(40) }).strict(), VariantPreviewSchema),
   saveCustomVariant: route('POST', '/api/roadmap/custom', z.object({ name: z.string().max(200), additionIds: z.array(z.string().max(40)).max(40) }).strict(), RoadmapSchema),
   removeCustomVariant: route('DELETE', '/api/roadmap/custom', z.object({ variantId: z.string().max(40) }).strict(), RoadmapSchema),
-  proposeAlternatives: route('POST', '/api/roadmap/alternatives', z.object({ additionId: z.string().max(40) }).strict(), z.object({ roadmap: RoadmapSchema, added: z.number().int().nonnegative(), reused: z.boolean() })),
+  proposeAlternatives: route('POST', '/api/roadmap/alternatives', z.object({ additionId: z.string().max(40) }).strict(), z.object({ roadmap: RoadmapSchema, added: z.number().int().nonnegative(), rewritten: z.number().int().nonnegative().default(0), reused: z.boolean() })),
   completeMilestone: route('POST', '/api/roadmap/complete', z.object({ additionId: z.string().max(40), line: z.string().max(400) }).strict(), z.object({ roadmap: RoadmapSchema, version: ResumeVersionSchema })),
   exportRoadmap: route('POST', '/api/roadmap/export', z.object({ variantId: z.string().max(40) }).strict(), RoadmapExportSchema),
   // Tailoring a resume to one listing (RR-45)

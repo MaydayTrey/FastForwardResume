@@ -5,7 +5,7 @@ import { mkdir } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ensureLocalOwner, readSourceCredentials, recordLaunch } from '@ffr/core';
+import { activeOwner, ensureLocalOwner, readSourceCredentials, recordLaunch, sharedSecrets } from '@ffr/core';
 import {
   createModelCallRepository,
   createOwnerRepository,
@@ -79,13 +79,16 @@ async function main(): Promise<void> {
   const database = await openDatabase(join(DATA_DIRECTORY, 'pg'));
   const clock = () => new Date();
   const settings = createSettingsRepository(database.db);
-  const owner = await ensureLocalOwner(createOwnerRepository(database.db), clock, randomUUID);
+  const owners = createOwnerRepository(database.db);
+  // The first owner is the installation: keys are kept under it whoever is current (RR-52).
+  const owner = await ensureLocalOwner(owners, clock, randomUUID);
   await recordLaunch(settings, clock, owner.id);
 
-  const secrets = createFileSecretStore(join(DATA_DIRECTORY, 'secrets.json'));
+  const secrets = sharedSecrets(createFileSecretStore(join(DATA_DIRECTORY, 'secrets.json')), owner.id);
   const { version } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as { version: string };
   const app = createApp({
     handlers: createHandlers({
+      owners,
       settings,
       secrets,
       resumes: createResumeRepository(database.db),
@@ -112,7 +115,8 @@ async function main(): Promise<void> {
       appVersion: version,
       dataDirectory: DATA_DIRECTORY,
     }),
-    context: async () => ({ owner }),
+    // Each request is for whoever is current.
+    context: async () => ({ owner: await activeOwner({ owners, settings }) }),
     allowedHosts: () => [`localhost:${PORT}`, `${HOST}:${PORT}`],
     staticDirectory: STATIC_DIRECTORY,
   });

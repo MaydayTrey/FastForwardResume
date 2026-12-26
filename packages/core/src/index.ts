@@ -6,6 +6,7 @@
 export * from './ports.ts';
 export * from './errors.ts';
 export * from './owner.ts';
+export * from './people.ts';
 export * from './apiKey.ts';
 export * from './privacyNotice.ts';
 export * from './launches.ts';
@@ -20,11 +21,13 @@ export * from './resume/parserView.ts';
 // M3 Role discovery
 export * from './roles/ports.ts';
 export * from './roles/target.ts';
+export * from './roles/summary.ts';
 export { discoverTitlesTask } from './roles/discoverTitlesTask.ts';
 // M7 Apply and track
 export * from './tracker/ports.ts';
 export * from './tracker/versions.ts';
 export * from './tracker/applications.ts';
+export * from './tracker/csv.ts';
 export { companyKey, positionKey, titleFamily } from './tracker/naming.ts';
 export { addDays, daysBetween, localDate } from './tracker/dates.ts';
 export * from './tracker/outcomes.ts';

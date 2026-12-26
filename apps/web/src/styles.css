@@ -1510,3 +1510,46 @@ ul.hired li { margin: 0.25rem 0; }
 
 fieldset.sources { display: flex; flex-wrap: wrap; gap: 0.4rem 1.4rem; margin: 0 0 0.9rem; padding: 0.7rem 1rem; border: 1px solid var(--line); border-radius: 8px; }
 fieldset.sources legend { padding: 0 0.4rem; font-weight: 600; }
+
+label.person { display: flex; align-items: center; gap: 0.4rem; font-size: 0.85rem; white-space: nowrap; }
+label.person select { padding: 0.2rem 0.4rem; max-width: 12rem; }
+label.person .error { white-space: normal; }
+
+details.csv summary { cursor: pointer; font-weight: 600; }
+details.csv .line { margin-top: 0.6rem; align-items: flex-end; }
+
+.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 0.4rem 2rem; }
+.two h3 { margin: 0.6rem 0 0.2rem; }
+
+fieldset label.field.paid { grid-column: 1 / -1; flex-basis: 100%; margin-top: 0.6rem; padding-top: 0.6rem; border-top: 1px solid var(--line, #dfe3ea); max-width: 34rem; }
+
+.row.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; justify-content: flex-end; }
+button.secondary.danger { color: #a4262c; border-color: #d9a3a6; }
+button.secondary.danger:hover { background: #fdf0f0; }
+.badge.inuse { background: #e3f2e6; color: #1f6b33; }
+/* The header stays in view, so the person the app is working for can always be seen and changed. */
+header.top { position: sticky; top: 0; z-index: 20; }
+
+ol.fixes { list-style: none; padding: 0; margin: 0.8rem 0 0; display: grid; gap: 0.8rem; }
+ol.fixes > li { border: 1px solid var(--line, #dfe3ea); border-left: 4px solid #b7791f; border-radius: 8px; padding: 0.8rem 1rem; }
+ol.fixes > li.kind-new_work { border-left-color: #6b7a90; }
+ol.fixes > li.answered { border-left-color: #2f855a; }
+ol.fixes h3 { margin: 0.3rem 0; font-size: 1rem; }
+ol.fixes .line { display: flex; gap: 0.5rem; margin: 0.4rem 0; }
+ol.fixes .line input { flex: 1; min-width: 0; }
+ol.fixes blockquote { margin: 0.4rem 0; padding: 0.4rem 0.8rem; border-left: 3px solid #2f855a; background: #f3faf5; }
+ol.fixes blockquote.invented { border-left-color: #b7791f; background: #fdf7ea; font-style: italic; }
+.status.invented { background: #fdf0d5; color: #8a5a0a; }
+.row.actions.start { justify-content: flex-start; }
+.asks.answers { border-left: 3px solid #2f855a; padding-left: 0.6rem; margin-bottom: 0.5rem; }
+ul.still { margin: 0.2rem 0 0.6rem 1.1rem; padding: 0; font-size: 0.9rem; color: #7b341e; }
+.callout.readwith { margin-top: 0.8rem; }
+.callout.readwith ul { margin: 0.4rem 0; display: grid; gap: 0.3rem; }
+ol.fixes h3 { text-transform: none; letter-spacing: normal; color: inherit; }
+
+.readit { margin-top: 0.7rem; }
+.readit > button { width: 100%; }
+.readit.result { border-top: 1px solid var(--line, #dfe3ea); padding-top: 0.6rem; }
+/* Sticky panels sit below the header that now stays in view. */
+header.top { z-index: 30; }
+.builder-side { top: 7.5rem; max-height: calc(100vh - 8.5rem); overflow-y: auto; }

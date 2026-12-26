@@ -1,0 +1,1 @@
+ALTER TABLE "owners" ADD COLUMN "name" text DEFAULT '' NOT NULL;

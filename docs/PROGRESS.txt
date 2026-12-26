@@ -1389,3 +1389,143 @@ Requirement names are matched across listings (Sprint 4)
     passes, spec at 0.9 with 186 of 256 points accepted and 70 remaining.
   - Merged listings-per-target and sprint-9 to main. Indeed stays off by
     default, the owner's choice.
+
+25 Dec 2026 - Sprint 10 built (awaiting review)
+  - The owner chose Sprint 10 from the "Later" list: RR-52 (separate
+    profiles), RR-8 (role summary) and RR-32 (tracker CSV), 13 points.
+    Spec raised to 0.10.
+  - RR-52. Every table already carried an owner, so a person is an
+    owner with a name. The header has a "Working for" menu: switch, add
+    a person, rename. The person in use is remembered (settings key
+    activePerson, kept under the first person) and each request is
+    answered for them. Everything entered before this sprint, a friend's
+    resume included, belongs to the first person ("Person 1" until
+    renamed). Decisions: keys (Anthropic, USAJOBS, Adzuna, Bright Data)
+    belong to the installation and are shared, so every person's paid
+    requests are charged to the same accounts; each new person accepts
+    the privacy notice themselves; at most 12 people; a person cannot be
+    removed yet; there is no password between people.
+  - RR-8. "Describe this role" on the Target role page: one request
+    with the title, level and employment type only (about a cent),
+    kept for that target, labelled as general knowledge and not as a
+    reading of the listings. Privacy notice raised to version 14.
+  - RR-32. Applications page: export to CSV (one row an application,
+    stages in one cell) and import of the same columns. Rows already
+    held are skipped, unreadable rows are listed by line, formula-like
+    cells are made plain text. No model, nothing leaves the computer.
+  - Checks: 341 tests pass, typecheck clean, demo copy checked on
+    screen (switcher, role summary, CSV import and export).
+
+25 Dec 2026 - Sprint 10 review, first notes
+  - The per-title limit and its price sat beside every source although
+    it applies only to Bright Data. It now sits inside "Search these",
+    names LinkedIn and Indeed, and shows only when one is ticked.
+  - The owner could not find the person menu and asked to go back to an
+    earlier resume or delete one. The header now stays in view while
+    scrolling, and the Resume page says where to add a person. Each
+    saved version has "Use this resume" (its source resume becomes the
+    current one again; its text and its own profile return as they were
+    left, since a profile is kept per resume) and "Delete" (confirmed;
+    logged applications keep their own copy). The current resume is the
+    one uploaded or chosen last (resumes.current_at).
+
+25 Dec 2026 - Sprint 10 review: roadmaps that can earn an advance
+  - The owner built a roadmap for a friend and every variant was still
+    rejected, for the same reasons. Reading the stored reasons showed
+    why: the readers objected to the resume as written (a summary that
+    contradicts the dates, duties without results, a stated goal that
+    conflicts with the role, tools named but never shown in use), and
+    additions were drawn only from what listings ask for, so no variant
+    could answer them.
+  - Agreed with the owner and built, outside the spec's stories:
+    * "Fix first" (new analysis step `objections`, one request): the
+      readers' points against the resume are merged and sorted into
+      reword, add a figure, or needs new work. Each can be skipped (it
+      then stands), answered in the person's own words, answered with
+      the suggested rewording, or answered with an invented example to
+      see what it would change. The owner asked for the invented option
+      and for skipping. An invented example is labelled as invented
+      wherever it shows, is used only in the readers' speculative
+      reading, and is never written into a resume version.
+    * Additions are aimed first at the objections only new work can
+      answer, then at the listings. An addition may now rest on an
+      objection alone. Lines show a tool in use and leave [number]
+      where a figure is to be recorded; none is made up.
+    * The speculative cycle: every variant is read by the two readers
+      as the resume would be with the fixes applied and the additions
+      done. A changed answer makes the roadmap out of date; building
+      again re-reads. The Roadmap shows what was read in, which
+      objections each variant is aimed at, and what the readers still
+      hold against it.
+  - The owner judged the Philippines/US objection and the two-years
+    contradiction to be valid rejections; they are kept as raised and
+    are for the person to answer or leave.
+  - Privacy notice version 15. 346 tests pass; checked on a demo copy.
+
+25 Dec 2026 - Fixes were being read as damage
+  - On the owner's first real run the readers rejected every variant
+    for a garbled summary, a bullet cut in two and unfilled "[number]"
+    blanks. All three were the app's doing, not the resume's:
+    * A rewording replaced only the few words quoted, so a full
+      rewritten sentence was spliced into the old one. A fix now
+      replaces the whole sentence or bullet the words sit in, found
+      across the line wraps a PDF leaves (analysis/sentence.ts), and
+      the Fix first list shows exactly which sentence that is.
+    * A line of evidence was put after the first line of a wrapped
+      bullet. It now goes under the end of the whole bullet.
+    * Planned lines keep "[number]" where a figure is to be recorded,
+      but the readers were shown the blank. variants.propose now also
+      gives each such line as it would read finished (readAs), with
+      modest illustrative figures; only the readers see it, it is
+      marked Illustrative on the Roadmap, and the line the person
+      keeps still has its blank.
+  - Checked by applying her saved answers to her real resume text
+    locally (no model): the summary is replaced cleanly and the
+    evidence sits on its own line. 351 tests pass.
+
+25 Dec 2026 - The readers on the variant you build
+  - The owner built a variant and could not see how to have the readers
+    read it without reading all of them again. The builder now has
+    "Save it and have the two readers read it" (2 requests, only that
+    variant) and shows their verdict and what they still hold against
+    it in the builder itself. A ticked combination that is already a
+    variant is read, or shown, as that variant. The builder's side
+    panel now sits below the header that stays in view.
+
+25 Dec 2026 - Alternatives written as work done and counted
+  - The owner's own variant used an alternative ("Full-cycle sale of
+    your own small service") and the readers gave it little credit.
+    They had read it: its resume line was a list of sales stages with
+    no figure. Alternatives were still written by the old rule, with no
+    blanks for results and no finished reading for the readers.
+  - variants.alternatives (prompt and schema 2) now writes a line as
+    work done with [number] blanks, plus the illustrative finished line
+    the readers are shown. Asking again for alternatives to an addition
+    also rewrites the lines of its earlier alternatives that have no
+    figure; a variant that uses one loses its readings so it can be
+    read again. 352 tests pass; the rewrite has not had a real run.
+
+25 Dec 2026 - Every planned line reaches the readers with figures
+  - The owner read their variant again and the self-run sales project
+    still had no figures: the rewrite only ran when alternatives were
+    asked for again on the right addition, which nobody would guess.
+    The owner asked for modest values, not inflated, enough to show the
+    hours put in.
+  - Before a variant's first reading, any planned project or job line
+    with no figure is now written once (variants.finishLines, one small
+    request): the kept line with [number] blanks and an illustrative
+    finished line for the readers, sized to the addition's hours. The
+    same sizing rule was added to the variants and alternatives
+    prompts. Variants read earlier with the bare line lose their
+    readings. 353 tests pass; not yet run on a real model.
+
+25 Dec 2026 - Sprint 10 accepted
+  - The owner accepted Sprint 10 after real runs: on their own variant
+    the hiring manager moved from reject to advance, citing the planned
+    selling project. Merged to main. Still standing for that resume:
+    the stated goal of a Philippine-based team against a US opening,
+    the modest scale of the paid job, and projects sitting at the
+    bottom of the page.
+  - Sprint 11 is to be proposed from the "Later" list (RR-17, RR-31,
+    RR-35, RR-43, RR-44, RR-46, RR-47, RR-33, RR-34, RR-39, RR-54) and
+    agreed with the owner before anything is built.

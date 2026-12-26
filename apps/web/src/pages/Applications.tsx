@@ -291,6 +291,8 @@ export function ApplicationsPage({ go }: { go: Go }) {
   const [merge, setMerge] = useState({ fromId: '', intoId: '' });
   const [error, setError] = useState<string>();
   const [notice, setNotice] = useState<string>();
+  const [importVersion, setImportVersion] = useState('');
+  const [imported, setImported] = useState<{ added: number; skipped: number; errors: { row: number; message: string }[] }>();
 
   const load = async () => {
     try {
@@ -396,6 +398,38 @@ export function ApplicationsPage({ go }: { go: Go }) {
     }
   };
 
+  // RR-32: the tracker as a CSV file. Made and read on this computer.
+  const exportCsv = async () => {
+    setError(undefined);
+    try {
+      const { csv, fileName, count } = await api.exportApplications({});
+      const link = document.createElement('a');
+      // The mark at the start tells spreadsheets the file is UTF-8.
+      link.href = URL.createObjectURL(new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' }));
+      link.download = fileName;
+      link.click();
+      URL.revokeObjectURL(link.href);
+      setNotice(`Saved ${count} application${count === 1 ? '' : 's'} to ${fileName}.`);
+    } catch (err) {
+      setError(message(err));
+    }
+  };
+  const importCsv = async (file: File | undefined) => {
+    if (!file) return;
+    setError(undefined);
+    setNotice(undefined);
+    setImported(undefined);
+    try {
+      const versionId = importVersion || versions[0]?.id;
+      if (!versionId) throw new Error('Create a resume version first, on the Resume page: every application records the resume that was sent.');
+      const result = await api.importApplications({ csv: await file.text(), resumeVersionId: versionId });
+      setImported(result);
+      await load();
+    } catch (err) {
+      setError(message(err));
+    }
+  };
+
   return (
     <>
       <div className="row spaced head">
@@ -404,6 +438,32 @@ export function ApplicationsPage({ go }: { go: Go }) {
       </div>
       {notice && <p className="ok" role="status">{notice}</p>}
       {error && <p className="error" role="alert">{error}</p>}
+      {!logging && (
+        <details className="card csv">
+          <summary>Export or import as a spreadsheet file (CSV)</summary>
+          <p className="fine">One row for each application, with the stages it reached in one cell. The file is made and read on this computer. Columns: company, position, level, employment_type, arrangement, source, applied_on, link, resume_version, notes, stages.</p>
+          <div className="line">
+            <button type="button" className="secondary" disabled={!applications || applications.length === 0} onClick={() => void exportCsv()}>Export applications</button>
+            <label className="field">
+              <span>Resume for imported rows that name none</span>
+              <select value={importVersion || versions[0]?.id || ''} onChange={(e) => setImportVersion(e.target.value)} disabled={versions.length === 0}>
+                {versions.length === 0 && <option value="">No resume version yet</option>}
+                {versions.map((v) => <option key={v.id} value={v.id}>{v.name} ({v.fileName})</option>)}
+              </select>
+            </label>
+            <label className="field">
+              <span>Import a CSV file</span>
+              <input type="file" accept=".csv,text/csv" disabled={versions.length === 0} onChange={(e) => { void importCsv(e.target.files?.[0]); e.target.value = ''; }} />
+            </label>
+          </div>
+          {imported && (
+            <div className="callout" role="status">
+              <p>Added {imported.added}. Skipped {imported.skipped} already held (same company, position and date).{imported.errors.length > 0 && ` ${imported.errors.length} row${imported.errors.length === 1 ? '' : 's'} had a problem:`}</p>
+              {imported.errors.length > 0 && <ul>{imported.errors.map((e, i) => <li key={i}>Line {e.row}: {e.message}</li>)}</ul>}
+            </div>
+          )}
+        </details>
+      )}
 
       {showForm && (
         <ApplicationForm

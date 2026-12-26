@@ -198,7 +198,7 @@ describe('RR-41 application kit', () => {
     await expect(api.draftKitAnswers({ listingId })).rejects.toMatchObject({ code: 'notice_not_acknowledged' });
     expect(modelRequests).toHaveLength(0);
     const notice = await api.getPrivacyNotice({});
-    expect(notice.version).toBe(13);
+    expect(notice.version).toBe(15);
     expect(notice.sentToProvider.some((item) => /application answers/i.test(item.what))).toBe(true);
     await api.acknowledgePrivacyNotice({ version: notice.version });
 

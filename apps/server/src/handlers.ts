@@ -1,5 +1,17 @@
 import type { CollectionProgress, Handlers, IndexProgress } from '@ffr/contract';
 import {
+  CoreError,
+  answerObjection,
+  useVersionResume,
+  deleteVersion,
+  getRoleSummary,
+  writeRoleSummary,
+  applicationsCsv,
+  importApplications,
+  addPerson,
+  listPeople,
+  renamePerson,
+  switchPerson,
   getGapAnalysisStatus,
   getRoadmapStatus,
   previewVariant,
@@ -125,6 +137,7 @@ import type {
   ProfileRepository,
   ResumeDeps,
   ResumeRepository,
+  OwnerRepository,
   SecretStore,
   SettingsRepository,
   TargetDeps,
@@ -137,6 +150,8 @@ export interface RequestContext {
 }
 
 export interface Dependencies {
+  /** Needed to keep more than one person; without it the installation has one. */
+  owners?: OwnerRepository;
   settings: SettingsRepository;
   secrets: SecretStore;
   resumes: ResumeRepository;
@@ -230,7 +245,16 @@ export function createHandlers(deps: Dependencies): Handlers<RequestContext> {
     model: deps.model,
   };
 
+  const peopleDeps = () => {
+    if (!deps.owners) throw new CoreError('invalid_settings', 'This installation keeps one person only.');
+    return { owners: deps.owners, settings, clock, newId: deps.newId };
+  };
+
   return {
+    listPeople: async (_input, { owner }) => ({ people: deps.owners ? await listPeople(peopleDeps()) : [{ id: owner.id, name: owner.name?.trim() || 'Person 1', current: true }] }),
+    addPerson: async ({ name }) => ({ people: await addPerson(peopleDeps(), name) }),
+    switchPerson: async ({ id }) => ({ people: await switchPerson(peopleDeps(), id) }),
+    renamePerson: async ({ id, name }) => ({ people: await renamePerson(peopleDeps(), id, name) }),
     getStatus: async (_input, { owner }) => ({
       appVersion: deps.appVersion,
       dataCreatedAt: owner.createdAt.toISOString(),
@@ -260,13 +284,25 @@ export function createHandlers(deps: Dependencies): Handlers<RequestContext> {
     getTarget: async (_input, { owner }) => ({ target: (await getTarget(targetDeps, owner.id)) ?? null }),
     saveTarget: (input, { owner }) => saveTarget(targetDeps, owner.id, input),
     discoverTitles: (_input, { owner }) => discoverTitles(targetDeps, modelDeps, owner.id),
+    getRoleSummary: async (_input, { owner }) => ({ summary: await getRoleSummary({ targets: deps.targets, settings }, owner.id) }),
+    writeRoleSummary: async (_input, { owner }) => ({ summary: await writeRoleSummary({ targets: deps.targets, settings, clock }, modelDeps, owner.id) }),
     chooseTitles: ({ titles }, { owner }) => chooseTitles(targetDeps, owner.id, titles),
 
     listResumeVersions: async (_input, { owner }) => ({ versions: await listVersions(versionDeps, owner.id) }),
     createResumeVersion: (input, { owner }) => createVersion(versionDeps, owner.id, input),
+    useResumeVersion: ({ versionId }, { owner }) => useVersionResume(versionDeps, owner.id, versionId),
+    deleteResumeVersion: async ({ versionId }, { owner }) => {
+      await deleteVersion(versionDeps, owner.id, versionId);
+      return { deleted: true as const };
+    },
     updateResumeVersion: (input, { owner }) => updateVersion(versionDeps, owner.id, input),
     listApplications: async (_input, { owner }) => ({ applications: await listApplications(trackerDeps, owner.id) }),
     logApplication: (input, { owner }) => logApplication(trackerDeps, owner.id, input),
+    exportApplications: async (_input, { owner }) => {
+      const applications = await listApplications(trackerDeps, owner.id);
+      return { csv: applicationsCsv(applications), fileName: `applications-${clock().toISOString().slice(0, 10)}.csv`, count: applications.length };
+    },
+    importApplications: ({ csv, resumeVersionId }, { owner }) => importApplications(trackerDeps, owner.id, csv, resumeVersionId),
     updateApplication: (input, { owner }) => updateApplication(trackerDeps, owner.id, input),
     deleteApplication: async ({ applicationId }, { owner }) => {
       await deleteApplication(trackerDeps, owner.id, applicationId);
@@ -380,6 +416,7 @@ export function createHandlers(deps: Dependencies): Handlers<RequestContext> {
     getPatternReport: ({ title }, { owner }) => getPatternReport(requirementsDeps, owner.id, title),
 
     getGapAnalysis: (_input, { owner }) => getGapAnalysisStatus(analysisDeps, modelDeps, owner.id),
+    answerObjection: async (input, { owner }) => ({ analysis: await answerObjection(analysisDeps, owner.id, input) }),
     runAnalysisStep: ({ step, competition, rival }, { owner }) => runAnalysisStep(analysisDeps, modelDeps, owner.id, step, competition, rival),
 
     getParserView: ({ resumeId }, { owner }) => getParserView(resumeDeps, owner.id, resumeId),

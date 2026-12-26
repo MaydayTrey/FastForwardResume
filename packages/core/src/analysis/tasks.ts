@@ -283,13 +283,15 @@ export interface AdditionsInput {
   background: Background;
   /** What the resume does not yet show: missing or near. */
   gaps: (BenchmarkItem & { coverage: 'near' | 'missing'; trait?: boolean })[];
+  /** What the two readers held against the resume that only new work could answer. */
+  objections: { id: string; point: string }[];
   fields: AdditionField[];
   college: string;
   budgetHours: number;
   hoursPerWeek: number;
 }
 export interface AdditionsOutput {
-  additions: { field: AdditionField; name: string; what: string; effortHours: number; prerequisites: string[]; covers: string[] }[];
+  additions: { field: AdditionField; name: string; what: string; effortHours: number; prerequisites: string[]; covers: string[]; answers: string[] }[];
 }
 
 const FIELD_RULES: Record<AdditionField, string> = {
@@ -308,12 +310,13 @@ const FIELD_RULES: Record<AdditionField, string> = {
  */
 export const proposeAdditionsTask: ModelTask<AdditionsInput, AdditionsOutput> = {
   name: 'analysis.proposeAdditions',
-  promptVersion: 2,
-  schemaVersion: 1,
+  promptVersion: 3,
+  schemaVersion: 2,
   input: z.object({
     target: TargetFieldsSchema,
     background: BackgroundSchema,
     gaps: z.array(BenchmarkItemSchema.extend({ coverage: z.enum(['near', 'missing']), trait: z.boolean().optional() })).max(80),
+    objections: z.array(z.object({ id: z.string().max(8), point: z.string().max(240) })).max(12),
     fields: z.array(AdditionFieldSchema).min(1).max(6),
     college: z.string().max(160),
     budgetHours: z.number().int().positive(),
@@ -328,7 +331,8 @@ export const proposeAdditionsTask: ModelTask<AdditionsInput, AdditionsOutput> = 
           what: z.string().max(400),
           effortHours: z.number().int().min(1).max(20000),
           prerequisites: z.array(z.string().max(160)).max(6),
-          covers: z.array(z.string().max(8)).min(1).max(12),
+          covers: z.array(z.string().max(8)).max(12),
+          answers: z.array(z.string().max(8)).max(12),
         }),
       )
       .max(MAX_ADDITIONS),
@@ -345,19 +349,23 @@ export const proposeAdditionsTask: ModelTask<AdditionsInput, AdditionsOutput> = 
     '- what: what to do, in one or two sentences, concrete enough to start on. Do not name a paid course provider unless it issues the certificate.',
     '- effortHours: an honest whole number of hours for this person, given what the background already shows. Do not shrink it to fit the budget.',
     '- prerequisites: what must come first, as short phrases; other additions by name, or things the background lacks. Empty if none.',
-    '- covers: the ids from <gaps> that this addition would let the resume show. At least one. Only ids from the list.',
+    '- covers: the ids from <gaps> that this addition would let the resume show. Only ids from the list. May be empty when the addition answers an objection instead.',
+    '- answers: the ids from <objections> that this addition would answer. Only ids from the list. Empty if none. Every addition needs at least one id in covers or in answers.',
+    '<objections> lists what a recruiter and a hiring manager held against this resume when they read it. They decide whether the person is advanced, so answering them matters more than covering one more requirement. Propose additions that answer each one where real work could: where they found a tool named with nothing showing it in use, propose a project or piece of work that uses that tool and say in `what` what to build with it; where they found duties without results, propose work whose outcome can be counted, and say in `what` which figures to record (how many, how often, what came of it). Never propose inventing a figure. Skip an objection that no new work could answer, such as a contradiction in the wording.',
+    'A tool listed alone in a skills list convinces no reader. Where a gap is a tool or technique, prefer one addition that both teaches it and puts it to use on something that can be shown, over a bare skill.',
     `Return up to ${MAX_ADDITIONS}, the most worthwhile first: prefer additions that cover requirements many listings ask for, for few hours. Cover the most-asked gaps; leave out gaps asked by very few listings unless cheap. One addition per distinct thing; do not split one skill into several.`,
     'Start from the concrete gaps: named tools, technologies, credentials, coursework and kinds of work the listings ask for. A gap marked "general trait" (such as communication or teamwork) is a quality every applicant claims: never build an addition around general traits. You may list a general trait in covers only when an addition that answers a concrete gap would plainly show it too.',
     'Skip gaps an addition cannot fix, such as work authorisation or years already past. If a gap is marked near, the person mostly has it: propose something only if real work is needed, not a wording change.',
     'The budget is given so you know the scale; you may include an addition larger than the budget if it is the only way to meet a much-asked requirement, such as a degree.',
   ].join('\n'),
-  prompt: ({ target, background, gaps, fields, college, budgetHours, hoursPerWeek }) =>
+  prompt: ({ target, background, gaps, objections, fields, college, budgetHours, hoursPerWeek }) =>
     [
       `Role: ${role(target)}`,
       `Allowed fields: ${fields.join(', ')}`,
       college ? `College the person has in mind for a degree: ${college}` : '',
       `Budget: ${budgetHours} hours in all, at ${hoursPerWeek} hours a week`,
       '',
+      objections.length > 0 ? `<objections>\n${objections.map((o) => `${o.id} | ${o.point}`).join('\n')}\n</objections>\n` : '',
       `<gaps>\n${gaps.map((g) => `${g.id} | ${g.kind} | ${g.name} | asked by ${g.percent}% of listings | ${g.coverage}${g.trait ? ' | general trait' : ''}`).join('\n')}\n</gaps>`,
       '',
       `<background>\n${JSON.stringify(background)}\n</background>`,

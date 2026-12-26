@@ -7,7 +7,7 @@ import type { Clock, OwnerId, SettingsRepository } from './ports.ts';
  * Raise NOTICE_VERSION whenever what leaves the machine changes; the user is
  * then asked to read it again.
  */
-export const NOTICE_VERSION = 13;
+export const NOTICE_VERSION = 15;
 
 export interface NoticeItem {
   what: string;
@@ -54,6 +54,11 @@ const NOTICE: Omit<PrivacyNotice, 'acknowledgedAt'> = {
         'On the Roadmap page: your target, the proposed additions and your plan\'s hours, to combine them into variants or, when you ask, to suggest alternatives to one addition. Then, for each variant, your confirmed resume text with the email address and phone number removed and the planned lines placed in it, for the two readers.',
     },
     {
+      what: 'What the readers held against your resume, and your answers',
+      detail:
+        'The two readers\' points against your resume are sent back with the resume text to be sorted into what you can fix, and with the requests for additions and variants. Any answer you give under "Fix first", your own words or an invented example, is placed in the resume text the readers are sent on the Roadmap page.',
+    },
+    {
       what: 'Your resume and one listing, to tailor the resume',
       detail:
         'When you choose "Tailor my resume to this listing" on a listing\'s application page: that listing\'s title, company and text, and your confirmed resume text with the email address and phone number removed. Listings from Adzuna are never sent.',
@@ -61,7 +66,7 @@ const NOTICE: Omit<PrivacyNotice, 'acknowledgedAt'> = {
     {
       what: 'Your target and plan settings',
       detail:
-        'The job title, level and employment type you choose are sent when you choose "Find alternate titles". Later builds also send your work arrangement and the timeframe and options you set for a roadmap.',
+        'The job title, level and employment type you choose are sent when you choose "Find alternate titles" or "Describe this role". Later builds also send your work arrangement and the timeframe and options you set for a roadmap.',
     },
     {
       what: 'Your API key',

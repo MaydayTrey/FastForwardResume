@@ -64,6 +64,9 @@ export function ResumePage({ onNext }: { onNext: () => void }) {
           PDF, Word (.docx) or plain text, up to 5 MB. The file is read on this computer and the original is kept in
           your data folder.
         </p>
+        <p className="fine">
+          Someone else’s resume? Don’t upload it over yours: choose <strong>Add a person…</strong> in the “Working for” menu at the top of the page, and they get their own resume, target role, listings and applications.
+        </p>
         <input
           ref={fileInput}
           type="file"
@@ -110,7 +113,7 @@ export function ResumePage({ onNext }: { onNext: () => void }) {
 
       {resume?.textConfirmedAt && <ParserCard key={`parse-${resume.id}-${resume.textConfirmedAt}`} resumeId={resume.id} />}
 
-      {resume !== undefined && <VersionsCard key={`${resume?.id}-${resume?.textConfirmedAt}`} resume={resume} />}
+      {resume !== undefined && <VersionsCard key={`${resume?.id}-${resume?.textConfirmedAt}`} resume={resume} onUse={(r) => { show(r); window.scrollTo({ top: 0 }); }} />}
     </>
   );
 }

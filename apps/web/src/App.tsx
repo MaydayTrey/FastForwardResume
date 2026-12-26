@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import type { Person } from '@ffr/contract';
 import { api } from './api.ts';
 import { ApplicationsPage } from './pages/Applications.tsx';
 import { ApplyPage } from './pages/Apply.tsx';
@@ -36,6 +37,53 @@ const pageFromHash = (): PageId => {
   const id = window.location.hash.replace('#', '');
   return PAGES.some((p) => p.id === id) ? (id as PageId) : 'setup';
 };
+
+/**
+ * RR-52: who the app is working for. Each person has their own resume, target,
+ * listings, tracker and saved answers; keys are shared. Switching reloads the
+ * page so that nothing of the other person stays on screen.
+ */
+function PersonSwitcher() {
+  const [people, setPeople] = useState<Person[]>();
+  const [error, setError] = useState<string>();
+  useEffect(() => {
+    api.listPeople({}).then((r) => setPeople(r.people)).catch(() => setPeople(undefined));
+  }, []);
+  if (!people) return null;
+  const current = people.find((p) => p.current);
+  const act = async (work: () => Promise<unknown>) => {
+    setError(undefined);
+    try {
+      await work();
+      window.location.reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'That did not work.');
+    }
+  };
+  const choose = (value: string) => {
+    if (value === '+') {
+      const name = window.prompt('Name of the person to add. They start with nothing: their own resume, target role, listings and applications. Keys are shared.');
+      if (name?.trim()) void act(() => api.addPerson({ name: name.trim() }));
+    } else if (value === '~' && current) {
+      const name = window.prompt('New name for ' + current.name, current.name);
+      if (name?.trim() && name.trim() !== current.name) void act(() => api.renamePerson({ id: current.id, name: name.trim() }));
+    } else if (value !== current?.id) {
+      void act(() => api.switchPerson({ id: value }));
+    }
+  };
+  return (
+    <label className="person">
+      <span>Working for</span>
+      <select value={current?.id ?? ''} onChange={(e) => choose(e.target.value)} aria-label="The person the app is working for">
+        {people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+        <option disabled>──────</option>
+        <option value="~">Rename {current?.name}…</option>
+        <option value="+">Add a person…</option>
+      </select>
+      {error && <span className="error" role="alert">{error}</span>}
+    </label>
+  );
+}
 
 export function App() {
   const [page, setPage] = useState<PageId>(pageFromHash);
@@ -75,6 +123,7 @@ export function App() {
             </a>
           ))}
         </nav>
+        <PersonSwitcher />
         <div className="where">Running on this computer only</div>
       </header>
       <main>

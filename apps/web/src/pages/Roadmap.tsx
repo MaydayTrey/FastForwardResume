@@ -106,6 +106,11 @@ const exportVariant = async (variantId: string) => {
 
 function VariantCard({ variant, rank, roadmap, busy, onChoose, onCustomise, onRemove, onRead }: { variant: Variant; rank: number; roadmap: Roadmap; busy: boolean; onChoose: () => void; onCustomise: () => void; onRemove: () => void; onRead: () => void }) {
   const chosen = roadmap.chosenId === variant.id;
+  // Which of the objections no fix answers this variant's additions are aimed at.
+  const open = roadmap.standing;
+  const aimed = new Set(variant.additions.flatMap((a) => a.answers));
+  const answered = open.filter((p) => aimed.has(p));
+  const left = open.filter((p) => !aimed.has(p));
   return (
     <li className={`variant ${chosen ? 'chosen' : ''}`}>
       <p className="addition-top">
@@ -118,13 +123,15 @@ function VariantCard({ variant, rank, roadmap, busy, onChoose, onCustomise, onRe
       <p>{variant.rationale}</p>
       <Match score={variant.score} baseline={roadmap.current.score} additionIds={variant.additions.map((a) => a.id)} />
       <Verdicts readings={variant.readings} baseline={roadmap.current.readings} />
+      {open.length > 0 && <p className="fine">Aimed at <strong>{answered.length} of {open.length}</strong> of the readers’ standing objections{left.length > 0 && <>; leaves: {left.join(' · ')}</>}.</p>}
       {variant.readings.length < 2 && <p className="fine noprint"><button type="button" className="link" disabled={busy} onClick={onRead}>Have the two readers read it</button> (2 requests, about 7 cents)</p>}
       <div className="asks">
         <p className="fine"><strong>Adds to your resume</strong></p>
         <ul className="plain">
           {variant.additions.map((a) => (
             <li key={a.id}>
-              <span className="planned">Planned</span> {a.line} <span className="fine">· goes under {SECTION[a.field]}, {a.effortHours.toLocaleString()} hours</span>
+              <span className="planned">Planned</span> {a.line} <span className="fine">· goes under {SECTION[a.field]}, {a.effortHours.toLocaleString()} hours{a.answers.length > 0 && ' · answers a reader'}</span>
+              {a.readAs && <><br /><span className="fine"><span className="status invented">Illustrative</span> The readers were shown it finished, as: “{a.readAs}”. The figures are made up for the reading; yours go in when the work is done.</span></>}
             </li>
           ))}
         </ul>
@@ -132,7 +139,14 @@ function VariantCard({ variant, rank, roadmap, busy, onChoose, onCustomise, onRe
           <details>
             <summary>What the readers said</summary>
             {variant.readings.map((r) => (
-              <p key={r.lens}><strong>{LENSES[r.lens]}:</strong> {r.summary}</p>
+              <div key={r.lens}>
+                <p><strong>{LENSES[r.lens]}:</strong> {r.summary}</p>
+                {r.reasons.some((x) => x.weighs === 'against') && (
+                  <ul className="still">
+                    {r.reasons.filter((x) => x.weighs === 'against').map((x, i) => <li key={i}>Still held against it: {x.point}</li>)}
+                  </ul>
+                )}
+              </div>
             ))}
           </details>
         )}
@@ -189,10 +203,11 @@ function Builder({ roadmap, picked, setPicked, maxHours, busy, onRoadmap }: { ro
     setError(undefined);
     setNote(undefined);
     try {
-      const { roadmap: next, added, reused } = await api.proposeAlternatives({ additionId: a.id });
+      const { roadmap: next, added, rewritten, reused } = await api.proposeAlternatives({ additionId: a.id });
+      const redone = rewritten > 0 ? ` The resume line of ${rewritten} earlier alternative${rewritten === 1 ? ' was' : 's were'} written again to show the work done and counted; a variant that uses one needs reading again.` : '';
       onRoadmap(next);
       if (added > 0) setOpen((o) => (o.includes(a.alternativeTo ?? a.id) ? o : [...o, a.alternativeTo ?? a.id]));
-      setNote(added === 0 ? `No further alternatives to “${a.name}” that fit your plan${reused ? ' (this was asked before, so nothing was charged)' : ''}.` : `${added} alternative${added === 1 ? '' : 's'} to “${a.name}” added below it.`);
+      setNote((added === 0 ? `No further alternatives to “${a.name}” that fit your plan${reused ? ' (this was asked before, so nothing was charged)' : ''}.` : `${added} alternative${added === 1 ? '' : 's'} to “${a.name}” added below it.`) + redone);
     } catch (err) {
       setError(message(err));
     } finally {
@@ -208,6 +223,35 @@ function Builder({ roadmap, picked, setPicked, maxHours, busy, onRoadmap }: { ro
       setName('');
     } catch (err) {
       setError(message(err));
+    }
+  };
+
+  // The variant made of exactly what is ticked, if there is one: the readers read that one alone.
+  const sameSet = (v: Variant) => v.additions.length === picked.length && v.additions.every((a) => picked.includes(a.id));
+  const match = picked.length > 0 ? roadmap.variants.find(sameSet) : undefined;
+  const [reading, setReading] = useState('');
+  const readIt = async () => {
+    setError(undefined);
+    setNote(undefined);
+    try {
+      let variant = match;
+      if (!variant) {
+        setReading('Saving your variant');
+        const next = await api.saveCustomVariant({ name, additionIds: picked });
+        onRoadmap(next);
+        variant = next.variants.find(sameSet);
+        setName('');
+      }
+      if (!variant) throw new Error('The variant was saved but could not be found. Use “Have the two readers read it” on its card above.');
+      for (const lens of BOTH) {
+        if (variant.readings.some((r) => r.lens === lens)) continue;
+        setReading(`${LENSES[lens]} reading “${variant.name}”`);
+        onRoadmap((await api.runRoadmapStep({ step: 'read', variantId: variant.id, lens })).roadmap);
+      }
+    } catch (err) {
+      setError(message(err));
+    } finally {
+      setReading('');
     }
   };
 
@@ -286,8 +330,31 @@ function Builder({ roadmap, picked, setPicked, maxHours, busy, onRoadmap }: { ro
             </label>
             <div className="row spaced">
               <button type="button" className="link" disabled={picked.length === 0} onClick={() => setPicked([])}>Clear</button>
-              <button type="button" disabled={busy || picked.length === 0 || !preview?.fitsBudget} onClick={() => void save()}>Save as my variant</button>
+              <button type="button" className="secondary" disabled={busy || reading !== '' || picked.length === 0 || !preview?.fitsBudget || match !== undefined} onClick={() => void save()}>{match ? `Saved as “${match.name}”` : 'Save as my variant'}</button>
             </div>
+            {(!match || match.readings.length < 2) && (
+              <div className="readit">
+                <button type="button" disabled={busy || reading !== '' || picked.length === 0 || (!match && !preview?.fitsBudget)} onClick={() => void readIt()}>
+                  {reading ? `${reading}…` : match ? 'Have the two readers read this one' : 'Save it and have the two readers read it'}
+                </button>
+                <p className="fine">Only this variant is read: 2 requests, about 7 cents, and one more small one the first time if a planned line has no figures yet. They read your resume with your Fix first answers and these additions done.</p>
+              </div>
+            )}
+            {match && match.readings.length > 0 && (
+              <div className="readit result">
+                <p className="fine"><strong>The readers on “{match.name}”</strong></p>
+                <Verdicts readings={match.readings} baseline={roadmap.current.readings} />
+                {match.readings.map((r) => (
+                  <div key={r.lens}>
+                    <p><strong>{LENSES[r.lens]}:</strong> {r.summary}</p>
+                    {r.reasons.some((x) => x.weighs === 'against') && (
+                      <ul className="still">{r.reasons.filter((x) => x.weighs === 'against').map((x, i) => <li key={i}>Still held against it: {x.point}</li>)}</ul>
+                    )}
+                  </div>
+                ))}
+                <p className="fine">Tick or untick additions to try another combination; each new one is read on its own.</p>
+              </div>
+            )}
             {note && <p className="ok" role="status">{note}</p>}
             {error && <p className="error" role="alert">{error}</p>}
             {reqs.length > 0 && (
@@ -572,6 +639,20 @@ export function RoadmapPage({ keyConfigured }: { keyConfigured: boolean | undefi
                 {roadmap.current.readings.length < 2 && <p className="fine">Run the readers on the Gaps page at this setting to compare.</p>}
               </div>
             </div>
+            {(roadmap.fixes.length > 0 || roadmap.standing.length > 0) && (
+              <div className="callout readwith">
+                <p><strong>Each variant below is read as your resume would be:</strong> with its planned additions done{roadmap.fixes.length > 0 ? <>, and with your {roadmap.fixes.length} answer{roadmap.fixes.length === 1 ? '' : 's'} to the readers</> : <>. You have answered none of the readers’ objections yet</>}. Change them under <a href="#gaps">Fix first</a> on the Gaps page, then build again.</p>
+                {roadmap.fixes.length > 0 && (
+                  <ul className="plain">
+                    {roadmap.fixes.map((f) => (
+                      <li key={f.point}>{f.mode === 'example' && <span className="status invented">Invented example</span>} {f.text} <span className="fine">· answers: {f.point}</span></li>
+                    ))}
+                  </ul>
+                )}
+                {roadmap.fixes.some((f) => f.mode === 'example') && <p className="error">Some answers are invented examples. The verdicts below show what such a line would change, not what your resume can honestly claim today.</p>}
+                {roadmap.standing.length > 0 && <p className="fine"><strong>Still standing</strong>, for the additions to answer or the readers to hold against every variant: {roadmap.standing.join(' · ')}</p>}
+              </div>
+            )}
             <p className="fine">
               <strong>Two different measures.</strong> The percentage counts requirements: for each listing read, which of the things it asks for your resume shows (stated counts in full, something close counts half, required ones double, general traits such as “communication” half; standard conditions such as a driving licence are left out). A listing is a “strong match” when at least {pct(roadmap.passMark)} is shown; that mark is a working figure. The two readers instead judge the whole resume as a person would, at the “{COMPETITION[roadmap.competition]}” setting from the Gaps page, so they can advance a resume that shows few of the listed requirements, and turn down one that shows many. Built {when(roadmap.builtAt)}.
             </p>

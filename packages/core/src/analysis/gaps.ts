@@ -1,4 +1,7 @@
 import { GapAnalysisSchema } from '@ffr/records';
+import type { FixMode, Objection } from '@ffr/records';
+import { sortObjectionsTask } from './objectionsTask.ts';
+import { wholeSentence } from './sentence.ts';
 import type { Focus, Addition, AdditionField, AnalysisStep, Competition, GapAnalysis, GapAnalysisStatus, InvestmentPlan, KnockoutCheck, Lens, Pattern, RequirementMatch, Resume, RivalArea, Target } from '@ffr/records';
 import { CoreError } from '../errors.ts';
 import { listingsInSearch, searchKey } from '../listings/searches.ts';
@@ -126,8 +129,8 @@ const sameResume = (analysis: GapAnalysis | undefined, resume: Resume | undefine
 
 // Rough sizes, used only to show an estimate before a run.
 const CHARS_PER_TOKEN = 3.5;
-const INSTRUCTIONS = 6 * 900 + 2500 + 700;
-const OUTPUT_TOKENS = 3500 + 900 + 900 + 3000 + 1800 + 700;
+const INSTRUCTIONS = 6 * 900 + 2500 + 700 + 900;
+const OUTPUT_TOKENS = 3500 + 900 + 900 + 3000 + 1800 + 700 + 1500;
 
 export async function getGapAnalysisStatus(deps: AnalysisDeps, model: Pick<ModelDeps, 'model'>, ownerId: OwnerId): Promise<GapAnalysisStatus> {
   const [resume, target, analysis, scope] = await Promise.all([deps.resumes.latest(ownerId), deps.targets.get(ownerId), storedGapAnalysis(deps, ownerId), scopeOf(deps, ownerId)]);
@@ -141,6 +144,28 @@ export async function getGapAnalysisStatus(deps: AnalysisDeps, model: Pick<Model
     ready: { resumeConfirmed: Boolean(resume?.textConfirmedAt), profile: profile !== undefined, target: target !== undefined, listingsRead: records.length },
     estimate: { model: model.model, usd: price ? Math.round(((inputTokens * price[0] + OUTPUT_TOKENS * price[1]) / 1_000_000) * 100) / 100 : null },
   };
+}
+
+/**
+ * Keeps how the person answers one objection: their own words, the suggested
+ * rewording, an invented example, or nothing (skipped: the objection stands).
+ * No request is made. An invented example is only ever used to try out what
+ * the readers would say; it is never written into a resume.
+ */
+export async function answerObjection(deps: AnalysisDeps, ownerId: OwnerId, input: { objectionId: string; mode: FixMode | 'skip'; text?: string }): Promise<GapAnalysis> {
+  const analysis = await storedGapAnalysis(deps, ownerId);
+  const objection = analysis?.objections?.items.find((o) => o.id === input.objectionId);
+  if (!analysis?.objections || !objection) throw new CoreError('not_found', 'That objection is no longer in the analysis. Run the analysis again.');
+  if (objection.kind === 'new_work' && input.mode !== 'skip') throw new CoreError('invalid_settings', 'Only new work answers this one: it is for the additions, not for rewording.');
+  const text = input.mode === 'mine' ? (input.text ?? '').trim().replace(/\s+/g, ' ') : input.mode === 'suggested' ? objection.suggestion : input.mode === 'example' ? objection.example : '';
+  if (input.mode !== 'skip' && (text.length < 3 || text.length > 300)) {
+    throw new CoreError('invalid_settings', input.mode === 'mine' ? 'Enter the line as it should read on your resume, up to 300 characters.' : 'There is nothing to use for this one; enter your own words or skip it.');
+  }
+  objection.choice = input.mode === 'skip' ? null : { mode: input.mode, text };
+  analysis.objections.choicesAt = deps.clock().toISOString();
+  const saved = GapAnalysisSchema.parse(analysis);
+  await deps.settings.set(ownerId, KEY, saved, deps.clock());
+  return presentAnalysis(saved, await getApplicantDetails(deps, ownerId));
 }
 
 export const fieldsOfPlan = (plan: InvestmentPlan): AdditionField[] => [
@@ -172,7 +197,7 @@ export async function runAnalysisStep(deps: AnalysisDeps, model: ModelDeps, owne
   const { focusId } = await scopeOf(deps, ownerId);
   const analysis: GapAnalysis = sameResume(before, resume, focusId, target.title)
     ? { ...before!, title: target.title }
-    : { title: target.title, competition: before?.competition ?? 'typical', resumeId: resume.id, resumeConfirmedAt: resume.textConfirmedAt, focusListingId: focusId, rival: null, consensus: null, match: null, readings: [], additions: null };
+    : { title: target.title, competition: before?.competition ?? 'typical', resumeId: resume.id, resumeConfirmedAt: resume.textConfirmedAt, focusListingId: focusId, rival: null, consensus: null, match: null, readings: [], objections: null, additions: null };
   const at = deps.clock().toISOString();
   // True when the stored answer for the same inputs was used: nothing was sent and nothing charged.
   let reused = false;
@@ -214,6 +239,8 @@ export async function runAnalysisStep(deps: AnalysisDeps, model: ModelDeps, owne
     reused = kept;
     // A new reading puts the joint verdict out of date.
     if (!kept || analysis.consensus?.competition !== bar) analysis.consensus = null;
+    // And the sorted objections, which were drawn from the earlier readings.
+    if (!kept || analysis.objections?.competition !== bar) analysis.objections = null;
     analysis.readings = [...analysis.readings.filter((r) => r.lens !== lens), { ...output, lens, readAt: (kept && analysis.readings.find((r) => r.lens === lens && r.competition === bar)?.readAt) || at, competition: bar }].sort((a, b) => (a.lens === 'recruiter' ? -1 : 1) - (b.lens === 'recruiter' ? -1 : 1));
   } else if (step === 'consensus') {
     const recruiter = analysis.readings.find((r) => r.lens === 'recruiter');
@@ -243,6 +270,31 @@ export async function runAnalysisStep(deps: AnalysisDeps, model: ModelDeps, owne
       change: output.change,
       ranAt: kept && analysis.consensus ? analysis.consensus.ranAt : at,
     };
+  } else if (step === 'objections') {
+    const bar = analysis.competition;
+    const readings = analysis.readings.filter((r) => r.competition === bar);
+    if (readings.length < 2) throw new CoreError('analysis_not_ready', 'Run both readings at the same setting first; the objections are theirs.');
+    const reasons = readings.flatMap((r) => r.reasons.filter((x) => x.weighs === 'against').map((x) => ({ lens: r.lens, point: x.point, evidence: x.evidence })));
+    if (reasons.length === 0) {
+      // Readers with nothing against the resume leave nothing to sort, and nothing is sent.
+      analysis.objections = { items: [], competition: bar, ranAt: at, choicesAt: at };
+      reused = true;
+    } else {
+      const { output, reused: kept } = await runModelTask(model, ownerId, sortObjectionsTask, { target: targetFields, resumeText, reasons: reasons.slice(0, 16) });
+      reused = kept;
+      const same = kept && analysis.objections?.competition === bar;
+      const earlier = new Map((same ? analysis.objections!.items : []).map((o) => [o.point, o.choice]));
+      const items: Objection[] = output.objections.map((o, i) => {
+        // A quote that is not in the resume is dropped: a fix is only ever placed against real words.
+        // And it is widened to the whole sentence or bullet, so the person sees exactly what a fix would replace.
+        const quote = o.quote.trim() === '' ? '' : wholeSentence(resumeText, o.quote);
+        const fixable = o.kind !== 'new_work';
+        return { id: `o${i + 1}`, point: o.point, quote, kind: o.kind, ask: fixable ? o.ask : '', suggestion: o.kind === 'reword' ? o.suggestion.trim() : '', example: fixable ? o.example.trim() : '', choice: earlier.get(o.point) ?? null };
+      });
+      analysis.objections = { items, competition: bar, ranAt: same ? analysis.objections!.ranAt : at, choicesAt: same ? analysis.objections!.choicesAt : at };
+      // Additions were aimed at the earlier objections.
+      if (!same) analysis.additions = null;
+    }
   } else if (step === 'rival') {
     const bar = competition ?? analysis.competition;
     analysis.competition = bar;
@@ -283,12 +335,18 @@ export async function runAnalysisStep(deps: AnalysisDeps, model: ModelDeps, owne
     const gaps = open.map((m, i) => ({ id: `g${i + 1}`, kind: m.kind, name: m.name, percent: Math.round(m.share * 100), coverage: m.coverage as 'near' | 'missing', ...(isGeneralTrait(m.kind, m.name) ? { trait: true } : {}) }));
     let items: Addition[] = [];
     let keptAdditions = false;
-    if (gaps.length > 0 && fields.length > 0) {
+    // What the readers held against the resume that rewording cannot answer: work to do, or a result to earn.
+    // An objection the person has answered with their own words no longer needs an addition.
+    const unanswered = (analysis.objections?.items ?? []).filter((o) => o.kind !== 'reword' && o.choice?.mode !== 'mine');
+    const objections = unanswered.map((o) => ({ id: o.id, point: o.point }));
+    const points = new Map(unanswered.map((o) => [o.id, o.point]));
+    if ((gaps.length > 0 || objections.length > 0) && fields.length > 0) {
       const { contact: _contact, ...background } = profile.data;
       const { output, reused: kept } = await runModelTask(model, ownerId, proposeAdditionsTask, {
         target: targetFields,
         background,
         gaps,
+        objections,
         fields,
         college: plan.education.bachelors || plan.education.masters ? plan.education.college : '',
         budgetHours: totalHours,
@@ -299,11 +357,11 @@ export async function runAnalysisStep(deps: AnalysisDeps, model: ModelDeps, owne
       items = output.additions
         // Only fields the user switched on, whatever the answer says.
         .filter((a) => fields.includes(a.field))
-        .map((a) => ({ ...a, evidence: [...new Set(a.covers)].map((id) => byId.get(id)).filter((m) => m !== undefined) }))
-        // An addition must rest on at least one requirement the listings really ask for.
-        .filter((a) => a.evidence.length > 0)
+        .map((a) => ({ ...a, evidence: [...new Set(a.covers)].map((id) => byId.get(id)).filter((m) => m !== undefined), answered: [...new Set(a.answers)].map((id) => points.get(id)).filter((p) => p !== undefined) }))
+        // An addition must rest on a requirement the listings really ask for, or on an objection a reader really raised.
+        .filter((a) => a.evidence.length > 0 || a.answered.length > 0)
         // And on something concrete: not on general traits alone.
-        .filter((a) => a.evidence.some((m) => !isGeneralTrait(m.kind, m.name)))
+        .filter((a) => a.answered.length > 0 || a.evidence.some((m) => !isGeneralTrait(m.kind, m.name)))
         .map((a, i): Addition => ({
           id: `a${i + 1}`,
           field: a.field,
@@ -311,6 +369,7 @@ export async function runAnalysisStep(deps: AnalysisDeps, model: ModelDeps, owne
           what: a.what,
           effortHours: a.effortHours,
           prerequisites: a.prerequisites.filter((p) => p.trim() !== ''),
+          answers: a.answered,
           evidence: a.evidence.map((m) => ({ key: m.key, name: m.name, kind: m.kind, listings: m.listings, required: m.required, share: m.share })),
           fitsBudget: a.effortHours <= totalHours,
         }));
