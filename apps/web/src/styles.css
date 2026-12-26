@@ -1553,3 +1553,14 @@ ol.fixes h3 { text-transform: none; letter-spacing: normal; color: inherit; }
 /* Sticky panels sit below the header that now stays in view. */
 header.top { z-index: 30; }
 .builder-side { top: 7.5rem; max-height: calc(100vh - 8.5rem); overflow-y: auto; }
+
+/* Companies (Sprint 11) */
+.company-layout { display: grid; grid-template-columns: minmax(14rem, 20rem) minmax(0, 1fr); gap: 1.25rem; align-items: start; }
+.company-list { position: sticky; top: 7.5rem; max-height: calc(100vh - 8.5rem); overflow-y: auto; }
+ul.companies { display: grid; gap: 0.3rem; margin-top: 0.6rem; }
+button.company { display: grid; gap: 0.1rem; width: 100%; text-align: left; background: #fff; color: inherit; border: 1px solid var(--line); border-radius: 6px; padding: 0.45rem 0.6rem; font-weight: normal; }
+button.company:hover { border-color: var(--accent); }
+button.company.on { border-color: var(--accent); background: var(--wash); box-shadow: inset 3px 0 0 var(--accent); }
+.company-detail { display: grid; gap: 1rem; min-width: 0; }
+.company-detail > .card { margin: 0; }
+@media (max-width: 860px) { .company-layout { grid-template-columns: 1fr; } .company-list { position: static; max-height: 22rem; } }

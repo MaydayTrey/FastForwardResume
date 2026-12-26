@@ -210,3 +210,26 @@ describe('going back to an earlier resume, and deleting a saved version', () => 
     await expect(api.deleteResumeVersion({ versionId: adaVersion.id })).rejects.toMatchObject({ status: 404 });
   });
 });
+
+// Sprint 11 through the API: the company page and the response rate per version. No model, no network.
+describe('one company, and how each resume version has done (RR-46, RR-47, RR-31)', () => {
+  it('lists companies from applications, shows one, and refuses the people search without a key', async () => {
+    const version = await resumeFor('Edith', 'Edith base');
+    await api.logApplication(input(version, { companyName: 'Hooli Inc.', positionTitle: 'Sales Development Representative' }));
+    const interviewed = await api.logApplication(input(version, { companyName: 'Hooli', positionTitle: 'Account Executive', link: 'https://example.com/jobs/2' }));
+    await api.addStage({ applicationId: interviewed.id, stage: 'interview', occurredOn: daysAgo(2), note: '' });
+    const { companies } = await api.listCompanyInsights({});
+    expect(companies.find((c) => c.key === 'hooli')).toMatchObject({ applications: 2, listings: 0, gathered: false });
+    const view = await api.getCompanyInsight({ company: 'Hooli' });
+    expect(view.applications).toMatchObject({ total: 2, responded: 1 });
+    expect(view.worked).toMatchObject([{ versionName: 'Edith base', furthest: 'interview', applications: 1 }]);
+    expect(view.asks).toMatchObject({ listings: 0, sampleSize: 0 });
+    expect((await api.getCompanyInsight({ company: 'Hooli', role: 'Sales Development' })).applications).toMatchObject({ total: 1, responded: 0 });
+    // No Bright Data key is saved here, and no listing names the company: nothing is sent.
+    expect(view.people.blocked).not.toBe('');
+    await expect(api.gatherCompanyPeople({ company: 'Hooli' })).rejects.toMatchObject({ code: 'invalid_settings' });
+    const rates = await api.getVersionRates({});
+    expect(rates.versions.find((v) => v.versionName === 'Edith base')).toMatchObject({ applications: 2, responses: 1, enough: false });
+    expect(modelCalls).toBe(0);
+  });
+});

@@ -1042,6 +1042,42 @@ export const HiredBaselineSchema = z.object({
 });
 export type HiredBaseline = z.infer<typeof HiredBaselineSchema>;
 
+/** Sprint 11: the same counts gathered for one company the user holds listings for. The company is the one the user asked about; nothing else about anyone is kept. */
+export const CompanyBaselineSchema = HiredBaselineSchema.extend({ company: text(160) });
+export type CompanyBaseline = z.infer<typeof CompanyBaselineSchema>;
+
+/** RR-31: how often one resume version drew a response, with the range the count supports. */
+export const VersionRateSchema = z.object({
+  versionId: z.uuid(),
+  versionName: text(MAX_VERSION_NAME),
+  applications: z.number().int().positive(),
+  /** Applications that reached an assessment, an interview or an offer. */
+  responses: z.number().int().nonnegative(),
+  /** Still waiting on a first answer: counted in applications, since leaving them out would flatter a version. */
+  waiting: z.number().int().nonnegative(),
+  rate: z.number().min(0).max(1),
+  low: z.number().min(0).max(1),
+  high: z.number().min(0).max(1),
+  /** False below the threshold: the rate is then not to be compared. */
+  enough: z.boolean(),
+});
+export type VersionRate = z.infer<typeof VersionRateSchema>;
+export const VersionRatesSchema = z.object({ minApplications: z.number().int().positive(), applications: z.number().int().nonnegative(), versions: z.array(VersionRateSchema).max(500) });
+export type VersionRates = z.infer<typeof VersionRatesSchema>;
+
+/** Sprint 11: a company the user holds listings for or has applied to. */
+export const CompanyEntrySchema = z.object({
+  key: text(160),
+  name: text(160),
+  listings: z.number().int().nonnegative(),
+  /** Listings whose requirements have been read. */
+  read: z.number().int().nonnegative(),
+  applications: z.number().int().nonnegative(),
+  /** Counts of people who hold the target role there are held. */
+  gathered: z.boolean(),
+});
+export type CompanyEntry = z.infer<typeof CompanyEntrySchema>;
+
 export const RivalProfileSchema = z.object({
   headline: text(160),
   education: text(240),
@@ -1072,6 +1108,8 @@ export const RivalComparisonSchema = z.object({
   ranAt: Timestamp,
   /** How many hired people's profiles the rival was built from; null when it was invented from the listings alone. */
   basedOnHired: z.number().int().positive().nullable().default(null),
+  /** The one company those people hold the job at, when the counts were gathered for the company of the listing in focus; empty otherwise. */
+  hiredCompany: text(160).default(''),
   /** The rival's lines that follow the counts from hired people rather than the listings. */
   typical: z.array(text(400)).max(12).default([]),
 });

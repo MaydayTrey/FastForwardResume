@@ -51,6 +51,8 @@ export * from './listings/searches.ts';
 export * from './listings/hiredProbe.ts';
 export * from './analysis/hiredBaseline.ts';
 export { proposeAlternativesTask, proposeVariantsTask } from './variants/tasks.ts';
+export { buildCompanyView, getCompanyView, getVersionRates, listCompanyEntries, versionRates, MIN_APPLICATIONS } from './analysis/companyView.ts';
+export type { CompanyDeps, CompanyView } from './analysis/companyView.ts';
 
 export * from './analysis/gaps.ts';
 export * from './analysis/knockouts.ts';

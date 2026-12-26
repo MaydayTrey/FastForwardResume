@@ -5,7 +5,7 @@ import { wholeSentence } from './sentence.ts';
 import type { Focus, Addition, AdditionField, AnalysisStep, Competition, GapAnalysis, GapAnalysisStatus, InvestmentPlan, KnockoutCheck, Lens, Pattern, RequirementMatch, Resume, RivalArea, Target } from '@ffr/records';
 import { CoreError } from '../errors.ts';
 import { listingsInSearch, searchKey } from '../listings/searches.ts';
-import { baselineLines, currentHiredBaseline } from './hiredBaseline.ts';
+import { baselineLines, companyBaseline, currentHiredBaseline } from './hiredBaseline.ts';
 import type { ListingRepository, RequirementsRepository } from '../listings/ports.ts';
 import { buildPatternReport, PRICES, requirementKey } from '../listings/requirements.ts';
 import { runModelTask } from '../model/runModelTask.ts';
@@ -301,7 +301,11 @@ export async function runAnalysisStep(deps: AnalysisDeps, model: ModelDeps, owne
     const considered = analysis.additions?.items ?? [];
     // Counts from people who hold the job, when the user has gathered them for this role (RR-51).
     // The user may ask for the general rival, invented from the listings, even when counts are held.
-    const hired = rivalFrom === 'general' ? null : ((await currentHiredBaseline(deps, ownerId))?.stats ?? null);
+    // With one listing in focus, counts gathered for that listing's own company come first.
+    const focused = await scopeOf(deps, ownerId);
+    const atCompany = rivalFrom === 'general' || focused.focusId === null ? null : await companyBaseline(deps, ownerId, focused.listings[0]?.company ?? '');
+    const hired = rivalFrom === 'general' ? null : (atCompany?.stats ?? (await currentHiredBaseline(deps, ownerId))?.stats ?? null);
+    const hiredCompany = atCompany?.stats ? atCompany.company : '';
     const sent = { target: targetFields, competition: bar, resumeText, requirements: requirementItems, additions: considered.map((a) => ({ id: a.id, field: a.field, name: a.name })) };
     // With counts, the rival is the average of those people; without, it is invented from the listings as before.
     const { output, reused: kept }: { output: RivalOutput & { typical?: string[] }; reused: boolean } = hired
@@ -323,7 +327,7 @@ export async function runAnalysisStep(deps: AnalysisDeps, model: ModelDeps, owne
         closes: a.winner === 'you' ? [] : [...new Set(a.closes)].map((id) => names.get(id)).filter((n) => n !== undefined),
       }));
     const same = kept && analysis.rival?.competition === bar;
-    analysis.rival = { competition: bar, rival: output.rival, areas, winner: output.winner, summary: output.summary, ranAt: same ? analysis.rival!.ranAt : at, basedOnHired: hired?.people ?? null, typical };
+    analysis.rival = { competition: bar, rival: output.rival, areas, winner: output.winner, summary: output.summary, ranAt: same ? analysis.rival!.ranAt : at, basedOnHired: hired?.people ?? null, hiredCompany, typical };
   } else {
     if (!analysis.match) throw new CoreError('analysis_not_ready', 'Run the match against the listings first; the additions are worked out from what it finds missing.');
     const profile = await deps.profiles.get(ownerId, resume.id);

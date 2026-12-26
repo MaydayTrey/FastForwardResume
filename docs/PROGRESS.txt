@@ -1529,3 +1529,25 @@ Requirement names are matched across listings (Sprint 4)
   - Sprint 11 is to be proposed from the "Later" list (RR-17, RR-31,
     RR-35, RR-43, RR-44, RR-46, RR-47, RR-33, RR-34, RR-39, RR-54) and
     agreed with the owner before anything is built.
+
+25 Dec 2026 - Sprint 11 agreed and built (awaiting review)
+  - Proposed as "what worked where" (RR-46, RR-47, RR-31). The owner
+    asked to join it with the LinkedIn profile data: the people who
+    hold the role at that one company, what the company asks for, and
+    what has worked there, on one page. Agreed with three points put
+    to the owner first: it adds one paid request per company (each on
+    a click, capped at 25 profiles, not again within 30 days); the
+    minimum of 10 people stays, so a small company will often show
+    nothing; and the counts are kept under the company's name, the one
+    change to the rule that no employer is kept.
+  - Built: a Companies page. For one company: what it asks for across
+    every listing held (RR-46); one role there beside the applications
+    made and the resume versions that drew a response (RR-47); who
+    holds the target role there, gathered on request; and the response
+    rate of each resume version with a range, "not enough data" under
+    five applications (RR-31). The rival on the Gaps page uses that
+    company's people when a listing there is in focus.
+  - No batch or automatic gather across companies was built, on
+    purpose: every gather is a paid request and stays a click.
+  - Privacy notice version 16. Spec 0.11. 360 tests pass. The gather
+    has not been run against Bright Data for a single company yet.
