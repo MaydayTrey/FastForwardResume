@@ -1562,3 +1562,10 @@ Requirement names are matched across listings (Sprint 4)
     this job at one company", with a list of the companies gathered.
     The run names the company (rivalCompany); a company with nothing
     gathered is refused before any request. Nothing is bought there.
+
+25 Dec 2026 - Sprint 11 accepted
+  - The owner accepted Sprint 11 after gathering one company for real
+    (16 profiles returned, 15 showed the job) and after the gathered
+    company was made a choice of rival. Merged to main.
+  - Remaining: RR-17, RR-35, RR-43, RR-44 (Should); RR-33, RR-34,
+    RR-39, RR-54 (Could); 42 points. Sprint 12 to be agreed first.
