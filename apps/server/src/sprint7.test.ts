@@ -125,11 +125,12 @@ const VARIANTS = {
 };
 const ALTERNATIVES = {
   alternatives: [
-    { field: 'certification', name: 'Tableau Certified Data Analyst', what: 'Sit the longer Tableau exam.', effortHours: 80, prerequisites: [''], line: 'Tableau Certified Data Analyst', covers: ['c1', 'c1'] },
-    { field: 'masters', name: 'MS in Analytics', what: 'A field the plan has switched off.', effortHours: 60, prerequisites: [], line: 'MS Analytics', covers: ['c1'] },
-    { field: 'project', name: 'sales dashboard from public retail data', what: 'Already in the list.', effortHours: 30, prerequisites: [], line: 'Again', covers: ['c1'] },
-    { field: 'certification', name: 'A year-long diploma', what: 'Far over the hours.', effortHours: 9000, prerequisites: [], line: 'Diploma', covers: ['c1'] },
+    { field: 'certification', name: 'Tableau Certified Data Analyst', what: 'Sit the longer Tableau exam.', effortHours: 80, prerequisites: [''], line: 'Tableau Certified Data Analyst', readAs: '', covers: ['c1', 'c1'] },
+    { field: 'masters', name: 'MS in Analytics', what: 'A field the plan has switched off.', effortHours: 60, prerequisites: [], line: 'MS Analytics', readAs: '', covers: ['c1'] },
+    { field: 'project', name: 'sales dashboard from public retail data', what: 'Already in the list.', effortHours: 30, prerequisites: [], line: 'Again', readAs: '', covers: ['c1'] },
+    { field: 'certification', name: 'A year-long diploma', what: 'Far over the hours.', effortHours: 9000, prerequisites: [], line: 'Diploma', readAs: '', covers: ['c1'] },
   ],
+  rewritten: [],
 };
 const QUOTE = 'Built weekly sales dashboards in SQL and Tableau used by forty account managers';
 const OBJECTIONS = {

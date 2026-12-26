@@ -10,11 +10,14 @@ export interface AlternativesInput {
   fields: AdditionField[];
   existing: string[];
   budgetHours: number;
+  rewrite: { id: string; name: string; what: string }[];
 }
 const AlternativesOutputSchema = z.object({
   alternatives: z
-    .array(z.object({ field: AdditionFieldSchema, name: z.string().min(1).max(120), what: z.string().max(400), effortHours: z.number().int().min(1).max(20000), prerequisites: z.array(z.string().max(160)).max(6), line: z.string().max(240), covers: z.array(z.string().max(8)).min(1).max(12) }))
+    .array(z.object({ field: AdditionFieldSchema, name: z.string().min(1).max(120), what: z.string().max(400), effortHours: z.number().int().min(1).max(20000), prerequisites: z.array(z.string().max(160)).max(6), line: z.string().max(240), readAs: z.string().max(240), covers: z.array(z.string().max(8)).min(1).max(12) }))
     .max(4),
+  /** Lines written again for alternatives already held (ids from <rewrite>). */
+  rewritten: z.array(z.object({ id: z.string().max(40), line: z.string().max(240), readAs: z.string().max(240) })).max(8),
 });
 export type AlternativesOutput = z.infer<typeof AlternativesOutputSchema>;
 
@@ -25,8 +28,8 @@ export type AlternativesOutput = z.infer<typeof AlternativesOutputSchema>;
  */
 export const proposeAlternativesTask: ModelTask<AlternativesInput, AlternativesOutput> = {
   name: 'variants.alternatives',
-  promptVersion: 1,
-  schemaVersion: 1,
+  promptVersion: 2,
+  schemaVersion: 2,
   input: z.object({
     target: z.object({ title: z.string().min(1).max(160), level: ExperienceLevelSchema, employmentType: EmploymentTypeSchema }),
     addition: z.object({ field: AdditionFieldSchema, name: z.string().max(120), what: z.string().max(400), effortHours: z.number().int().min(1) }),
@@ -34,6 +37,8 @@ export const proposeAlternativesTask: ModelTask<AlternativesInput, AlternativesO
     fields: z.array(AdditionFieldSchema).min(1).max(6),
     existing: z.array(z.string().max(120)).max(80),
     budgetHours: z.number().int().positive(),
+    /** Alternatives already held whose resume line names the work without showing it done: their lines are written again. */
+    rewrite: z.array(z.object({ id: z.string().max(40), name: z.string().max(120), what: z.string().max(400) })).max(8),
   }),
   output: AlternativesOutputSchema,
   maxTokens: 3000,
@@ -43,9 +48,12 @@ export const proposeAlternativesTask: ModelTask<AlternativesInput, AlternativesO
     'Propose up to 4 genuinely different alternatives: other real things the person could go and do that would let the resume show some or all of the same requirements. For a certificate, other recognised certificates (name the real one and its issuing body) or a course or project that shows the same thing; for a skill, other tools or routes employers accept; for a project, differently scoped pieces of work. Vary the cost: include a quicker option and, where one exists, a more thorough one.',
     'Each must be of a field in "Allowed fields". Do not repeat anything in "Already listed" or the addition itself. Do not name a paid course provider unless it issues the certificate. If there are no sensible alternatives, return fewer or none.',
     'For each: name (specific); what (what to do, one or two sentences, concrete enough to start on); effortHours (an honest whole number of hours); prerequisites (short phrases, empty if none); covers (ids from <requirements> it would answer, at least one); line (the one line it would add to the resume once done, stating only what would be done: no invented results, numbers, employers or dates).',
+    'How to write a line: a reader gives no credit to a list of duties or stages. Write it as work done and counted: what was built, sold or run, for whom in general terms, and its results, with a visible blank written as [number] wherever a count, rate, amount or length of time is to be recorded once the work is done. A project or work line should carry two to four such blanks (for a sales project: calls made, conversations held, proposals sent, sales closed, revenue). Never a made-up figure in line. A certificate or a skill needs no blank.',
+    'readAs: only for a line that contains a [number] blank, the same line with each blank filled by a modest, plausible figure for someone at this level who did the work competently (not exceptional), and with the kind of service or subject named where "what" suggests one. It is used once, to show two readers how the finished resume would read, and is shown to the person marked as illustrative. For a line with no blank, an empty string.',
+    'rewritten: for each entry of <rewrite> (alternatives already proposed), its id with line and readAs written by the same rules from its name and what. Empty when <rewrite> is empty.',
   ].join('\n'),
-  prompt: ({ target, addition, covers, fields, existing, budgetHours }) =>
-    `Role: ${target.title} (${target.level}, ${target.employmentType})\nAllowed fields: ${fields.join(', ')}\nHours available in total: ${budgetHours}\nConsidering: ${addition.field} | ${addition.name} | ${addition.effortHours} hours\n   ${addition.what}\nAlready listed: ${existing.join('; ')}\n\n<requirements>\n${covers.map((c) => `${c.id} | ${c.name}`).join('\n')}\n</requirements>`,
+  prompt: ({ target, addition, covers, fields, existing, budgetHours, rewrite }) =>
+    `Role: ${target.title} (${target.level}, ${target.employmentType})\nAllowed fields: ${fields.join(', ')}\nHours available in total: ${budgetHours}\nConsidering: ${addition.field} | ${addition.name} | ${addition.effortHours} hours\n   ${addition.what}\nAlready listed: ${existing.join('; ')}\n\n<requirements>\n${covers.map((c) => `${c.id} | ${c.name}`).join('\n')}\n</requirements>${rewrite.length > 0 ? `\n\n<rewrite>\n${rewrite.map((r) => `${r.id} | ${r.name} | ${r.what}`).join('\n')}\n</rewrite>` : ''}`,
 };
 
 /** One addition as the variants task sees it: what it is, what it takes and what the listings ask for. */

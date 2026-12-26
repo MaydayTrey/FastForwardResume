@@ -587,12 +587,15 @@ export async function removeCustomVariant(deps: RoadmapDeps, ownerId: OwnerId, v
   return save(deps, ownerId, { ...roadmap, variants: roadmap.variants.filter((v) => v.id !== variantId), chosenId: chosen ? null : roadmap.chosenId, plan: chosen ? null : roadmap.plan });
 }
 
+/** How a line with blanks would read finished: kept only where the real line has a blank and the finished one has none. */
+const finished = (line: string, readAs: string) => (line.includes('[') && readAs.trim() !== '' && !readAs.includes('[') ? readAs.trim() : '');
+
 /**
  * Other ways to answer what one addition answers (one request). Code keeps
  * only fields the plan allows, things that fit the hours, names not already
  * listed, and requirements the original really answers.
  */
-export async function proposeAlternatives(deps: RoadmapDeps, model: ModelDeps, ownerId: OwnerId, additionId: string): Promise<{ roadmap: Roadmap; added: number; reused: boolean }> {
+export async function proposeAlternatives(deps: RoadmapDeps, model: ModelDeps, ownerId: OwnerId, additionId: string): Promise<{ roadmap: Roadmap; added: number; rewritten: number; reused: boolean }> {
   const { b, roadmap } = await current(deps, ownerId);
   const original = roadmap.pool.find((a) => a.id === additionId);
   if (!original || !b.target) throw new CoreError('not_found', 'That addition is not in the roadmap.');
@@ -601,6 +604,8 @@ export async function proposeAlternatives(deps: RoadmapDeps, model: ModelDeps, o
   const fields = fieldsOfPlan(b.planRecord.plan);
   if (original.evidence.length === 0) throw new CoreError('roadmap_not_ready', 'This addition answers a reader\'s objection rather than something the listings ask for, so there is no requirement to find other ways of meeting.');
   const covers = original.evidence.map((e, i) => ({ id: `c${i + 1}`, name: e.name }));
+  // Alternatives made before lines were written as work done and counted: a project or job line with no figure and no blank.
+  const weak = roadmap.pool.filter((a) => a.alternativeTo === root && (a.field === 'project' || a.field === 'work_experience') && a.readAs === '' && !/\d|\[/.test(a.line)).slice(0, 8);
   const { output, reused } = await runModelTask(model, ownerId, proposeAlternativesTask, {
     target: { title: b.target.title, level: b.target.level, employmentType: b.target.employmentType },
     addition: { field: original.field, name: original.name, what: original.what, effortHours: original.effortHours },
@@ -608,7 +613,15 @@ export async function proposeAlternatives(deps: RoadmapDeps, model: ModelDeps, o
     fields,
     existing: roadmap.pool.filter((a) => a.id !== original.id).map((a) => a.name),
     budgetHours: roadmap.budgetHours,
+    rewrite: weak.map((a) => ({ id: a.id, name: a.name, what: a.what })),
   });
+  // Lines written again for alternatives already held; a variant that uses one must be read again.
+  const better = new Map(output.rewritten.filter((r) => weak.some((a) => a.id === r.id) && r.line.trim() !== '').map((r) => [r.id, { line: r.line.trim(), readAs: finished(r.line, r.readAs) }]));
+  const renew = <T extends PlannedAddition>(a: T): T => (better.has(a.id) ? { ...a, ...better.get(a.id)! } : a);
+  if (better.size > 0) {
+    roadmap.pool = roadmap.pool.map(renew);
+    roadmap.variants = roadmap.variants.map((v) => (v.additions.some((a) => better.has(a.id)) ? { ...v, additions: v.additions.map(renew), readings: [] } : v));
+  }
   const evidence = new Map(covers.map((c, i) => [c.id, original.evidence[i]!]));
   const names = new Set(roadmap.pool.map((a) => a.name.toLowerCase()));
   const ids = new Set(roadmap.pool.map((a) => a.id));
@@ -622,9 +635,9 @@ export async function proposeAlternatives(deps: RoadmapDeps, model: ModelDeps, o
     const id = `${root}x${n}`;
     ids.add(id);
     names.add(name.toLowerCase());
-    added.push({ id, field: alt.field, name, what: alt.what, effortHours: alt.effortHours, prerequisites: alt.prerequisites.filter((p) => p.trim() !== ''), answers: original.answers, evidence: answers, fitsBudget: true, readAs: '', line: alt.line.trim() || name, alternativeTo: root });
+    added.push({ id, field: alt.field, name, what: alt.what, effortHours: alt.effortHours, prerequisites: alt.prerequisites.filter((p) => p.trim() !== ''), answers: original.answers, evidence: answers, fitsBudget: true, readAs: finished(alt.line, alt.readAs), line: alt.line.trim() || name, alternativeTo: root });
   }
-  return { roadmap: added.length > 0 ? await save(deps, ownerId, { ...roadmap, pool: [...roadmap.pool, ...added] }) : roadmap, added: added.length, reused };
+  return { roadmap: added.length > 0 || better.size > 0 ? await save(deps, ownerId, { ...roadmap, pool: [...roadmap.pool, ...added] }) : roadmap, added: added.length, rewritten: better.size, reused };
 }
 
 /**

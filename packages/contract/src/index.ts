@@ -343,7 +343,7 @@ export const contract = {
   previewVariant: route('POST', '/api/roadmap/preview', z.object({ additionIds: z.array(z.string().max(40)).max(40) }).strict(), VariantPreviewSchema),
   saveCustomVariant: route('POST', '/api/roadmap/custom', z.object({ name: z.string().max(200), additionIds: z.array(z.string().max(40)).max(40) }).strict(), RoadmapSchema),
   removeCustomVariant: route('DELETE', '/api/roadmap/custom', z.object({ variantId: z.string().max(40) }).strict(), RoadmapSchema),
-  proposeAlternatives: route('POST', '/api/roadmap/alternatives', z.object({ additionId: z.string().max(40) }).strict(), z.object({ roadmap: RoadmapSchema, added: z.number().int().nonnegative(), reused: z.boolean() })),
+  proposeAlternatives: route('POST', '/api/roadmap/alternatives', z.object({ additionId: z.string().max(40) }).strict(), z.object({ roadmap: RoadmapSchema, added: z.number().int().nonnegative(), rewritten: z.number().int().nonnegative().default(0), reused: z.boolean() })),
   completeMilestone: route('POST', '/api/roadmap/complete', z.object({ additionId: z.string().max(40), line: z.string().max(400) }).strict(), z.object({ roadmap: RoadmapSchema, version: ResumeVersionSchema })),
   exportRoadmap: route('POST', '/api/roadmap/export', z.object({ variantId: z.string().max(40) }).strict(), RoadmapExportSchema),
   // Tailoring a resume to one listing (RR-45)

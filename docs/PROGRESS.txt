@@ -1491,3 +1491,16 @@ Requirement names are matched across listings (Sprint 4)
     it in the builder itself. A ticked combination that is already a
     variant is read, or shown, as that variant. The builder's side
     panel now sits below the header that stays in view.
+
+25 Dec 2026 - Alternatives written as work done and counted
+  - The owner's own variant used an alternative ("Full-cycle sale of
+    your own small service") and the readers gave it little credit.
+    They had read it: its resume line was a list of sales stages with
+    no figure. Alternatives were still written by the old rule, with no
+    blanks for results and no finished reading for the readers.
+  - variants.alternatives (prompt and schema 2) now writes a line as
+    work done with [number] blanks, plus the illustrative finished line
+    the readers are shown. Asking again for alternatives to an addition
+    also rewrites the lines of its earlier alternatives that have no
+    figure; a variant that uses one loses its readings so it can be
+    read again. 352 tests pass; the rewrite has not had a real run.

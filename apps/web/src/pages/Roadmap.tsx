@@ -203,10 +203,11 @@ function Builder({ roadmap, picked, setPicked, maxHours, busy, onRoadmap }: { ro
     setError(undefined);
     setNote(undefined);
     try {
-      const { roadmap: next, added, reused } = await api.proposeAlternatives({ additionId: a.id });
+      const { roadmap: next, added, rewritten, reused } = await api.proposeAlternatives({ additionId: a.id });
+      const redone = rewritten > 0 ? ` The resume line of ${rewritten} earlier alternative${rewritten === 1 ? ' was' : 's were'} written again to show the work done and counted; a variant that uses one needs reading again.` : '';
       onRoadmap(next);
       if (added > 0) setOpen((o) => (o.includes(a.alternativeTo ?? a.id) ? o : [...o, a.alternativeTo ?? a.id]));
-      setNote(added === 0 ? `No further alternatives to “${a.name}” that fit your plan${reused ? ' (this was asked before, so nothing was charged)' : ''}.` : `${added} alternative${added === 1 ? '' : 's'} to “${a.name}” added below it.`);
+      setNote((added === 0 ? `No further alternatives to “${a.name}” that fit your plan${reused ? ' (this was asked before, so nothing was charged)' : ''}.` : `${added} alternative${added === 1 ? '' : 's'} to “${a.name}” added below it.`) + redone);
     } catch (err) {
       setError(message(err));
     } finally {
