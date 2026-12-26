@@ -337,7 +337,7 @@ function Builder({ roadmap, picked, setPicked, maxHours, busy, onRoadmap }: { ro
                 <button type="button" disabled={busy || reading !== '' || picked.length === 0 || (!match && !preview?.fitsBudget)} onClick={() => void readIt()}>
                   {reading ? `${reading}…` : match ? 'Have the two readers read this one' : 'Save it and have the two readers read it'}
                 </button>
-                <p className="fine">Only this variant is read: 2 requests, about 7 cents. They read your resume with your Fix first answers and these additions done.</p>
+                <p className="fine">Only this variant is read: 2 requests, about 7 cents, and one more small one the first time if a planned line has no figures yet. They read your resume with your Fix first answers and these additions done.</p>
               </div>
             )}
             {match && match.readings.length > 0 && (

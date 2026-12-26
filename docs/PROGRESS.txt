@@ -1504,3 +1504,17 @@ Requirement names are matched across listings (Sprint 4)
     also rewrites the lines of its earlier alternatives that have no
     figure; a variant that uses one loses its readings so it can be
     read again. 352 tests pass; the rewrite has not had a real run.
+
+25 Dec 2026 - Every planned line reaches the readers with figures
+  - The owner read their variant again and the self-run sales project
+    still had no figures: the rewrite only ran when alternatives were
+    asked for again on the right addition, which nobody would guess.
+    The owner asked for modest values, not inflated, enough to show the
+    hours put in.
+  - Before a variant's first reading, any planned project or job line
+    with no figure is now written once (variants.finishLines, one small
+    request): the kept line with [number] blanks and an illustrative
+    finished line for the readers, sized to the addition's hours. The
+    same sizing rule was added to the variants and alternatives
+    prompts. Variants read earlier with the bare line lose their
+    readings. 353 tests pass; not yet run on a real model.

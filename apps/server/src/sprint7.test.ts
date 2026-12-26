@@ -149,7 +149,11 @@ const AIMED = {
   ],
 };
 const AIMED_VARIANTS = { lines: [{ id: 'a1', line: 'Sales dashboard built from public retail data, viewed by [number] people', readAs: 'Sales dashboard built from public retail data, viewed by 150 people' }, { id: 'a2', line: 'Churn analysis of a public dataset, published', readAs: '' }], variants: [{ name: 'Answer the manager', rationale: 'Both projects answer the independent-work objection.', additionIds: ['a1', 'a2'] }] };
+// A bare line is written once before a reading: the kept line with a blank, and the finished line the readers see.
+const finishedLines = (prompt: string) => ({ lines: [...prompt.matchAll(/^(\w+) \| project \|/gm)].map((m) => ({ id: m[1]!, line: 'Sales dashboard built from public retail data, published to [number] viewers', readAs: 'Sales dashboard built from public retail data, published to 40 viewers' })) });
 const reply = (request: ModelRequest): unknown =>
+  request.system.startsWith('A job seeker in the United States plans pieces of work') ? finishedLines(request.prompt)
+  :
   request.system.startsWith('A recruiter and a hiring manager have each read one resume') ? OBJECTIONS
   : request.system.startsWith('You plan how a job seeker') && request.prompt.includes('<objections>') ? AIMED_VARIANTS
   : request.system.startsWith('You advise a job seeker') && request.prompt.includes('<objections>') ? AIMED
@@ -301,10 +305,13 @@ describe('scoring (RR-22)', () => {
     expect(roadmap.variants.map((v) => [v.id, v.readings.map((r) => r.verdict)])).toEqual([['v1', ['advance', 'advance']], ['v2', ['advance', 'reject']]]);
     const sent = sentTo('You are the hiring manager').at(-1)!;
     // The resume has no Projects or Certifications section, so each is added under its usual heading, not as loose lines.
-    expect(sent.prompt).toContain('React\n\nPROJECTS\n- Sales dashboard built from public retail data, published\n\nCERTIFICATIONS\n- Tableau Desktop Specialist (certified)\n</resume>');
+    expect(sent.prompt).toContain('React\n\nPROJECTS\n- Sales dashboard built from public retail data, published to 40 viewers\n\nCERTIFICATIONS\n- Tableau Desktop Specialist (certified)\n</resume>');
     expect(sent.prompt).toContain('Bar: Between 25 and 100 people applied');
     for (const secret of ['ada@example.com', '555-0134']) expect(sent.prompt).not.toContain(secret);
-    expect(modelRequests).toHaveLength(4);
+    // Four readings, and one small request that wrote the bare project line with figures before the first of them.
+    expect(modelRequests).toHaveLength(5);
+    expect(sentTo('A job seeker in the United States plans pieces of work')).toHaveLength(1);
+    expect(roadmap.pool.find((a) => a.field === 'project')).toMatchObject({ line: 'Sales dashboard built from public retail data, published to [number] viewers', readAs: 'Sales dashboard built from public retail data, published to 40 viewers' });
     // The same reading again is not paid for twice.
     expect((await api.runRoadmapStep({ step: 'read', variantId: 'v1', lens: 'recruiter' })).reused).toBe(true);
     expect((await api.runRoadmapStep({ step: 'variants' })).reused).toBe(true);

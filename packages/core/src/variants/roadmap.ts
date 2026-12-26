@@ -15,7 +15,7 @@ import { localDate } from '../tracker/dates.ts';
 import { createVersionFromText } from '../tracker/versions.ts';
 import type { VersionDeps } from '../tracker/versions.ts';
 import { getInvestmentPlan } from './plan.ts';
-import { proposeAlternativesTask, proposeVariantsTask } from './tasks.ts';
+import { finishLinesTask, proposeAlternativesTask, proposeVariantsTask } from './tasks.ts';
 import { searchKey } from '../listings/searches.ts';
 
 /**
@@ -371,9 +371,19 @@ export async function runRoadmapStep(deps: RoadmapDeps, model: ModelDeps, ownerI
   }
 
   if (!before || !sameBasis(before, b)) throw new CoreError('roadmap_not_ready', 'Build the variants first; your resume, additions or plan changed since the last ones were made.');
-  const variant = before.variants.find((v) => v.id === input.variantId);
-  if (!variant || !input.lens) throw new CoreError('not_found', 'That variant is not in the roadmap.');
+  const asked = before.variants.find((v) => v.id === input.variantId);
+  if (!asked || !input.lens) throw new CoreError('not_found', 'That variant is not in the roadmap.');
   const lens = input.lens;
+  // A planned piece of work whose line shows no figure reads to the readers as a list of duties. Its line is written once (one small request) before the first reading, and anything already read with the bare line is to be read again.
+  const bare = asked.additions.filter(isBare);
+  if (bare.length > 0) {
+    const { output: done } = await runModelTask(model, ownerId, finishLinesTask, { target: targetFields, additions: bare.map((a) => ({ id: a.id, field: a.field, name: a.name, what: a.what, effortHours: a.effortHours })) });
+    const better = new Map(done.lines.filter((l) => bare.some((a) => a.id === l.id) && finished(l.line, l.readAs) !== '').map((l) => [l.id, { line: l.line.trim(), readAs: finished(l.line, l.readAs) }]));
+    const renew = <T extends PlannedAddition>(a: T): T => (better.has(a.id) ? { ...a, ...better.get(a.id)! } : a);
+    before.pool = before.pool.map(renew);
+    before.variants = before.variants.map((v) => (v.additions.some((a) => better.has(a.id)) ? { ...v, additions: v.additions.map(renew), readings: [] } : v));
+  }
+  const variant = before.variants.find((v) => v.id === input.variantId)!;
   const benchmark = await benchmarkOf(deps, ownerId);
   const { output, reused } = await runModelTask(model, ownerId, lens === 'recruiter' ? recruiterTask : hiringManagerTask, {
     target: targetFields,
@@ -587,6 +597,9 @@ export async function removeCustomVariant(deps: RoadmapDeps, ownerId: OwnerId, v
   return save(deps, ownerId, { ...roadmap, variants: roadmap.variants.filter((v) => v.id !== variantId), chosenId: chosen ? null : roadmap.chosenId, plan: chosen ? null : roadmap.plan });
 }
 
+/** A planned project or job whose line has no figure, no blank and nothing finished to show the readers. */
+const isBare = (a: PlannedAddition) => (a.field === 'project' || a.field === 'work_experience') && a.readAs === '' && !/\d|\[/.test(a.line);
+
 /** How a line with blanks would read finished: kept only where the real line has a blank and the finished one has none. */
 const finished = (line: string, readAs: string) => (line.includes('[') && readAs.trim() !== '' && !readAs.includes('[') ? readAs.trim() : '');
 
@@ -605,7 +618,7 @@ export async function proposeAlternatives(deps: RoadmapDeps, model: ModelDeps, o
   if (original.evidence.length === 0) throw new CoreError('roadmap_not_ready', 'This addition answers a reader\'s objection rather than something the listings ask for, so there is no requirement to find other ways of meeting.');
   const covers = original.evidence.map((e, i) => ({ id: `c${i + 1}`, name: e.name }));
   // Alternatives made before lines were written as work done and counted: a project or job line with no figure and no blank.
-  const weak = roadmap.pool.filter((a) => a.alternativeTo === root && (a.field === 'project' || a.field === 'work_experience') && a.readAs === '' && !/\d|\[/.test(a.line)).slice(0, 8);
+  const weak = roadmap.pool.filter((a) => a.alternativeTo === root && isBare(a)).slice(0, 8);
   const { output, reused } = await runModelTask(model, ownerId, proposeAlternativesTask, {
     target: { title: b.target.title, level: b.target.level, employmentType: b.target.employmentType },
     addition: { field: original.field, name: original.name, what: original.what, effortHours: original.effortHours },
