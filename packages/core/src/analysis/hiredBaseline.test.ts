@@ -193,7 +193,7 @@ describe('gathering for one company (Sprint 11)', () => {
     const kept = JSON.stringify(await settings.get(OWNER, 'hiredByCompany'));
     expect(kept).not.toMatch(/Pat|Example|linkedin\.com|Initech|State University/);
     expect(await companyBaseline(deps, OWNER, 'Globex LLC')).toMatchObject({ company: 'Globex' });
-    expect([...(await gatheredCompanies(deps, OWNER))]).toEqual(['globex']);
+    expect([...(await gatheredCompanies(deps, OWNER))]).toEqual([['globex', 12]]);
     // Not bought again within a month, and the all-companies answer is untouched.
     expect(state.blocked).toMatch(/not bought again/);
     await expect(runCompanyPeople(deps, OWNER, 'Globex')).rejects.toMatchObject({ code: 'invalid_settings' });

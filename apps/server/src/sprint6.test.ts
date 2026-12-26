@@ -449,7 +449,17 @@ describe('the rival as the average of people who hold the job', () => {
     // The general rival can still be asked for while counts are held.
     const general = await api.runAnalysisStep({ step: 'rival', competition: 'few', rival: 'general' });
     expect(general.analysis.rival).toMatchObject({ basedOnHired: null, typical: [] });
+    // Sprint 11: the people gathered for one company can be chosen as the rival outright, whatever listing is in focus.
+    const atOne = { ...stats, people: 15, priorInternship: 9 };
+    await createSettingsRepository(database.db).set(ownerId, 'hiredByCompany', { [`globex|${title.trim().toLowerCase()}`]: { title, company: 'Globex', ranAt: new Date().toISOString(), returned: 16, method: 2, stats: atOne } }, new Date());
+    const company = await api.runAnalysisStep({ step: 'rival', competition: 'few', rivalCompany: 'Globex Inc.' });
+    expect(company.analysis.rival).toMatchObject({ basedOnHired: 15, hiredCompany: 'Globex' });
+    expect(sentTo('You help a job seeker see').at(-1)!.prompt).toContain('9 of 15 had held an internship');
+    // A company with nothing gathered is refused before any request, and the general rival ignores the company.
+    await expect(api.runAnalysisStep({ step: 'rival', competition: 'few', rivalCompany: 'Initech' })).rejects.toMatchObject({ code: 'analysis_not_ready' });
+    expect((await api.runAnalysisStep({ step: 'rival', competition: 'few', rival: 'general', rivalCompany: 'Globex' })).analysis.rival).toMatchObject({ basedOnHired: null, hiredCompany: '' });
     await createSettingsRepository(database.db).set(ownerId, 'hiredBaseline', { none: true }, new Date());
+    await createSettingsRepository(database.db).set(ownerId, 'hiredByCompany', {}, new Date());
   });
 });
 

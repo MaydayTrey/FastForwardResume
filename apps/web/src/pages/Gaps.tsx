@@ -273,7 +273,11 @@ export function GapsPage({ keyConfigured }: { keyConfigured: boolean | undefined
   const [doing, setDoing] = useState('');
   const [error, setError] = useState<string>();
   const [competition, setCompetition] = useState<Competition>();
-  const [rivalChoice, setRivalChoice] = useState<'hired' | 'general'>();
+  const [rivalChoice, setRivalChoice] = useState<'hired' | 'general' | 'company'>();
+  // Companies whose people were gathered on the Companies page: each can be the rival.
+  const [gathered, setGathered] = useState<{ name: string; people: number }[]>([]);
+  const [companyChoice, setCompanyChoice] = useState<string>();
+  useEffect(() => { api.listCompanyInsights({}).then((r) => setGathered(r.companies.filter((c) => c.people > 0).map((c) => ({ name: c.name, people: c.people })))).catch(() => undefined); }, []);
   const [hired, setHired] = useState<HiredBaselineState>();
   /** What the last run did, so a run that finishes at once still says what happened. */
   const [outcome, setOutcome] = useState<{ sent: string[]; kept: string[]; bar: Competition }>();
@@ -288,7 +292,9 @@ export function GapsPage({ keyConfigured }: { keyConfigured: boolean | undefined
   const bar: Competition = competition ?? status?.analysis?.competition ?? 'typical';
   // Which rival: the average of real people who hold the job, or a general one invented from the listings.
   const hiredReady = hired?.baseline?.stats != null;
-  const rivalFrom: 'hired' | 'general' = rivalChoice ?? (status?.analysis?.rival ? (status.analysis.rival.basedOnHired ? 'hired' : 'general') : hiredReady ? 'hired' : 'general');
+  const usedCompany = status?.analysis?.rival?.hiredCompany ?? '';
+  const rivalFrom: 'hired' | 'general' | 'company' = rivalChoice ?? (status?.analysis?.rival ? (usedCompany && gathered.some((c) => c.name === usedCompany) ? 'company' : status.analysis.rival.basedOnHired ? 'hired' : 'general') : hiredReady ? 'hired' : 'general');
+  const rivalCompany = rivalFrom === 'company' ? (companyChoice ?? (gathered.some((c) => c.name === usedCompany) ? usedCompany : gathered[0]?.name)) : undefined;
   const run = async (steps: AnalysisStep[]) => {
     setError(undefined);
     setOutcome(undefined);
@@ -298,7 +304,7 @@ export function GapsPage({ keyConfigured }: { keyConfigured: boolean | undefined
       for (const step of steps) {
         const { doing, name } = STEPS.find((s) => s.step === step)!;
         setDoing(doing);
-        const { analysis, reused } = await api.runAnalysisStep({ step, competition: bar, rival: rivalFrom });
+        const { analysis, reused } = await api.runAnalysisStep({ step, competition: bar, rival: rivalFrom === 'general' ? 'general' : 'hired', ...(step === 'rival' && rivalCompany ? { rivalCompany } : {}) });
         (reused ? kept : sent).push(name);
         setStatus((s) => (s ? { ...s, analysis, stale: false } : s));
       }
@@ -382,6 +388,9 @@ export function GapsPage({ keyConfigured }: { keyConfigured: boolean | undefined
               <label className={rivalFrom === 'hired' ? 'chosen' : ''}>
                 <input type="radio" name="rival-from" checked={rivalFrom === 'hired'} disabled={doing !== ''} onChange={() => setRivalChoice('hired')} /> Real people who hold this job <span className="fine">· {hiredReady ? `the strongest example from ${hired!.baseline!.stats!.people} profiles` : 'gather them first'}</span>
               </label>
+              <label className={rivalFrom === 'company' ? 'chosen' : ''}>
+                <input type="radio" name="rival-from" checked={rivalFrom === 'company'} disabled={doing !== '' || gathered.length === 0} onChange={() => setRivalChoice('company')} /> People who hold this job at one company <span className="fine">· {gathered.length === 0 ? 'gather them on the Companies page first' : `${gathered.length} gathered`}</span>
+              </label>
               <label className={rivalFrom === 'general' ? 'chosen' : ''}>
                 <input type="radio" name="rival-from" checked={rivalFrom === 'general'} disabled={doing !== ''} onChange={() => setRivalChoice('general')} /> A general rival <span className="fine">· invented from your listings</span>
               </label>
@@ -389,6 +398,17 @@ export function GapsPage({ keyConfigured }: { keyConfigured: boolean | undefined
             <div hidden={rivalFrom !== 'hired'}>
               <HiredBaseline usedByRival={analysis?.rival?.basedOnHired ?? null} onState={(next) => { setHired(next); if (next.baseline?.stats && !hiredReady && hired !== undefined) setRivalChoice('hired'); }} />
             </div>
+            {rivalFrom === 'company' && (
+              <div className="row spaced">
+                <label className="field grow">
+                  <span>Which company’s people</span>
+                  <select value={rivalCompany ?? ''} disabled={doing !== ''} onChange={(e) => setCompanyChoice(e.target.value)}>
+                    {gathered.map((c) => <option key={c.name} value={c.name}>{c.name} ({c.people} people)</option>)}
+                  </select>
+                </label>
+                <p className="fine">The rival is the strongest applicant those people could plausibly include, written as one person, compared against what your listings ask for. Nothing is bought here; a run is one request, about 8 cents. <a href="#companies">Gather another company</a></p>
+              </div>
+            )}
             {rivalFrom === 'general' && <p className="fine">The rival is an estimate of the typical applicant who gets advanced, built from what your listings ask for. No data on real people is behind it, and nothing is bought.</p>}
             {rivalFrom === 'hired' && hired !== undefined && !hiredReady && <p className="fine">Until profiles are gathered, a run makes the general rival instead.</p>}
             <p>

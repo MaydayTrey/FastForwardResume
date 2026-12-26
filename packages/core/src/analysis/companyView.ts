@@ -59,7 +59,7 @@ export async function listCompanyEntries(deps: CompanyDeps, ownerId: OwnerId): P
   const entry = (name: string) => {
     const key = companyKey(name);
     if (key === '') return undefined;
-    const e = entries.get(key) ?? { key: key.slice(0, 160), name: name.trim().slice(0, 160), listings: 0, read: 0, current: 0, applications: 0, gathered: gathered.has(key), spellings: new Map<string, number>() };
+    const e = entries.get(key) ?? { key: key.slice(0, 160), name: name.trim().slice(0, 160), listings: 0, read: 0, current: 0, applications: 0, gathered: gathered.has(key), people: gathered.get(key) ?? 0, spellings: new Map<string, number>() };
     entries.set(key, e);
     return e;
   };

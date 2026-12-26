@@ -1551,3 +1551,14 @@ Requirement names are matched across listings (Sprint 4)
     purpose: every gather is a paid request and stays a click.
   - Privacy notice version 16. Spec 0.11. 360 tests pass. The gather
     has not been run against Bright Data for a single company yet.
+
+25 Dec 2026 - Sprint 11 review: a gathered company as the rival
+  - The owner gathered one company (15 people showed the job) and found
+    it "a bit useless" because the rival could not be built from it.
+    As built, the rival used a company's people only when a listing at
+    that company was in focus, and the company gathered had no listing
+    in the current search, so it was never offered.
+  - The Gaps page now has a third choice above Run: "People who hold
+    this job at one company", with a list of the companies gathered.
+    The run names the company (rivalCompany); a company with nothing
+    gathered is refused before any request. Nothing is bought there.

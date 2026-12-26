@@ -431,7 +431,7 @@ export function createHandlers(deps: Dependencies): Handlers<RequestContext> {
 
     getGapAnalysis: (_input, { owner }) => getGapAnalysisStatus(analysisDeps, modelDeps, owner.id),
     answerObjection: async (input, { owner }) => ({ analysis: await answerObjection(analysisDeps, owner.id, input) }),
-    runAnalysisStep: ({ step, competition, rival }, { owner }) => runAnalysisStep(analysisDeps, modelDeps, owner.id, step, competition, rival),
+    runAnalysisStep: ({ step, competition, rival, rivalCompany }, { owner }) => runAnalysisStep(analysisDeps, modelDeps, owner.id, step, competition, rival, rivalCompany),
 
     getParserView: ({ resumeId }, { owner }) => getParserView(resumeDeps, owner.id, resumeId),
     getRoadmap: (_input, { owner }) => getRoadmapStatus(analysisDeps, modelDeps, owner.id),

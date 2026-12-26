@@ -190,7 +190,7 @@ export function CompaniesPage({ go }: { go: Go }) {
                   <>
                     <p><strong>{people.baseline.stats.people} people</strong> who hold or held the job there, gathered {people.baseline.ranAt.slice(0, 10)}. What they had when they started:</p>
                     <ul>{people.lines.map((line) => <li key={line}>{line}</li>)}</ul>
-                    <p className="fine">With a listing at this company in focus on the Gaps page, the rival is built from these people.</p>
+                    <p>To build the rival from these people, open <button type="button" className="link" onClick={() => go('gaps')}>Gaps</button>, choose “People who hold this job at one company” above Run, and pick {view.company.name}.</p>
                   </>
                 ) : (
                   <p className="callout">The search on {people.baseline.ranAt.slice(0, 10)} returned {people.baseline.returned} profile{people.baseline.returned === 1 ? '' : 's'}; fewer than {people.minPeople} showed the job, so nothing is shown. The counts across all your companies, on the Gaps page, are the better guide here.</p>

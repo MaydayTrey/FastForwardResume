@@ -329,12 +329,12 @@ export async function companyBaseline(deps: Pick<HiredDeps, 'settings' | 'target
   return (await keptCompanies(deps, ownerId))[keptKey(company, target.title)] ?? null;
 }
 
-/** The companies (by key) the target role's counts are held for. */
-export async function gatheredCompanies(deps: Pick<HiredDeps, 'settings' | 'targets'>, ownerId: OwnerId): Promise<Set<string>> {
+/** The companies (by key) the target role's counts are held for, with how many people each is of (0 when too few showed the job). */
+export async function gatheredCompanies(deps: Pick<HiredDeps, 'settings' | 'targets'>, ownerId: OwnerId): Promise<Map<string, number>> {
   const target = await deps.targets.get(ownerId);
-  if (!target) return new Set();
+  if (!target) return new Map();
   const suffix = `|${searchKey(target.title)}`;
-  return new Set(Object.keys(await keptCompanies(deps, ownerId)).filter((k) => k.endsWith(suffix)).map((k) => k.slice(0, -suffix.length)));
+  return new Map(Object.entries(await keptCompanies(deps, ownerId)).filter(([k]) => k.endsWith(suffix)).map(([k, v]) => [k.slice(0, -suffix.length), v.stats?.people ?? 0]));
 }
 
 export interface CompanyPeopleState {

@@ -1077,6 +1077,8 @@ export const CompanyEntrySchema = z.object({
   applications: z.number().int().nonnegative(),
   /** Counts of people who hold the target role there are held. */
   gathered: z.boolean(),
+  /** How many people those counts are of; 0 when none are held or too few showed the job. */
+  people: z.number().int().nonnegative().default(0),
 });
 export type CompanyEntry = z.infer<typeof CompanyEntrySchema>;
 
