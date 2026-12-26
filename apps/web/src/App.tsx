@@ -8,6 +8,7 @@ import { RoadmapPage } from './pages/Roadmap.tsx';
 import { PlanPage } from './pages/Plan.tsx';
 import { ListingsPage } from './pages/Listings.tsx';
 import { OutcomesPage } from './pages/Outcomes.tsx';
+import { CompaniesPage } from './pages/Companies.tsx';
 import { PatternsPage } from './pages/Patterns.tsx';
 import { ProfilePage } from './pages/Profile.tsx';
 import { ResumePage } from './pages/Resume.tsx';
@@ -22,6 +23,7 @@ const PAGES = [
   { id: 'listings', label: 'Listings' },
   { id: 'patterns', label: 'Patterns' },
   { id: 'gaps', label: 'Gaps' },
+  { id: 'companies', label: 'Companies' },
   { id: 'applications', label: 'Applications' },
   { id: 'outcomes', label: 'Outcomes' },
   { id: 'plan', label: 'Plan' },
@@ -136,6 +138,7 @@ export function App() {
         {page === 'gaps' && <GapsPage keyConfigured={keyConfigured} />}
         {page === 'applications' && <ApplicationsPage go={go} />}
         {page === 'outcomes' && <OutcomesPage go={go} />}
+        {page === 'companies' && <CompaniesPage go={go} />}
         {page === 'plan' && <PlanPage />}
         {page === 'roadmap' && <RoadmapPage keyConfigured={keyConfigured} />}
       </main>

@@ -3,7 +3,7 @@ import type { Listing, Target } from '@ffr/records';
 import { memoryListings, memorySettings } from '../testing.ts';
 import type { HttpJson } from '../listings/sources.ts';
 import type { TargetRepository } from '../roles/ports.ts';
-import { baselineFilter, baselineLines, factsOf, getHiredBaseline, MIN_PEOPLE, monthOf, runHiredBaseline, tally } from './hiredBaseline.ts';
+import { baselineFilter, baselineLines, companyBaseline, factsOf, gatheredCompanies, getCompanyPeople, getHiredBaseline, MIN_PEOPLE, monthOf, runCompanyPeople, runHiredBaseline, tally } from './hiredBaseline.ts';
 
 const OWNER = '00000000-0000-4000-8000-000000000001';
 const NOW = new Date('2026-12-25T12:00:00.000Z');
@@ -150,5 +150,64 @@ describe('gathering the baseline', () => {
     const { deps } = await setup([]);
     expect((await getHiredBaseline({ ...deps, hasBrightDataKey: async () => false }, OWNER)).blocked).toMatch(/key/);
     expect((await getHiredBaseline({ ...deps, listings: memoryListings() }, OWNER)).blocked).toMatch(/Collect some listings/);
+  });
+});
+
+describe('gathering for one company (Sprint 11)', () => {
+  const listing = (company: string): Listing => ({ id: crypto.randomUUID(), title: 'BDR', company, link: '', location: '', arrangement: null, text: 'x'.repeat(300), origin: 'collected', sourceFileName: '', source: 'greenhouse', applyLink: '', postedOn: null } as unknown as Listing);
+  async function setup(rows: unknown[]) {
+    const listings = memoryListings();
+    await listings.create(OWNER, listing('Globex, Inc.'), 'a');
+    await listings.create(OWNER, listing('Globex'), 'b');
+    await listings.create(OWNER, listing('Globex'), 'c');
+    await listings.create(OWNER, listing('Initech'), 'd');
+    const settings = memorySettings();
+    const calls: { url: string; body: unknown; keep: unknown }[] = [];
+    const http: HttpJson = {
+      getJson: async (url, body, keep) => {
+        calls.push({ url, body, keep });
+        if (url.includes('/filter')) return { snapshot_id: 's_abc123' };
+        if (url.includes('/download')) return rows;
+        return { status: 'ready', dataset_size: rows.length, cost: 0 };
+      },
+    };
+    const deps = { listings, settings, http, clock: () => NOW, targets: { get: async () => target } as unknown as TargetRepository, hasBrightDataKey: async () => true };
+    return { deps, settings, calls };
+  }
+
+  it('sends one capped request naming only that company, and keeps counts under it', async () => {
+    const { deps, settings, calls } = await setup(Array.from({ length: 12 }, () => person()));
+    const state = await runCompanyPeople(deps, OWNER, 'globex inc');
+    const sent = calls.filter((c) => c.url.includes('/filter'));
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.url).toContain('records_limit=25');
+    expect(sent[0]!.body).toMatchObject({ records_limit: 25 });
+    // The spelling most of the user's listings use, and no other company.
+    expect(JSON.stringify(sent[0]!.body)).toContain('"current_company_name","operator":"in","value":["Globex"]');
+    expect(JSON.stringify(sent[0]!.body)).not.toContain('Initech');
+    expect(calls.every((c) => c.keep === 'never')).toBe(true);
+    expect(state).toMatchObject({ company: 'Globex', limit: 25, minPeople: MIN_PEOPLE });
+    expect(state.baseline?.stats?.people).toBe(12);
+    expect(state.lines.length).toBeGreaterThan(3);
+    // Nothing about any person is kept: the company is the one asked about.
+    const kept = JSON.stringify(await settings.get(OWNER, 'hiredByCompany'));
+    expect(kept).not.toMatch(/Pat|Example|linkedin\.com|Initech|State University/);
+    expect(await companyBaseline(deps, OWNER, 'Globex LLC')).toMatchObject({ company: 'Globex' });
+    expect([...(await gatheredCompanies(deps, OWNER))]).toEqual([['globex', 12]]);
+    // Not bought again within a month, and the all-companies answer is untouched.
+    expect(state.blocked).toMatch(/not bought again/);
+    await expect(runCompanyPeople(deps, OWNER, 'Globex')).rejects.toMatchObject({ code: 'invalid_settings' });
+    expect(calls.filter((c) => c.url.includes('/filter'))).toHaveLength(1);
+    expect(await settings.get(OWNER, 'hiredBaseline')).toBeUndefined();
+    expect((await getCompanyPeople(deps, OWNER, 'Initech')).blocked).toBe('');
+  });
+
+  it('refuses a company the user holds no listings for, and shows nothing below the minimum', async () => {
+    const { deps, calls } = await setup(Array.from({ length: MIN_PEOPLE - 1 }, () => person()));
+    await expect(runCompanyPeople(deps, OWNER, 'Umbrella')).rejects.toMatchObject({ code: 'invalid_settings' });
+    expect(calls).toHaveLength(0);
+    const state = await runCompanyPeople(deps, OWNER, 'Initech');
+    expect(state.baseline).toMatchObject({ company: 'Initech', returned: MIN_PEOPLE - 1, stats: null });
+    expect(state.lines).toEqual([]);
   });
 });

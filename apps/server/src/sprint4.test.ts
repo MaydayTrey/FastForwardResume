@@ -197,7 +197,7 @@ describe('RR-11 requirements', () => {
     await expect(api.extractRequirements({ limit: 5, skip: [] })).rejects.toMatchObject({ code: 'notice_not_acknowledged' });
     expect(modelRequests).toHaveLength(0);
     const notice = await api.getPrivacyNotice({});
-    expect(notice.version).toBe(15);
+    expect(notice.version).toBe(16);
     await api.acknowledgePrivacyNotice({ version: notice.version });
   });
 

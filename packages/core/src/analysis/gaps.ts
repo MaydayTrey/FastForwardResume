@@ -5,7 +5,7 @@ import { wholeSentence } from './sentence.ts';
 import type { Focus, Addition, AdditionField, AnalysisStep, Competition, GapAnalysis, GapAnalysisStatus, InvestmentPlan, KnockoutCheck, Lens, Pattern, RequirementMatch, Resume, RivalArea, Target } from '@ffr/records';
 import { CoreError } from '../errors.ts';
 import { listingsInSearch, searchKey } from '../listings/searches.ts';
-import { baselineLines, currentHiredBaseline } from './hiredBaseline.ts';
+import { baselineLines, companyBaseline, currentHiredBaseline } from './hiredBaseline.ts';
 import type { ListingRepository, RequirementsRepository } from '../listings/ports.ts';
 import { buildPatternReport, PRICES, requirementKey } from '../listings/requirements.ts';
 import { runModelTask } from '../model/runModelTask.ts';
@@ -182,7 +182,7 @@ export const fieldsOfPlan = (plan: InvestmentPlan): AdditionField[] => [
  * steps in turn, so progress shows and a failed step can be run again alone.
  * A result for the same resume, benchmark and settings is reused, not paid for twice.
  */
-export async function runAnalysisStep(deps: AnalysisDeps, model: ModelDeps, ownerId: OwnerId, step: AnalysisStep, competition?: Competition, rivalFrom: 'hired' | 'general' = 'hired'): Promise<{ analysis: GapAnalysis; reused: boolean }> {
+export async function runAnalysisStep(deps: AnalysisDeps, model: ModelDeps, ownerId: OwnerId, step: AnalysisStep, competition?: Competition, rivalFrom: 'hired' | 'general' = 'hired', rivalCompany = ''): Promise<{ analysis: GapAnalysis; reused: boolean }> {
   const resume = await deps.resumes.latest(ownerId);
   if (!resume?.textConfirmedAt) throw new CoreError('text_not_confirmed', 'Upload your resume and confirm its text first, on the Resume page.');
   const target: Target | undefined = await deps.targets.get(ownerId);
@@ -301,7 +301,14 @@ export async function runAnalysisStep(deps: AnalysisDeps, model: ModelDeps, owne
     const considered = analysis.additions?.items ?? [];
     // Counts from people who hold the job, when the user has gathered them for this role (RR-51).
     // The user may ask for the general rival, invented from the listings, even when counts are held.
-    const hired = rivalFrom === 'general' ? null : ((await currentHiredBaseline(deps, ownerId))?.stats ?? null);
+    // With one listing in focus, counts gathered for that listing's own company come first.
+    const focused = await scopeOf(deps, ownerId);
+    // The user may name the company outright (any company gathered on the Companies page); otherwise the focus listing's company is tried.
+    const named = rivalCompany.trim();
+    if (rivalFrom !== 'general' && named !== '' && !(await companyBaseline(deps, ownerId, named))?.stats) throw new CoreError('analysis_not_ready', `There are no counts of people who hold this job at ${named.slice(0, 80)}. Gather them on the Companies page first, or choose another rival.`);
+    const atCompany = rivalFrom === 'general' ? null : named !== '' ? await companyBaseline(deps, ownerId, named) : focused.focusId === null ? null : await companyBaseline(deps, ownerId, focused.listings[0]?.company ?? '');
+    const hired = rivalFrom === 'general' ? null : (atCompany?.stats ?? (await currentHiredBaseline(deps, ownerId))?.stats ?? null);
+    const hiredCompany = atCompany?.stats ? atCompany.company : '';
     const sent = { target: targetFields, competition: bar, resumeText, requirements: requirementItems, additions: considered.map((a) => ({ id: a.id, field: a.field, name: a.name })) };
     // With counts, the rival is the average of those people; without, it is invented from the listings as before.
     const { output, reused: kept }: { output: RivalOutput & { typical?: string[] }; reused: boolean } = hired
@@ -323,7 +330,7 @@ export async function runAnalysisStep(deps: AnalysisDeps, model: ModelDeps, owne
         closes: a.winner === 'you' ? [] : [...new Set(a.closes)].map((id) => names.get(id)).filter((n) => n !== undefined),
       }));
     const same = kept && analysis.rival?.competition === bar;
-    analysis.rival = { competition: bar, rival: output.rival, areas, winner: output.winner, summary: output.summary, ranAt: same ? analysis.rival!.ranAt : at, basedOnHired: hired?.people ?? null, typical };
+    analysis.rival = { competition: bar, rival: output.rival, areas, winner: output.winner, summary: output.summary, ranAt: same ? analysis.rival!.ranAt : at, basedOnHired: hired?.people ?? null, hiredCompany, typical };
   } else {
     if (!analysis.match) throw new CoreError('analysis_not_ready', 'Run the match against the listings first; the additions are worked out from what it finds missing.');
     const profile = await deps.profiles.get(ownerId, resume.id);

@@ -58,6 +58,11 @@ import {
   runProbe,
   getHiredBaseline,
   runHiredBaseline,
+  getCompanyPeople,
+  runCompanyPeople,
+  getCompanyView,
+  getVersionRates,
+  listCompanyEntries,
   setUsajobsKey,
   getStarterLists,
   collectListings,
@@ -230,6 +235,7 @@ export function createHandlers(deps: Dependencies): Handlers<RequestContext> {
   };
   const freshnessDeps = { listings: deps.listings, targets: deps.targets, settings, clock, keptListingIds: async (ownerId: string) => (await deps.kits.list(ownerId)).map((k) => k.listingId) };
   const hiredDeps = { listings: deps.listings, targets: deps.targets, settings, http: deps.http, clock, hasBrightDataKey: async (ownerId: string) => (await getSourceKeyStatus(secrets, ownerId)).brightdata.configured };
+  const companyDeps = { listings: deps.listings, requirements: deps.requirements, targets: deps.targets, settings, tracker: trackerDeps };
   const analysisDeps: AnalysisDeps = { resumes: deps.resumes, profiles: deps.profiles, targets: deps.targets, listings: deps.listings, requirements: deps.requirements, settings, clock };
   const fileOf = (input: { fileName: string; contentBase64: string }) => ({
     fileName: input.fileName,
@@ -336,6 +342,14 @@ export function createHandlers(deps: Dependencies): Handlers<RequestContext> {
       await removeBoard(collectDeps, owner.id, boardId);
       return { deleted: true as const };
     },
+    listCompanyInsights: async (_input, { owner }) => ({ companies: await listCompanyEntries(companyDeps, owner.id), role: (await deps.targets.get(owner.id))?.title ?? '' }),
+    getCompanyInsight: async ({ company, role }, { owner }) => ({ ...(await getCompanyView(companyDeps, owner.id, company, role)), people: await getCompanyPeople(hiredDeps, owner.id, company) }),
+    // One capped request to Bright Data, only on the user's click.
+    gatherCompanyPeople: async ({ company, role }, { owner }) => {
+      const people = await runCompanyPeople(hiredDeps, owner.id, company);
+      return { ...(await getCompanyView(companyDeps, owner.id, company, role)), people };
+    },
+    getVersionRates: (_input, { owner }) => getVersionRates(companyDeps, owner.id),
     getHiredBaseline: (_input, { owner }) => getHiredBaseline(hiredDeps, owner.id),
     runHiredBaseline: (_input, { owner }) => runHiredBaseline(hiredDeps, owner.id),
     probeHiredFields: async () => ({ fields: await probeFields(deps.http) }),
@@ -417,7 +431,7 @@ export function createHandlers(deps: Dependencies): Handlers<RequestContext> {
 
     getGapAnalysis: (_input, { owner }) => getGapAnalysisStatus(analysisDeps, modelDeps, owner.id),
     answerObjection: async (input, { owner }) => ({ analysis: await answerObjection(analysisDeps, owner.id, input) }),
-    runAnalysisStep: ({ step, competition, rival }, { owner }) => runAnalysisStep(analysisDeps, modelDeps, owner.id, step, competition, rival),
+    runAnalysisStep: ({ step, competition, rival, rivalCompany }, { owner }) => runAnalysisStep(analysisDeps, modelDeps, owner.id, step, competition, rival, rivalCompany),
 
     getParserView: ({ resumeId }, { owner }) => getParserView(resumeDeps, owner.id, resumeId),
     getRoadmap: (_input, { owner }) => getRoadmapStatus(analysisDeps, modelDeps, owner.id),

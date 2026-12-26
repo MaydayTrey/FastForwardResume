@@ -12,6 +12,10 @@ import {
   VariantPreviewSchema,
   FocusSchema,
   HiredBaselineSchema,
+  FurthestStageSchema,
+  CompanyBaselineSchema,
+  CompanyEntrySchema,
+  VersionRatesSchema,
   RoleSummarySchema,
   ListingMatchesSchema,
   TailoredResumeSchema,
@@ -139,6 +143,23 @@ export type ApiKeyStatus = z.infer<typeof ApiKeyStatusSchema>;
 
 export const HiredBaselineStateSchema = z.object({ baseline: HiredBaselineSchema.nullable(), lines: z.array(z.string()).max(12), role: z.string(), blocked: z.string(), outdated: z.boolean(), companies: z.number(), limit: z.number(), minPeople: z.number() });
 export type HiredBaselineState = z.infer<typeof HiredBaselineStateSchema>;
+
+/** Sprint 11: one company and one role there. */
+export const CompanyPeopleStateSchema = z.object({ baseline: CompanyBaselineSchema.nullable(), lines: z.array(z.string()).max(12), role: z.string(), company: z.string(), blocked: z.string(), limit: z.number(), minPeople: z.number() });
+export type CompanyPeopleState = z.infer<typeof CompanyPeopleStateSchema>;
+const Reached = z.object({ assessment: z.number(), interview: z.number(), offer: z.number() });
+export const CompanyViewSchema = z.object({
+  company: z.object({ key: z.string(), name: z.string() }),
+  role: z.string(),
+  roles: z.array(z.object({ title: z.string(), listings: z.number() })).max(200),
+  asks: PatternReportSchema,
+  roleAsks: PatternReportSchema.nullable(),
+  applications: z.object({ total: z.number(), responded: z.number(), uses: z.array(z.object({ applicationId: z.string(), position: z.string(), appliedOn: z.string(), versionName: z.string(), furthest: z.string(), status: z.string() })).max(200) }),
+  worked: z.array(z.object({ versionId: z.string(), versionName: z.string(), applications: z.number(), furthest: FurthestStageSchema, reached: Reached })).max(500),
+  people: CompanyPeopleStateSchema,
+});
+export type CompanyView = z.infer<typeof CompanyViewSchema>;
+const CompanyInput = z.object({ company: z.string().min(1).max(160), role: z.string().max(160).default('') }).strict();
 
 export const PersonSchema = z.object({ id: z.uuid(), name: z.string(), current: z.boolean() });
 export type Person = z.infer<typeof PersonSchema>;
@@ -282,6 +303,10 @@ export const contract = {
   listBoards: route('GET', '/api/boards', NoInput, z.object({ boards: z.array(BoardSchema).max(400) })),
   addBoard: route('POST', '/api/boards', z.object({ url: z.string().trim().min(4).max(600) }).strict(), BoardSchema),
   removeBoard: route('DELETE', '/api/boards', z.object({ boardId: z.uuid() }).strict(), z.object({ deleted: z.literal(true) })),
+  listCompanyInsights: route('GET', '/api/company-insights', NoInput, z.object({ companies: z.array(CompanyEntrySchema).max(2000), role: z.string() })),
+  getCompanyInsight: route('POST', '/api/company-insights/view', CompanyInput, CompanyViewSchema),
+  gatherCompanyPeople: route('POST', '/api/company-insights/gather', CompanyInput, CompanyViewSchema),
+  getVersionRates: route('GET', '/api/resume-versions/rates', NoInput, VersionRatesSchema),
   getHiredBaseline: route('GET', '/api/hired', NoInput, HiredBaselineStateSchema),
   runHiredBaseline: route('POST', '/api/hired/run', NoInput, HiredBaselineStateSchema),
   probeHiredFields: route('GET', '/api/probe/hired/fields', NoInput, z.object({ fields: z.array(z.object({ name: z.string(), type: z.string() })).max(500) })),
@@ -327,7 +352,7 @@ export const contract = {
   getGapAnalysis: route('GET', '/api/analysis', NoInput, GapAnalysisStatusSchema),
   // How the person answers one of the readers' objections: their words, the suggestion, an invented example, or skip. No request is made.
   answerObjection: route('POST', '/api/analysis/objection', z.object({ objectionId: z.string().max(8), mode: z.enum(['mine', 'suggested', 'example', 'skip']), text: z.string().max(300).optional() }).strict(), z.object({ analysis: GapAnalysisSchema })),
-  runAnalysisStep: route('POST', '/api/analysis/run', z.object({ step: AnalysisStepSchema, competition: CompetitionSchema.optional(), rival: z.enum(['hired', 'general']).optional() }).strict(), z.object({ analysis: GapAnalysisSchema, reused: z.boolean() })),
+  runAnalysisStep: route('POST', '/api/analysis/run', z.object({ step: AnalysisStepSchema, competition: CompetitionSchema.optional(), rival: z.enum(['hired', 'general']).optional(), rivalCompany: z.string().max(160).optional() }).strict(), z.object({ analysis: GapAnalysisSchema, reused: z.boolean() })),
 
   // M2 Parser view (RR-14)
   getParserView: route('POST', '/api/resume/parser-view', z.object({ resumeId: z.uuid() }).strict(), ParserViewSchema),

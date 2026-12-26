@@ -1,5 +1,6 @@
-import { HiredBaselineSchema } from '@ffr/records';
-import type { HiredBaseline, HiredStats, Target } from '@ffr/records';
+import { CompanyBaselineSchema, HiredBaselineSchema } from '@ffr/records';
+import type { CompanyBaseline, HiredBaseline, HiredStats, Target } from '@ffr/records';
+import { companyKey } from '../tracker/naming.ts';
 import { CoreError } from '../errors.ts';
 import { fetchProfiles, PROBE_LIMIT } from '../listings/hiredProbe.ts';
 import type { ListingRepository } from '../listings/ports.ts';
@@ -279,14 +280,20 @@ export async function getHiredBaseline(deps: HiredDeps, ownerId: OwnerId): Promi
 export async function runHiredBaseline(deps: HiredDeps, ownerId: OwnerId): Promise<HiredBaselineState> {
   const state = await stateOf(deps, ownerId);
   if (state.blocked !== '' || !state.target) throw new CoreError('invalid_settings', state.blocked || 'Set your target role first.');
-  const titles = titlesToSearch(state.target).slice(0, MAX_TITLES);
+  await deps.settings.set(ownerId, KEY, await buy(deps, state.target, state.names), deps.clock());
+  return getHiredBaseline(deps, ownerId);
+}
+
+/** The one capped request, reduced to counts. Used for all the user's companies together, or for one of them. */
+async function buy(deps: Pick<HiredDeps, 'http' | 'clock'>, target: Target, companies: string[]): Promise<HiredBaseline> {
+  const titles = titlesToSearch(target).slice(0, MAX_TITLES);
   // One way of asking, then the other only if the first bought nothing: a refused search and one that matches nobody are both free.
   let rows: unknown[] = [];
   let via: (typeof TITLE_FIELDS)[number] = 'experience';
   let refused: unknown;
   for (const field of TITLE_FIELDS) {
     try {
-      rows = (await fetchProfiles(deps.http, baselineFilter(state.target, state.names, field))).rows;
+      rows = (await fetchProfiles(deps.http, baselineFilter(target, companies, field))).rows;
     } catch (err) {
       refused = err;
       continue;
@@ -298,7 +305,82 @@ export async function runHiredBaseline(deps: HiredDeps, ownerId: OwnerId): Promi
   if (refused) throw refused;
   // From here on only counts exist: each record is reduced and let go.
   const people = rows.map((row) => factsOf(row, titles)).filter((p): p is PersonFacts => p !== null);
-  const baseline: HiredBaseline = { title: state.target.title, ranAt: deps.clock().toISOString(), returned: rows.length, via, method: BASELINE_METHOD, stats: people.length >= MIN_PEOPLE ? tally(people) : null };
-  await deps.settings.set(ownerId, KEY, baseline, deps.clock());
-  return getHiredBaseline(deps, ownerId);
+  return { title: target.title, ranAt: deps.clock().toISOString(), returned: rows.length, via, method: BASELINE_METHOD, stats: people.length >= MIN_PEOPLE ? tally(people) : null };
+}
+
+// ---- One company (Sprint 11) -------------------------------------------------------
+
+const COMPANY_KEY = 'hiredByCompany';
+/** Company answers kept; the oldest go first. */
+const MAX_KEPT = 80;
+const keptKey = (company: string, title: string) => `${companyKey(company)}|${searchKey(title)}`;
+
+async function keptCompanies(deps: Pick<HiredDeps, 'settings'>, ownerId: OwnerId): Promise<Record<string, CompanyBaseline>> {
+  const raw = await deps.settings.get(ownerId, COMPANY_KEY);
+  const out: Record<string, CompanyBaseline> = {};
+  if (isObject(raw)) for (const [key, value] of Object.entries(raw)) { const parsed = CompanyBaselineSchema.safeParse(value); if (parsed.success) out[key] = parsed.data; }
+  return out;
+}
+
+/** The counts for the target role at one company, or null when none have been gathered. */
+export async function companyBaseline(deps: Pick<HiredDeps, 'settings' | 'targets'>, ownerId: OwnerId, company: string): Promise<CompanyBaseline | null> {
+  const target = await deps.targets.get(ownerId);
+  if (!target || companyKey(company) === '') return null;
+  return (await keptCompanies(deps, ownerId))[keptKey(company, target.title)] ?? null;
+}
+
+/** The companies (by key) the target role's counts are held for, with how many people each is of (0 when too few showed the job). */
+export async function gatheredCompanies(deps: Pick<HiredDeps, 'settings' | 'targets'>, ownerId: OwnerId): Promise<Map<string, number>> {
+  const target = await deps.targets.get(ownerId);
+  if (!target) return new Map();
+  const suffix = `|${searchKey(target.title)}`;
+  return new Map(Object.entries(await keptCompanies(deps, ownerId)).filter(([k]) => k.endsWith(suffix)).map(([k, v]) => [k.slice(0, -suffix.length), v.stats?.people ?? 0]));
+}
+
+export interface CompanyPeopleState {
+  baseline: CompanyBaseline | null;
+  lines: string[];
+  role: string;
+  /** The name as the search will send it: the spelling most of the user's listings use. */
+  company: string;
+  blocked: string;
+  limit: number;
+  minPeople: number;
+}
+
+async function companyState(deps: HiredDeps, ownerId: OwnerId, company: string): Promise<CompanyPeopleState & { target: Target | undefined }> {
+  const wanted = companyKey(company);
+  const [baseline, target, listings, key] = await Promise.all([companyBaseline(deps, ownerId, company), deps.targets.get(ownerId), deps.listings.list(ownerId), deps.hasBrightDataKey(ownerId)]);
+  // Only a company in the user's own listings can be asked about, under the name those listings give it.
+  const spellings = new Map<string, number>();
+  for (const l of listings) if (companyKey(l.company) === wanted && wanted !== '') spellings.set(l.company.trim(), (spellings.get(l.company.trim()) ?? 0) + 1);
+  const name = [...spellings].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0] ?? '';
+  const fresh = baseline !== null && baseline.method === BASELINE_METHOD && deps.clock().getTime() - new Date(baseline.ranAt).getTime() < REUSE_DAYS * 86_400_000;
+  const blocked = !key
+    ? 'Save a Bright Data key on the Setup page first.'
+    : !target
+      ? 'Set your target role first.'
+      : name === ''
+        ? 'You hold no listings for this company, so there is nothing to search by.'
+        : fresh
+          ? `Gathered on ${baseline!.ranAt.slice(0, 10)}. The data behind it changes monthly, so it is not bought again within ${REUSE_DAYS} days.`
+          : '';
+  return { baseline, lines: baseline?.stats ? baselineLines(baseline.stats) : [], role: target?.title ?? '', company: name || company.trim().slice(0, 160), blocked, limit: PROBE_LIMIT, minPeople: MIN_PEOPLE, target };
+}
+
+export async function getCompanyPeople(deps: HiredDeps, ownerId: OwnerId, company: string): Promise<CompanyPeopleState> {
+  const { target: _target, ...state } = await companyState(deps, ownerId, company);
+  return state;
+}
+
+/** One request for one company on the user's click: at most ${PROBE_LIMIT} profiles, reduced to counts kept under that company. */
+export async function runCompanyPeople(deps: HiredDeps, ownerId: OwnerId, company: string): Promise<CompanyPeopleState> {
+  const state = await companyState(deps, ownerId, company);
+  if (state.blocked !== '' || !state.target) throw new CoreError('invalid_settings', state.blocked || 'Set your target role first.');
+  const baseline: CompanyBaseline = { ...(await buy(deps, state.target, [state.company])), company: state.company };
+  const kept = await keptCompanies(deps, ownerId);
+  kept[keptKey(state.company, state.target.title)] = baseline;
+  const newest = Object.entries(kept).sort((a, b) => b[1].ranAt.localeCompare(a[1].ranAt)).slice(0, MAX_KEPT);
+  await deps.settings.set(ownerId, COMPANY_KEY, Object.fromEntries(newest), deps.clock());
+  return getCompanyPeople(deps, ownerId, company);
 }
