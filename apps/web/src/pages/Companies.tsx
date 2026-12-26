@@ -13,7 +13,10 @@ const SHOWN = 12;
 function Asks({ report, empty }: { report: PatternReport; empty: string }) {
   const [all, setAll] = useState(false);
   if (report.sampleSize === 0) return <p className="callout">{report.listings === 0 ? empty : `None of the ${report.listings} listing${report.listings === 1 ? '' : 's'} held ${report.listings === 1 ? 'has' : 'have'} been read yet. Choose “Read listings” on the Patterns page; reading is charged per listing.`}</p>;
-  const rows = all ? report.patterns : report.patterns.slice(0, SHOWN);
+  // Conditions of the job (background check, work authorisation and the like) are set aside below: nearly every listing states them.
+  const asked = report.patterns.filter((p) => p.kind !== 'knockout');
+  const conditions = report.patterns.filter((p) => p.kind === 'knockout');
+  const rows = all ? asked : asked.slice(0, SHOWN);
   return (
     <>
       <p className="fine">
@@ -41,7 +44,14 @@ function Asks({ report, empty }: { report: PatternReport; empty: string }) {
           ))}
         </tbody>
       </table>
-      {report.patterns.length > SHOWN && <button type="button" className="link" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${report.patterns.length}`}</button>}
+      {asked.length === 0 && <p className="fine">These listings state conditions only; nothing else was read from them.</p>}
+      {asked.length > SHOWN && <button type="button" className="link" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${asked.length}`}</button>}
+      {conditions.length > 0 && (
+        <details>
+          <summary>Conditions of the job ({conditions.length})</summary>
+          <ul className="fine">{conditions.map((p) => <li key={p.name}>{p.name} <span className="fine">({p.required + p.preferred} of {report.sampleSize})</span></li>)}</ul>
+        </details>
+      )}
     </>
   );
 }
@@ -131,7 +141,7 @@ export function CompaniesPage({ go }: { go: Go }) {
                   <li key={c.key}>
                     <button type="button" className={picked === c.name ? 'company on' : 'company'} aria-pressed={picked === c.name} onClick={() => { setRole(''); setView(undefined); setPicked(c.name); }}>
                       <strong>{c.name}</strong>
-                      <span className="fine">{c.listings} listing{c.listings === 1 ? '' : 's'}{c.applications > 0 && ` · ${c.applications} applied`}{c.gathered && ' · people gathered'}</span>
+                      <span className="fine">{c.listings} listing{c.listings === 1 ? '' : 's'}{c.current < c.listings && (c.current > 0 ? ` (${c.current} for your current role)` : ' (from another search)')}{c.applications > 0 && ` · ${c.applications} applied`}{c.gathered && ' · people gathered'}</span>
                     </button>
                   </li>
                 ))}

@@ -1564,3 +1564,4 @@ button.company.on { border-color: var(--accent); background: var(--wash); box-sh
 .company-detail { display: grid; gap: 1rem; min-width: 0; }
 .company-detail > .card { margin: 0; }
 @media (max-width: 860px) { .company-layout { grid-template-columns: 1fr; } .company-list { position: static; max-height: 22rem; } }
+button.company:hover, button.company:focus-visible { background: var(--wash); color: inherit; }

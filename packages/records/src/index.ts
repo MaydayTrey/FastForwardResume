@@ -1072,6 +1072,8 @@ export const CompanyEntrySchema = z.object({
   listings: z.number().int().nonnegative(),
   /** Listings whose requirements have been read. */
   read: z.number().int().nonnegative(),
+  /** Listings collected for the current target role. */
+  current: z.number().int().nonnegative().default(0),
   applications: z.number().int().nonnegative(),
   /** Counts of people who hold the target role there are held. */
   gathered: z.boolean(),

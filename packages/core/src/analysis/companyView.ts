@@ -5,6 +5,7 @@ import type { OwnerId, SettingsRepository } from '../ports.ts';
 import type { TargetRepository } from '../roles/ports.ts';
 import { listApplications } from '../tracker/applications.ts';
 import { companyKey } from '../tracker/naming.ts';
+import { inSearch } from '../listings/searches.ts';
 import { furthestStage } from '../tracker/outcomes.ts';
 import { wilson } from '../variants/roadmap.ts';
 import { gatheredCompanies } from './hiredBaseline.ts';
@@ -51,13 +52,14 @@ export async function getVersionRates(deps: Pick<CompanyDeps, 'tracker'>, ownerI
 
 /** Every company the user holds listings for or has applied to, most listings first. */
 export async function listCompanyEntries(deps: CompanyDeps, ownerId: OwnerId): Promise<CompanyEntry[]> {
-  const [listings, records, applications, gathered] = await Promise.all([deps.listings.list(ownerId), deps.requirements.list(ownerId), listApplications(deps.tracker, ownerId), gatheredCompanies(deps, ownerId)]);
+  const [listings, records, applications, gathered, target] = await Promise.all([deps.listings.list(ownerId), deps.requirements.list(ownerId), listApplications(deps.tracker, ownerId), gatheredCompanies(deps, ownerId), deps.targets.get(ownerId)]);
+  const search = target?.title ?? '';
   const read = new Set(records.map((r) => r.listingId));
   const entries = new Map<string, CompanyEntry & { spellings: Map<string, number> }>();
   const entry = (name: string) => {
     const key = companyKey(name);
     if (key === '') return undefined;
-    const e = entries.get(key) ?? { key: key.slice(0, 160), name: name.trim().slice(0, 160), listings: 0, read: 0, applications: 0, gathered: gathered.has(key), spellings: new Map<string, number>() };
+    const e = entries.get(key) ?? { key: key.slice(0, 160), name: name.trim().slice(0, 160), listings: 0, read: 0, current: 0, applications: 0, gathered: gathered.has(key), spellings: new Map<string, number>() };
     entries.set(key, e);
     return e;
   };
@@ -66,12 +68,14 @@ export async function listCompanyEntries(deps: CompanyDeps, ownerId: OwnerId): P
     if (!e) continue;
     e.listings += 1;
     if (read.has(l.id)) e.read += 1;
+    if (inSearch(l, search)) e.current += 1;
     e.spellings.set(l.company.trim(), (e.spellings.get(l.company.trim()) ?? 0) + 1);
   }
   for (const a of applications) { const e = entry(a.company.name); if (e) e.applications += 1; }
   return [...entries.values()]
     .map(({ spellings, ...e }) => ({ ...e, name: ([...spellings].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0] ?? e.name).slice(0, 160) }))
-    .sort((a, b) => b.listings - a.listings || b.applications - a.applications || a.name.localeCompare(b.name))
+    // Companies with listings for the current target role first, then those applied to.
+    .sort((a, b) => b.current - a.current || b.applications - a.applications || b.listings - a.listings || a.name.localeCompare(b.name))
     .slice(0, 2000);
 }
 
